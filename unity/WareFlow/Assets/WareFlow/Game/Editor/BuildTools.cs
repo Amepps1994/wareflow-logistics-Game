@@ -230,7 +230,10 @@ namespace WareFlow.Game.EditorTools
                     locationPathName = Path.Combine(outDir, "WareFlow.exe"),
                     target = BuildTarget.StandaloneWindows64,
                     targetGroup = BuildTargetGroup.Standalone,
-                    options = BuildOptions.None,
+                    // a development player for measuring (-buildDevelopment): the bench's -wareflowBenchPasses reads the
+                    // GPU time of each render pass from the profiler's samplers, which only a development player has.
+                    // Never one to ship.
+                    options = Array.IndexOf(Environment.GetCommandLineArgs(), "-buildDevelopment") >= 0 ? BuildOptions.Development : BuildOptions.None,
                 };
                 // the Steam copy alone compiles with the define (BuildChannel); Player Settings never carry it, so the editor
                 // and the GitHub copy compile as before (extraScriptingDefines adds to the project's own, the upscaler one too)

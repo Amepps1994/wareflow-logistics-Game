@@ -15,7 +15,7 @@ namespace WareFlow.Game
     ///   _WfSurfC[kind]     the layer's mean albedo and gloss codes (read back from its smallest mip, so the detail never
     ///                      shifts a part's average colour), the large-scale tone variation, and how readily rain pools;
     ///   _WfSurfOn          0 when the Graphics setting draws no detail (Low), 1 otherwise; _WfSurfAmount its strength.
-    /// Where the game has a photo-scanned layer for a kind (Resources/Surfaces/&lt;set&gt;.png: CC0 sets from Poly Haven,
+    /// Where the game has a photo-scanned layer for a kind (Resources/Surfaces/&lt;set&gt;.png: CC0 sets from Poly Haven and ambientCG,
     /// packed by the editor's SurfacePhotos in the same encoding), it is copied over the drawn one, and the kind's tile is
     /// the photo's real size. The layers are 1024 texels a side on Ultra, 512 on High, 256 on Balanced and none on Low
     /// (about 95, 24 and 6 MB of video memory with mips). A render texture can be lost (a device reset), so
@@ -47,13 +47,13 @@ namespace WareFlow.Game
             K(2.5f, 0.2f, dirt: 0.3f, macro: 1, puddle: 1, photoSet: "asphalt_04", photo: 4.04f), // Asphalt
             K(2, 0.45f, dirt: 1, macro: 0.6f, photoSet: "box_profile_metal_sheet", photo: 2), // Cladding
             K(4, 0.32f, macro: 1, photoSet: "box_profile_metal_sheet", photo: 2),  // Roof
-            K(1, 0.5f, seed: true, dirt: 0.5f, macro: 0.3f),                // Paint
+            K(1, 0.5f, seed: true, dirt: 0.5f, macro: 0.3f, photoSet: "metal_028", photo: 1), // Paint (powder-coated steel)
             K(0.5f, 0.12f, seed: true),                                     // Rubber
             K(1.2f, 0.2f, seed: true, dirt: 0.3f, photoSet: "rough_wood", photo: 0.5f), // Wood
-            K(0.6f, 0.1f, seed: true),                                      // Cardboard
-            K(0.8f, 0.55f, seed: true),                                     // Plastic
+            K(0.6f, 0.1f, seed: true, photoSet: "cardboard_004", photo: 0.5f), // Cardboard
+            K(0.8f, 0.55f, seed: true, photoSet: "plastic_018b", photo: 1), // Plastic
             K(2, 0.92f, seed: true, normal: 0),                             // Glass
-            K(1, 0.55f, metal: 0.8f, seed: true, dirt: 0.4f),               // Metal
+            K(1, 0.55f, metal: 0.8f, seed: true, dirt: 0.4f, photoSet: "metal_038", photo: 0.8f), // Metal (galvanised)
             K(1.5f, 0.15f, macro: 1, photoSet: "leafy_grass", photo: 2),           // Grass
             K(0.25f, 0.08f, seed: true),                                    // Fabric
             K(1.8f, 0.18f, dirt: 0.8f, macro: 0.6f, photoSet: "concrete_block_wall", photo: 2), // Masonry
@@ -99,8 +99,53 @@ namespace WareFlow.Game
                 Shader.SetGlobalFloat(ON, 0);
                 return;
             }
+            Shader.SetGlobalTexture(NOISE, Noise());
             Shader.SetGlobalFloat(ON, 1);
             Shader.SetGlobalFloat(AMOUNT, 1);
+        }
+
+        static readonly int NOISE = Shader.PropertyToID("_WfNoiseTex");
+        /// <summary>The noise lattice's cells a side (it repeats after this many, some kilometres at the scales the shader uses it).</summary>
+        public const int NOISE_CELLS = 256;
+        static Texture2D noise;
+
+        /// <summary>
+        /// A random value at each corner of a lattice, two of them (R, G), for VertexLit's smooth noise: one bilinear read
+        /// between four corners with the smoothstep folded into its coordinate (WfNoise) gives the same value noise its
+        /// large tone variation and puddles used to work out from eight hashes a pixel. Made once, on the CPU.
+        /// </summary>
+        static Texture2D Noise()
+        {
+            if (noise != null) return noise;
+            noise = new Texture2D(NOISE_CELLS, NOISE_CELLS, TextureFormat.RG16, false, true)
+            {
+                name = "WareFlow noise lattice", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, anisoLevel = 0, hideFlags = HideFlags.DontSave,
+            };
+            var px = new Color32[NOISE_CELLS * NOISE_CELLS];
+            for (int y = 0; y < NOISE_CELLS; y++)
+                for (int x = 0; x < NOISE_CELLS; x++)
+                    px[y * NOISE_CELLS + x] = new Color32((byte)(Hash(x, y) * 255.99f), (byte)(Hash(x + 57.3f, y + 113.9f) * 255.99f), 0, 255);
+            noise.SetPixels32(px);
+            noise.Apply(false, true);
+            return noise;
+        }
+
+        /// <summary>The shader's hash of a lattice point (Dave Hoskins' hash12), to [0, 1).</summary>
+        static float Hash(float qx, float qy)
+        {
+            static float Frac(float v) => v - Mathf.Floor(v);
+            float x = Frac(qx * 0.1031f), y = Frac(qy * 0.1031f), z = Frac(qx * 0.1031f);
+            float d = x * (y + 33.33f) + y * (z + 33.33f) + z * (x + 33.33f);
+            x += d;
+            y += d;
+            z += d;
+            return Frac((x + y) * z);
+        }
+
+        /// <summary>The bench's switch (BenchPasses' surfaniso): the layers' anisotropic filtering at this level, to measure its cost.</summary>
+        internal static void BenchAniso(int level)
+        {
+            if (array != null) array.anisoLevel = level;
         }
 
         /// <summary>Once a frame (WorldView): draws the layers again if the render texture was lost.</summary>

@@ -98,13 +98,17 @@ Shader "WareFlow/VertexLit"
             return frac((p3.x + p3.y) * p3.z);
         }
 
-        // Smooth value noise over the plan in [0, 1] (one cell a unit): the large tone variation and the puddles.
-        float WfValueNoise(float2 x)
+        // Smooth value noise over the plan in [0, 1] (one cell a unit), two of it (R, G): the large tone variation and the
+        // puddles. One bilinear read of the lattice (SurfaceTextures.Noise, 256 cells, repeating) between the four
+        // corners round x, the smoothstep folded into where it reads, gives what interpolating four hashes would.
+        TEXTURE2D(_WfNoiseTex);
+        SAMPLER(sampler_WfNoiseTex);
+
+        half2 WfNoise(float2 x)
         {
             float2 i = floor(x), f = frac(x);
             float2 u = f * f * (3 - 2 * f);
-            float a = WfHash(i), b = WfHash(i + float2(1, 0)), c = WfHash(i + float2(0, 1)), d = WfHash(i + float2(1, 1));
-            return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+            return (half2)SAMPLE_TEXTURE2D_LOD(_WfNoiseTex, sampler_WfNoiseTex, (i + u + 0.5) * (1.0 / 256.0), 0).rg;
         }
 
         // Rain landing on wet ground and roofs: in each cell of two offset grids (about 1.1 and 0.75 m) a ring starts at
@@ -261,7 +265,7 @@ Shader "WareFlow/VertexLit"
                 // tone that wanders over metres, so a big floor, yard or wall never shows its repeat (Ultra and High)
                 if (C.z > 0 && _WfDetail > 1.5)
                 {
-                    half m = (half)(WfValueNoise(p.xz * 0.11 + p.y * 0.07) * 0.6 + WfValueNoise(p.xz * 0.033 + 13.1) * 0.4);
+                    half m = WfNoise(p.xz * 0.11 + p.y * 0.07).r * 0.6h + WfNoise(p.xz * 0.033 + 13.1).g * 0.4h;
                     albedo *= 1.0h + (m - 0.5h) * 0.18h * (half)C.z * amount;
                 }
                 // grime at the foot of walls and upright things: splash and dust, thickest at the ground
@@ -277,7 +281,7 @@ Shader "WareFlow/VertexLit"
                 if (C.w > 0 && _WfWet > 0.01 && abs(_Weather) > 0.5)
                 {
                     half flat = outdoor * up;
-                    float pn = WfValueNoise(p.xz * 0.27) * 0.65 + WfValueNoise(p.xz * 0.77 + 7.7) * 0.35;
+                    float pn = WfNoise(p.xz * 0.27).r * 0.65 + WfNoise(p.xz * 0.77 + 7.7).g * 0.35;
                     half pud = (half)(smoothstep(0.7, 0.76, pn + (C.w - 1) * 0.12) * saturate(_WfWet * 1.6 - 0.25)) * flat;
                     albedo *= 1.0h - 0.12h * pud;
                     smoothness = lerp(smoothness, 0.97h, pud);
@@ -368,6 +372,12 @@ Shader "WareFlow/VertexLit"
             // the grade's white balance in the shade (Daylight; w 1 once set): at the golden hour the sunlit parts take the
             // warm balance and the shade, lit by the blue sky alone, keeps a cool one
             float4 _WfGradeShade;
+            // the sky's occlusion over the site (WorldSkyOcclusion): a 3D texture over the site's box holding, for each
+            // quarter round a point, the share of the sky its horizons hide; its strength (x, 0: off) and how much it takes
+            // from the sky's reflections (z); the box (x0, z0 and 1 / its size) and its height (half a slice, 1 / its height)
+            TEXTURE3D(_WfSkyOccTex);
+            SAMPLER(sampler_WfSkyOccTex);
+            float4 _WfSkyOcc, _WfSkyOccBox, _WfSkyOccY;
 
             struct Attributes
             {
@@ -476,6 +486,22 @@ Shader "WareFlow/VertexLit"
                 return max(half3(0, 0, 0), a);
             }
 
+            // How much of the sky's light reaches p (1 in the open). The volume holds, for each quarter round a point (towards
+            // +x, +z, -x and -z), how much of the sky its horizons hide: a floor or a roof counts all four, a wall or a
+            // pallet's side only the quarter it faces (not the object behind it), looked up a little out along its normal.
+            // Nothing beyond the site's box.
+            half WfSkyOcclusion(float3 p, half3 n)
+            {
+                float3 q = p + (float3)n * 0.4;
+                float3 uvw = float3((q.x - _WfSkyOccBox.x) * _WfSkyOccBox.z, (q.z - _WfSkyOccBox.y) * _WfSkyOccBox.w, (q.y + _WfSkyOccY.x) * _WfSkyOccY.y);
+                half4 o = (half4)SAMPLE_TEXTURE3D_LOD(_WfSkyOccTex, sampler_WfSkyOccTex, uvw, 0);
+                half4 w = saturate(half4(n.x, n.z, -n.x, -n.z));
+                half side = dot(o, w) / max(dot(w, half4(1, 1, 1, 1)), 1e-3h);
+                half hidden = lerp(side, dot(o, half4(0.25h, 0.25h, 0.25h, 0.25h)), abs(n.y));
+                float2 edge = saturate(min(uvw.xy, 1 - uvw.xy) * 25);
+                return 1.0h - hidden * (half)(edge.x * edge.y * _WfSkyOcc.x);
+            }
+
             // The ground haze (Daylight): thickest low over the ground and away from the camera, halving every few metres up.
             half WfHaze(float3 p)
             {
@@ -489,8 +515,9 @@ Shader "WareFlow/VertexLit"
             // unity_SpecCube0, which does not follow the hour, so the shader reads the game's cubemap itself. Where URP's
             // screen-space reflections found what the surface sees (Ultra and High), that wins over the sky, as URP blends it.
             //
-            // `sunlit` comes back as the share of the light that came straight from the sun or the moon (for the grade).
-            half3 WfLit(InputData inputData, SurfaceData surfaceData, out half sunlit)
+            // `sunlit` comes back as the share of the light that came straight from the sun or the moon (for the grade);
+            // `skyOcc` (WfSkyOcclusion) takes the sky's reflection down where little of the sky is seen.
+            half3 WfLit(InputData inputData, SurfaceData surfaceData, half skyOcc, out half sunlit)
             {
                 BRDFData brdfData;
                 InitializeBRDFData(surfaceData, brdfData);
@@ -508,6 +535,8 @@ Shader "WareFlow/VertexLit"
                     indirectSpecular = SAMPLE_TEXTURECUBE_LOD(_WfSkyCube, sampler_WfSkyCube, reflectVector, PerceptualRoughnessToMipmapLevel(brdfData.perceptualRoughness)).rgb;
                 else
                     indirectSpecular = GlossyEnvironmentReflection(reflectVector, inputData.positionWS, brdfData.perceptualRoughness, 1.0h, inputData.normalizedScreenSpaceUV);
+                // the sky reflected less where racks, walls or a shelf hide it (what the screen-space reflections find stays)
+                indirectSpecular *= lerp(1.0h, skyOcc, (half)_WfSkyOcc.z);
                 half4 ssr = GetScreenSpaceReflection(inputData.normalizedScreenSpaceUV, inputData.positionWS, brdfData.perceptualRoughness);
                 indirectSpecular = lerp(indirectSpecular, ssr.rgb, ssr.a);
                 half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * aoFactor.indirectAmbientOcclusion;
@@ -565,6 +594,9 @@ Shader "WareFlow/VertexLit"
                 input.fogCoord = i.fog;
                 if (_WfAmbientOn > 0.5) input.bakedGI = WfAmbient(s.normalWS);
                 else input.bakedGI = SampleSH(s.normalWS);
+                // the sky's light, less where the racks, walls, trailers or a shelf overhead hide the sky (WorldSkyOcclusion)
+                half skyOcc = _WfSkyOcc.x > 0 ? WfSkyOcclusion(p, normalize(i.normalWS)) : 1.0h;
+                input.bakedGI *= skyOcc;
                 input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 input.shadowMask = half4(1, 1, 1, 1);
 
@@ -579,11 +611,11 @@ Shader "WareFlow/VertexLit"
                 surface.normalTS = half3(0, 0, 1);
 
                 half sunlit;
-                half3 c = WfLit(input, surface, sunlit);
+                half3 c = WfLit(input, surface, skyOcc, sunlit);
                 // snow's own brightness on the ground; the ripples' crests catching a little of the sky's light
                 c += _Lift + input.bakedGI * (s.rings * 0.12h);
-                // inside the building after dark, everything gets the high-bay lamps' light
-                c += surface.albedo * _WfIndoor.rgb * s.wfIn;
+                // inside the building after dark, everything gets the high-bay lamps' light (a little less under the shelves)
+                c += surface.albedo * _WfIndoor.rgb * (s.wfIn * lerp(1.0h, skyOcc, 0.5h));
                 c = PbrNeutral(c);
                 if (_WfGrade.w > 0) c = WfGrade(c, sunlit);
                 // what glows after dark goes on after the tone map, so only it passes 1.0 and the bloom catches only it:
@@ -659,7 +691,9 @@ Shader "WareFlow/VertexLit"
             #pragma vertex vert
             #pragma fragment frag
 
-            float4 vert(float4 positionOS : POSITION) : SV_POSITION { return TransformObjectToHClip(positionOS.xyz); }
+            // (the lit pass's own transform, step for step: with depth priming the lit pass draws only where its depth
+            // equals this one's)
+            float4 vert(float4 positionOS : POSITION) : SV_POSITION { return GetVertexPositionInputs(positionOS.xyz).positionCS; }
             half frag() : SV_Target { return 0; }
             ENDHLSL
         }
@@ -703,10 +737,13 @@ Shader "WareFlow/VertexLit"
             Varyings vert(Attributes v)
             {
                 Varyings o;
-                o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
+                // (the lit pass's own transform: the depth this pass writes is the one the lit pass then draws to, with depth
+                // priming on: GraphicsQuality's Preset.msaa)
+                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                o.positionCS = p.positionCS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
             #if defined(_WRITE_SMOOTHNESS)
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionWS = p.positionWS;
                 o.positionOS = v.positionOS.xyz;
                 o.normalOS = v.normalOS;
                 o.color = v.color;
