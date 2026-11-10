@@ -39,6 +39,11 @@ namespace WareFlow.Sim.UiModel
         public List<DayReportSite> sites = new List<DayReportSite>();
         /// <summary>The biggest delay the company can fix, naming the site when there are several.</summary>
         public DelayAdvice advice;
+        /// <summary>
+        /// The floor's routines that day across the company (Config.Operations): rest breaks, forklift pre-use checks and the
+        /// worn parts they found, frozen pallets out of the freezer too long. Null for a day before them.
+        /// </summary>
+        public string floor;
     }
 
     /// <summary>An upgrade the player bought, with what the capacity forecast expected it to change (kept for the session, not saved).</summary>
@@ -258,7 +263,28 @@ namespace WareFlow.Sim.UiModel
                 vsPrevious = vsPrevious,
                 sites = sites,
                 advice = advice,
+                floor = FloorLine(rows.Map(r => r.d.floor)),
             };
+        }
+
+        /// <summary>"On the floor: 24 rest breaks, 9 forklift pre-use checks (1 worn part found and replaced)…" for a day's routines, or null for a day before them.</summary>
+        public static string FloorLine(List<FloorDay> days)
+        {
+            int breaks = 0, checks = 0, defects = 0, cold = 0;
+            bool any = false;
+            foreach (var f in days)
+            {
+                if (f == null) continue;
+                any = true;
+                breaks += f.breaks;
+                checks += f.checks;
+                defects += f.defects;
+                cold += f.cold;
+            }
+            if (!any) return null;
+            string found = defects > 0 ? $" ({Format.Plural(defects, "worn part")} found and replaced before {(defects == 1 ? "it" : "they")} could fail)" : "";
+            string frozen = cold > 0 ? $" {Format.Plural(cold, "frozen pallet")} sat out of the freezer too long." : "";
+            return $"On the floor: {Format.Plural(breaks, "rest break")} taken, {Format.Plural(checks, "forklift pre-use check")}{found}.{frozen}";
         }
 
         // -------------------------------------------------------------------------------------------------------------

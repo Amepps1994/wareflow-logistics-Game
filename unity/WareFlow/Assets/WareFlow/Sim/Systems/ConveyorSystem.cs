@@ -72,6 +72,8 @@ namespace WareFlow.Sim.Systems
                 var t = d.truckId != null ? s.trucks[d.truckId] : null;
                 if (t == null || t.direction != TruckDirection.inbound || t.assignedDock != d.id || !Helpers.IsDockedStatus(t) || t.cargo.Count == 0) continue;
                 if (s.time < (d.beltAt ?? 0)) continue;
+                // the crew waits for the chock and the leveller (DockLock)
+                if (!DockLock.Open(s, t)) continue;
                 string feeder = net.feeder[dockId];
                 // the end of the boom must be clear of the last one put on
                 if (items.Any(p => B(p).seg == feeder && B(p).s < CONVEYOR.gap)) continue;
@@ -80,6 +82,8 @@ namespace WareFlow.Sim.Systems
                 if (pal == null) continue;
                 pal.loc = new PalletOnConveyor { dockId = dockId, seg = feeder, s = 0, ps = 0, lane = null, held = 0 };
                 pal.taskId = null;
+                // off the reefer onto the belt: a frozen pallet's clock starts (ColdChain)
+                ColdChain.Out(ctx, pal);
                 items.Add(pal);
                 t.lastProgressAt = s.time;
                 var sh = s.shipments[t.shipmentId];

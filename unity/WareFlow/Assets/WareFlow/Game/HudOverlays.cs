@@ -1196,6 +1196,8 @@ namespace WareFlow.Game
             }
             foreach (var line in after) Advice("Since your upgrade", null, line);
             foreach (var line in choices) Advice("Your choices", null, line);
+            // the floor's routines that day: breaks, pre-use checks, the cold chain (DayReport.floor)
+            if (r.floor != null) Advice("On the floor", null, r.floor.StartsWith("On the floor: ") ? r.floor.Substring(14) : r.floor);
             if (r.advice != null) Advice("Fix first", r.advice.title, r.advice.detail);
 
             // .actions: Performance as a secondary, the rest as ghosts

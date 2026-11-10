@@ -41,6 +41,13 @@ namespace WareFlow.Sim.Systems
             if (m.log.Count > SERVICE.logSize) m.log.RemoveRange(0, m.log.Count - SERVICE.logSize);
         }
 
+        /// <summary>One draw from the service's own stream, for the other checks on the fleet (a pre-use check's find: PreUseCheck).</summary>
+        public static double Draw(GameState s) => ServiceRandom(s.maintenance ??= EmptyMaintenance(s.seed));
+
+        /// <summary>A worn part found and replaced at a pre-use check (PreUseCheck), in the log.</summary>
+        public static void LogFound(GameState s, Forklift f, double cost) =>
+            Log(s, new MaintenanceEntry { at = s.time, forkliftId = f.id, kind = MaintenanceKind.found, cost = cost });
+
         public static bool InService(GameState s, Forklift f) => (f.serviceUntil ?? double.NegativeInfinity) > s.time;
 
         /// <summary>Is a fault on this forklift covered by a recent service?</summary>

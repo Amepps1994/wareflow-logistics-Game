@@ -27,6 +27,10 @@ namespace WareFlow.Game
                     // the real business, round 4 (HudFinance.ShotBusiness): "biz:on", "biz:last", "biz:this"
                     ShotBusiness(arg);
                     return true;
+                case "ops":
+                    // realistic operations, round 4 (HudOps4.ShotOps4): "ops:securing", "ops:check", "ops:break", ...
+                    ShotOps4(arg);
+                    return true;
                 case "account":
                     if (arg == "off") CloseAccount();
                     else OpenAccount(arg == "editor" ? AccountView.editor : AccountView.menu);

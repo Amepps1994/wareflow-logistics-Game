@@ -48,7 +48,15 @@ namespace WareFlow.Sim.Tests
         /// </summary>
         public static readonly HashSet<string> REPUTATION_RULE_CASES = new HashSet<string> { "classic", "classic-77", "unit", "unit-5", "riverside", "regional" };
 
-        /// <summary>The guided career left untouched (above) and the cases the reputation rule moves (REPUTATION_RULE_CASES).</summary>
+        /// <summary>
+        /// The guided career left untouched (above) and the cases the reputation rule moves (REPUTATION_RULE_CASES). The
+        /// realistic operations pass of round 4 (Config.Operations: the dock routine, the forklift pre-use checks, staggered
+        /// rest breaks, the small hours and the cold chain) moves every case again, recorded afresh from the C# game: a
+        /// newly opened site's first bookings allow for the dock routine from tick 0 (riverside, regional), every other case
+        /// from its first truck to dock (held at its door while it is locked on and let go) and its first rest break (09:00).
+        /// The guided shift keeps its doors and its crew as they were while it runs, so the guided case is still the
+        /// original's until its hand-over.
+        /// </summary>
         public static readonly HashSet<string> CS_CASES = new HashSet<string>(REPUTATION_RULE_CASES) { "classic-tutorial" };
         const string CS_FIXTURE = "sim-cs.json";
 

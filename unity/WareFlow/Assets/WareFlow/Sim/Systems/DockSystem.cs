@@ -109,6 +109,8 @@ namespace WareFlow.Sim.Systems
         static void ServiceDockedTruck(SimContext ctx, Dock d, Truck t, TaskScan scan)
         {
             var s = ctx.s;
+            // locked on before any work at the door, and let go once it is done (DockLock: chock, leveller, seal)
+            if (DockLock.Hold(ctx, d, t)) return;
             var sh = s.shipments[t.shipmentId];
             if (sh == null) return;
             bool offline = d.status == DockStatus.offline;
@@ -138,7 +140,7 @@ namespace WareFlow.Sim.Systems
                 if (t.cargo.Count == 0)
                 {
                     ShipmentSystem.DeliverInbound(ctx, sh, t);
-                    FinishAtDock(ctx, t);
+                    DockLock.StartRelease(ctx, d, t);
                     return;
                 }
             }
@@ -168,7 +170,7 @@ namespace WareFlow.Sim.Systems
                     sh.status = ShipmentStatus.loaded;
                     if (sh.steps.loaded == null) sh.steps.loaded = s.time;
                     if (sh.steps.picked == null) sh.steps.picked = s.time;
-                    FinishAtDock(ctx, t);
+                    DockLock.StartRelease(ctx, d, t);
                     return;
                 }
                 if (sh.loaded > 0 && sh.status != ShipmentStatus.loading) sh.status = ShipmentStatus.loading;
@@ -176,12 +178,13 @@ namespace WareFlow.Sim.Systems
                 // before it goes), and what it sends still reaches the customer by the deadline. A truck under the
                 // player's orders is theirs to dispatch, so they are told once that it is waiting.
                 bool inFlight = scan.liveShipments.Contains(sh.id);
-                if (sh.@short > 0 && !inFlight && s.time + ctx.dt > Helpers.LeaveBy(sh))
+                // (it must be let go from the door by then: DockLock)
+                if (sh.@short > 0 && !inFlight && s.time + ctx.dt + DockLock.LetGoAllowance(s) > Helpers.LeaveBy(sh))
                 {
                     if (s.settings.autopilot && !t.manual)
                     {
                         Helpers.Notify(ctx, NotificationSeverity.warning, $"{t.id} left part-loaded", $"{Format.Plural(sh.@short, "pallet")} short for {sh.id}. Autopilot dispatched what was ready.", new EntityRef(EntityKind.truck, t.id));
-                        FinishAtDock(ctx, t);
+                        DockLock.StartRelease(ctx, d, t);
                         return;
                     }
                     if (t.missedDepartureNoticed != true)
@@ -255,6 +258,8 @@ namespace WareFlow.Sim.Systems
         {
             var s = ctx.s;
             var d = t.assignedDock != null ? s.docks[t.assignedDock] : null;
+            // (let go, however it was done: DockLock)
+            t.releaseAt = null;
             // cancel any work still referencing this truck (e.g. partial departures)
             foreach (var k in s.tasks.Values)
             {

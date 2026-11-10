@@ -18,6 +18,8 @@ namespace WareFlow.Sim.Systems
             var s = ctx.s;
             var L = ctx.L;
             if (s.tick % 30 != 7) return;
+            // frozen goods out of the cold chain too long (ColdChain)
+            ColdChain.Run(ctx);
 
             // Pallets in the sort lanes go into the racks once a sorter has scanned them (or straight away, unsorted, when
             // nobody is at the sort benches this shift). At the hub a scanned cage that arrived damaged goes to the repack

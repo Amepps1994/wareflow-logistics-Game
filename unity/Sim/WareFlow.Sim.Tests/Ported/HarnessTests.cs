@@ -129,9 +129,19 @@ namespace WareFlow.Sim.Tests.Ported
         /// the shift's own wait for a door, TutorialState.ownAssignWait (both noted at the first tutorial check, tick 11),
         /// until the step has waited half an hour (tick 5441), when the shift hands the yard to the autopilot
         /// (SimTests.CS_CASES says what and why), in the quiet-run step; every run's other
-        /// readings (ticks, effects, what run() returned, the modifiers, the racks filled) are the original's.
+        /// readings (ticks, effects, what run() returned, the modifiers, the racks filled) are the original's. The realistic
+        /// operations pass (round 4: the dock routine, the pre-use checks, rest breaks, the small hours and the cold chain)
+        /// moves the other three runs, the decisions' openings and the spread state too: the trucks are held at their doors
+        /// a little longer and the floor plays out differently from the first truck to dock, so their prints are the C#
+        /// game's (CS_DECISIONS; the spread and the classic unit are recorded beside the runs).
         /// </summary>
-        static readonly HashSet<string> CS_RUNS = new HashSet<string> { "tutorial", "tutorial-unit-11" };
+        static readonly HashSet<string> CS_RUNS = new HashSet<string> { "tutorial", "tutorial-unit-11", "default", "unit", "classic-3" };
+
+        /// <summary>The guided runs: their recordings are the original's until the hand-over (TheGuidedRunsAreTheOriginalsUntilTheHandover).</summary>
+        static readonly HashSet<string> GUIDED_RUNS = new HashSet<string> { "tutorial", "tutorial-unit-11" };
+
+        /// <summary>The decisions' openings compared with the C# game's own recording (harness-cs.json, its "decisions").</summary>
+        static readonly HashSet<string> CS_DECISIONS = new HashSet<string> { "default", "unit", "classic-3" };
         const string CS_FIXTURE = "harness-cs.json";
 
         /// <summary>A run's steps: the TypeScript harness's, or for one of <see cref="CS_RUNS"/> the C# game's own recording.</summary>
@@ -155,7 +165,9 @@ namespace WareFlow.Sim.Tests.Ported
         {
             var runs = new JObject();
             foreach (var name in CS_RUNS) runs[name] = Run(name).steps;
-            Fixture.WriteRecording(CS_FIXTURE, new JObject { ["runs"] = runs, ["classicUnit"] = ClassicUnitSteps() });
+            var decisions = new JObject();
+            foreach (var name in CS_DECISIONS) decisions[name] = Decisions(name).steps;
+            Fixture.WriteRecording(CS_FIXTURE, new JObject { ["runs"] = runs, ["classicUnit"] = ClassicUnitSteps(), ["decisions"] = decisions, ["spread"] = SpreadPrints().got });
         }
 
         /// <summary>
@@ -167,7 +179,7 @@ namespace WareFlow.Sim.Tests.Ported
         [Fact]
         public void TheGuidedRunsAreTheOriginalsUntilTheHandover()
         {
-            foreach (var name in CS_RUNS)
+            foreach (var name in GUIDED_RUNS)
             {
                 int handover = Fixture.HandoverTick(Opening(name).s);
                 var ts = (JArray)Dump["runs"][name];
@@ -255,6 +267,16 @@ namespace WareFlow.Sim.Tests.Ported
         [MemberData(nameof(DecisionOpenings))]
         public void ResolvesTheOpenDecisionsAsTheTypeScriptHarnessDoes(string name)
         {
+            var (steps, found) = Decisions(name);
+            var want = (JArray)(CS_DECISIONS.Contains(name) ? Fixture.Load(CS_FIXTURE)["decisions"] : Dump["decisions"])[name];
+            Assert.Equal(want.Count, steps.Count);
+            for (int i = 0; i < want.Count; i++) Same(want[i], steps[i], $"{name}, step {want[i]["name"]}{(CS_DECISIONS.Contains(name) ? " (against the C# game's own recording)" : "")}");
+            Assert.True(found, "the set-up: a decision came up");
+        }
+
+        /// <summary>The dump's decisions run of an opening: until a decision is open, resolved, run on, resolved again.</summary>
+        static (JArray steps, bool found) Decisions(string name)
+        {
             var h = Opening(name);
             JArray Open()
             {
@@ -274,11 +296,7 @@ namespace WareFlow.Sim.Tests.Ported
             // a second pass with nothing open does nothing
             AutoResolve(h);
             steps.Add(new JObject { ["name"] = "again", ["tick"] = h.s.tick, ["print"] = Print(h.s) });
-
-            var want = (JArray)Dump["decisions"][name];
-            Assert.Equal(want.Count, steps.Count);
-            for (int i = 0; i < want.Count; i++) Same(want[i], steps[i], $"{name}, step {want[i]["name"]}");
-            Assert.True(found, "the set-up: a decision came up");
+            return (steps, found);
         }
 
         /// <summary>The classic unit's steps: converted, then run for 900 sim seconds.</summary>
@@ -304,16 +322,17 @@ namespace WareFlow.Sim.Tests.Ported
             var steps = ClassicUnitSteps();
             Same(Fixture.Load(CS_FIXTURE)["classicUnit"], steps, "the classic unit (against the C# game's own recording)");
             var ts = (JArray)Dump["classicUnit"];
-            Same(ts[0], steps[0], "the classic unit, converted");
+            // (the converted print is the C# game's from round 4: the unit's opening books its first trucks with slots that
+            // allow for the dock routine; the conversion's other readings are the original's)
+            foreach (var key in new[] { "name", "same" }) Same(ts[0][key], steps[0][key], $"the classic unit, converted, {key}");
             foreach (var key in new[] { "name", "ret", "tick", "invariants" }) Same(ts[1][key], steps[1][key], $"the classic unit's run, {key}");
         }
 
-        [Fact]
-        public void FingerprintsASpreadStateAsTheTypeScriptHarnessDoes()
+        /// <summary>The dump's spread prints: a game half a minute in, whole and with a member replaced or added.</summary>
+        static (JObject got, GameState s) SpreadPrints()
         {
             var h = Create();
             h.Run(30);
-            var before = Fingerprint(h.s);
             var got = new JObject
             {
                 ["whole"] = Print(h.s),
@@ -321,9 +340,22 @@ namespace WareFlow.Sim.Tests.Ported
                 ["maintenance"] = Print(Spread(h.s, "maintenance", Create(seed: 9).s.maintenance)),
                 ["added"] = Print(Spread(h.s, "extra", 1.5)),
             };
-            Same(Dump["spread"], got, "the spread fingerprints");
-            Assert.Equal(before, Fingerprint(h.s));
-            Assert.NotEqual(before, Fingerprint(Spread(h.s, "extra", 1.5)));
+            return (got, h.s);
+        }
+
+        /// <summary>
+        /// The spread fingerprints against the C# game's own recording (harness-cs.json, its "spread"): half a minute into the
+        /// default opening the realistic operations pass (round 4) has already moved the state, so its prints are the C#
+        /// game's; the spreading itself is the original's (a member replaced, one added, the state left as it was).
+        /// </summary>
+        [Fact]
+        public void FingerprintsASpreadStateAsTheTypeScriptHarnessDoes()
+        {
+            var (got, s) = SpreadPrints();
+            var before = Fingerprint(s);
+            Same(Fixture.Load(CS_FIXTURE)["spread"], got, "the spread fingerprints (against the C# game's own recording)");
+            Assert.Equal(before, Fingerprint(s));
+            Assert.NotEqual(before, Fingerprint(Spread(s, "extra", 1.5)));
         }
 
         /// <summary>

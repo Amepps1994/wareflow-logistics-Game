@@ -176,6 +176,11 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? missedDepartureNoticed;
         /// <summary>Its booked arrival was moved in the Dock schedule (systems/appointments); missing while it keeps its first booking.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public TruckAppointment appointment;
+        /// <summary>
+        /// Done at the door and being let go (Config.Operations DOCK_LOCK): the load secured and sealed, the leveller raised
+        /// and the chock out, until this sim time, when it pulls away. Missing at any other time.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? releaseAt;
     }
 
     /// <summary>
@@ -444,6 +449,15 @@ namespace WareFlow.Sim
         /// <summary>Hired by the day (Config.Hire): when it came, and the sim time its hire is paid up to. Missing on a forklift the site owns.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? hiredAt;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? hirePaidTo;
+        /// <summary>
+        /// Its operator's pre-use check (Config.Operations PRE_USE): when the last one started (one a shift), and the sim time
+        /// the one under way ends (it takes no work until then). Missing on a forklift never checked in this game (it was
+        /// checked before the save began).
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? checkedAt;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? checkUntil;
+        /// <summary>The operator who parked it to take their rest break (StaffBreaks), until someone climbs aboard again.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string breakOf;
 
         /// <summary>`chargeAfterJob` read as the original reads it: a charger id, or whether any free charger will do.</summary>
         [JsonIgnore] public string chargeAfterJobCharger => chargeAfterJob as string;

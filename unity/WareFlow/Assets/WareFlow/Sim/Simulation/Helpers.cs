@@ -99,7 +99,8 @@ namespace WareFlow.Sim
 
         /// <summary>
         /// When a shipment's work at this site must be done. An outbound deadline is delivery at the customer, so its
-        /// truck must pull out of the dock the road trip and the drive out of the yard (EXIT_ALLOWANCE) sooner.
+        /// truck must pull out of the dock the road trip and the drive out of the yard (EXIT_ALLOWANCE) sooner; its loading
+        /// must be done the time to let it go from its door sooner still (DockLock.PLANNED_LOCK_OUT).
         /// </summary>
         public static double LeaveBy(Shipment sh) => sh.type == ShipmentType.outbound ? sh.deadline - sh.transitTime - EXIT_ALLOWANCE : sh.deadline;
 

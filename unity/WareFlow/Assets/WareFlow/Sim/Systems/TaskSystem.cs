@@ -90,6 +90,8 @@ namespace WareFlow.Sim.Systems
             if (truck != null && Helpers.IsDockedStatus(truck) && Format.IsSet(truck.dockedAt)) p += Math.Min(DOCKED_AGING_MAX, Format.GameMinutes(s.time - truck.dockedAt) * DOCKED_AGING_PER_MINUTE);
             // a key account's work goes ahead of other clients' (KeyAccountSystem; nothing at a site that names none)
             p += KeyAccountSystem.KeyBoost(s, sh);
+            // frozen goods first, the more urgently the longer they are out of the cold chain (ColdChain)
+            p += ColdChain.Urgency(s, task);
             if (ctx.mods.planned && sh != null)
             {
                 // an outbound load must be done by its leave-by time, a road trip before the customer's deadline
@@ -110,6 +112,8 @@ namespace WareFlow.Sim.Systems
             if (f.chargeAfterJobSet) return false;
             // nobody aboard (or the driver's shift is over): it takes no new work
             if (!StaffSystem.CanWork(s, f)) return false;
+            // its operator is walking round it first (PreUseCheck)
+            if (PreUseCheck.Checking(s, f)) return false;
             if (f.battery <= FORKLIFT.criticalBattery) return false;
             // charging forklifts stay put unless nearly full
             if (f.chargerId != null && f.battery < Math.Min(f.chargeTarget != 0 ? f.chargeTarget : FORKLIFT.chargeTarget, 90)) return false;
@@ -174,6 +178,13 @@ namespace WareFlow.Sim.Systems
                     return pallet != null && pallet.loc is PalletInSlot;
                 }
                 case TaskType.pick:
+                    // a frozen order is picked to the door: once its truck is on its way in (ColdChain)
+                    if (ColdChain.HoldPick(s, task, pallet))
+                    {
+                        task.blockedReason = "Frozen goods: picked once the truck is on its way in";
+                        return false;
+                    }
+                    return pallet != null && pallet.loc is PalletInSlot pps && L.slots[pps.slotId] != null;
                 case TaskType.putaway:
                 case TaskType.move:
                 case TaskType.recount:
@@ -200,8 +211,9 @@ namespace WareFlow.Sim.Systems
                 case TaskType.unload:
                 {
                     double dx = task.dockId != null ? DockX(task.dockId) : 0;
-                    // with a sorting area a delivery goes into a sort lane first, to be scanned (a full area falls back to the racks)
-                    if (L.sortingArea && pallet.sorted != true)
+                    // with a sorting area a delivery goes into a sort lane first, to be scanned (a full area falls back to the
+                    // racks); frozen goods are checked at the door and go straight into the freezer (ColdChain)
+                    if (L.sortingArea && pallet.sorted != true && !ColdChain.SkipsSorting(L, pallet))
                     {
                         string lane = Helpers.FindSortSlot(ctx, dx);
                         if (lane != null)
@@ -242,7 +254,8 @@ namespace WareFlow.Sim.Systems
                     var sh = task.shipmentId != null ? s.shipments[task.shipmentId] : null;
                     if (sh == null) return false;
                     var t = sh.truckId != null ? s.trucks[sh.truckId] : null;
-                    if (t != null && Helpers.IsDockedStatus(t) && t.assignedDock != null && s.docks[t.assignedDock]?.status != DockStatus.offline)
+                    // straight onto its truck once that is locked on at the door (DockLock), else to the staging lane
+                    if (t != null && Helpers.IsDockedStatus(t) && t.assignedDock != null && s.docks[t.assignedDock]?.status != DockStatus.offline && DockLock.Open(s, t))
                     {
                         task.to = new EndpointTruck(t.id);
                         task.truckId = t.id;
