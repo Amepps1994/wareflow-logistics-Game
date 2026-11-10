@@ -677,3 +677,25 @@ things" half of round 5. Report, research and pictures in [briefs/features-5/REA
 | Challenges | `Sim/Config/Challenges.cs` (measure `grade`; `certs`, `audit`, `sign`; three new), `Sim/Systems/ChallengeFeatures.cs`, `ChallengeSystem` (two hooks); `wareflow-sim challenge` prints an audit's findings; `Features5/ChallengeFeatureTests` | VERIFIED (tests, play-outs) |
 | Pictures | `Game/HudFeaturesShot.cs` (HudShot `f5:` steps), `HudShotHooks.cs` | VERIFIED |
 
+### 14.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (6d71bb7) | 1304 passed, 25 skipped, 0 failed of 1329 (43 min); no recording moved, none re-recorded | VERIFIED |
+| Earlier full suite (da7227e) | 1302 passed, 2 failed (SteamDocsTests: the Steam docs counted 30 achievements; now 43) | VERIFIED |
+| `Features5/` tests | 25 passed | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 130 of 130 summary values and 36 of 36 runs equal to the baseline | VERIFIED |
+| `wareflow-sim challenge audit-day|pharma|dangerous-goods --seeds=4` | targets set from it (brief) | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
+| Windows player (93146c5), smoke, save check, Steam self-test | 183.4 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+| HudShot pictures | 9 in `briefs/features-5/pictures` | VERIFIED |
+
+Not run: a person booking audits or playing the new challenges; a frame-rate bench (nothing new is drawn in the world).
+
+### 14.4 Rollback
+
+Revert newest first. 2.5 ignores the new optional records (`Progress.accreditation`, `ContractOffer.scheme`); a save
+holding a specialist client's goods (AUT-P, CNF-S, PHN-X, VAC-F, BAT-L) cannot be read by 2.5, which does not know
+those products, so end those contracts and let the stock go back first. `advisorTips` and `advisorSeen` in
+settings.json are ignored by 2.5.

@@ -127,7 +127,43 @@ accidents in eight hours, which is why an audit is a real test.
 
 ## Checks
 
+| Check | Result |
+| --- | --- |
+| Full test suite (6d71bb7) | 1,304 passed, 0 failed, 25 skipped of 1,329 (main 6a746dc: 1,276 / 0 / 25 of 1,301); 28 new tests in `Features5/` (accreditations 13, achievements 5, Handbook and advisor 3, challenges 4, plus the ported tests' new counts); no recording moved, none re-recorded |
+| An earlier full run (da7227e) | 1,302 passed, 2 failed (the Steam docs still said 30 achievements; fixed to 43) |
+| `wareflow-sim acceptance` | 19 of 19 |
+| `wareflow-sim peaks` against `tests/fixtures/peaks/baseline-hub.json` | gates pass; 130 of 130 summary values and all 36 runs' figures (180 of 180) equal to the baseline: classic play has not moved |
+| `wareflow-sim challenge` for the three new challenges | the tables above |
+| Windows player (93146c5) | built, 183.4 MB; smoke run 0 errors; save check 5 of 5; Steam self-test 111 of 111 |
+| Game code in Unity 6000.6.8f1 | compiles, 0 errors; HudShot pictures above |
+
+Not run: a frame-rate bench (nothing new is drawn in the world: the new goods use the existing load models with their
+own colours, and everything else is HUD); a person playing an audit or the new challenges end to end.
+
 ## Pictures
+
+HUD pictures from the editor's batch mode (HudShot, 1920 × 1080 scaled to 1600 wide), in `pictures/`. The
+certificates in 01 and 02 are set up for the picture with the `f5:` steps (a certificate granted, an audit three
+hours into the auditor's day); everything after that is the game's own.
+
+1. `01-accreditations.jpg`: the Company tab's Accreditations at Southfield: ISO 9001 held at AA+ (unannounced,
+   no findings), the BRCGS auditor on the floor with one minor finding so far and the day's progress, TAPA held at A
+   with its last audit's two minor findings, GDP greyed with what it needs.
+2. `02-specialist-offer.jpg`: five game hours later the Contracts tab has two offers the ISO 9001 certificate
+   brought by itself: Castlegate Motors (car parts), a specialist client at 30 % over the usual rates, and Kingsport
+   Packaging with the certified site's 4 % premium, each on its "Certified" line.
+3. `03-handbook.jpg`: the help dialog's Handbook page on accreditations and audits, with the thirteen pages listed.
+4. `04-advisor.jpg`: the advisor's card in the left column ("Certificates win work"), with Read more, the Company
+   tab link and No more tips.
+5. `05-company-achievements.jpg`: the Goals page's new "The company" group, two earned (a research project and a
+   company focus), with their notices on the left (5 and 6 of 43).
+6. `06-challenges.jpg`: the title screen's Challenges, nine of them and 27 stars, the three new ones in their places.
+7. `07-audit-day.jpg`: Audit day starting at Riverside Hub on day 12, peak season begun, the challenge card with
+   its three grades on the Company tab.
+8. `08-pharma-contract.jpg`: The pharma contract at Eastport: Meridian Pharma signed (frozen vaccines and nitrile
+   gloves, $8,623 a day).
+9. `09-dangerous-goods-stock.jpg`: Dangerous goods at the Regional DC an hour and a half in: 240 lithium batteries
+   in stock beside the other clients' goods.
 
 ## Merge notes for the release thread
 
