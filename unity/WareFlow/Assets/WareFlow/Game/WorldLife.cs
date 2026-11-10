@@ -99,6 +99,7 @@ namespace WareFlow.Game
         Flock pigeons;
         readonly List<Bird> gulls = new List<Bird>();
         string birdsFor;
+        int birdsSeed;
         float gullClock;
 
         /// <summary>The meshes of a kind of bird, one per wing pose (built along +x in the original's frame, its feet at y 0).</summary>
@@ -232,10 +233,11 @@ namespace WareFlow.Game
 
         void SyncBirds(GameState s, SiteLayout L)
         {
-            string key = $"{L.signature}:{s.seed}";
-            if (birdRoot == null || birdsFor != key)
+            // (the layout's signature and the seed, compared as they are: no string made every frame)
+            if (birdRoot == null || birdsFor != L.signature || birdsSeed != s.seed)
             {
-                birdsFor = key;
+                birdsFor = L.signature;
+                birdsSeed = s.seed;
                 BuildBirds(s, L);
             }
             var runner = GetComponent<GameRunner>();

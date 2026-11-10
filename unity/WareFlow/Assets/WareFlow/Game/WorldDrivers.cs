@@ -63,6 +63,8 @@ namespace WareFlow.Game
             public double backAt = double.NaN;
             /// <summary>The routine's step reached last frame (out, then back), for the sounds at its steps.</summary>
             public int outStep = -1, backStep = -1;
+            /// <summary>The stand of the door's chock (StandKey), shown empty while the driver has it.</summary>
+            public string standKey;
             /// <summary>This visit's routine (Routine), worked out once.</summary>
             public (List<DriverStep> outward, List<DriverStep> back, Vector2 chockAt, float chockH, Vector2 stand, Vector2 zone)? routine;
         }
@@ -307,6 +309,8 @@ namespace WareFlow.Game
                     if (dv != null) DropDriver(dv);
                     dv = MakeDriver(s, t);
                     drivers[t.id] = dv;
+                    var dd = L.docks.FindFirst(q => q.id == t.assignedDock);
+                    if (dd != null) dv.standKey = StandKey(dd.side == DockSide.north ? -1 : 1, (float)dd.x);
                 }
                 dv.routine = r;
                 double now = s.time;
@@ -374,11 +378,7 @@ namespace WareFlow.Game
                 var ck = dv.chock;
                 bool held = cs == "hand" && !inCab;
                 if (ck.gameObject.activeSelf != (held || cs == "wheel")) ck.gameObject.SetActive(held || cs == "wheel");
-                if (cs != "stand")
-                {
-                    var dd = L.docks.FindFirst(q => q.id == t.assignedDock);
-                    if (dd != null) standsInUse.Add(StandKey(dd.side == DockSide.north ? -1 : 1, (float)dd.x));
-                }
+                if (cs != "stand" && dv.standKey != null) standsInUse.Add(dv.standKey);
                 if (held)
                 {
                     var hand = pv.bones[(int)B.handR];
