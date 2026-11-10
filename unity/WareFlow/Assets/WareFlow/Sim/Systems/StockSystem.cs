@@ -108,11 +108,14 @@ namespace WareFlow.Sim.Systems
             // the real books: the goods received for the client this month, at their value (the shrinkage allowance's base)
             if (Business.On(s)) ClientStockOf(s, ClientOfSku(s, p.sku)).received += p.units * pr.unitValue;
             var checker = !string.IsNullOrEmpty(dockId) ? StaffSystem.CheckerAt(s, dockId) : null;
-            if (checker == null) st.today.@unchecked++;
+            // a site with a sorting area counts at the sort scan (Sorted): a pallet off a door with nobody at it is not unchecked there
+            bool sorts = ctx.L.sortingArea && !ColdChain.SkipsSorting(ctx.L, p);
+            if (checker == null && !sorts) st.today.@unchecked++;
             double diff = p.recordedUnits - p.units;
             if (diff == 0) return;
             if (checker == null)
             {
+                if (sorts) return;
                 p.uncheckedAt = dockId ?? "";
                 return;
             }

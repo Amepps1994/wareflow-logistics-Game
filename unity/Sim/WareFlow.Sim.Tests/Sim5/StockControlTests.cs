@@ -99,6 +99,23 @@ namespace WareFlow.Sim.Tests.Sim5
             Assert.Contains(h.s.notifications, n => n.title == $"Goods in: {p2.id} short" && n.read);
         }
 
+        [Fact(DisplayName = "at a site that sorts, a pallet off a door with nobody at it is left for the sort scan to count, not signed for unchecked")]
+        public void SortingSiteCountsAtTheSort()
+        {
+            var h = Game("unit");
+            var ctx = h.Ctx();
+            Assert.True(h.L().sortingArea);
+            string id = ScheduleSystem.ScheduleInbound(ctx, new InboundOpts { sku = "BX-M", pallets = 1, etaMinutes = 30 });
+            var p = h.s.pallets[h.s.shipments[id].palletIds[0]];
+            p.units = p.recordedUnits - 2;
+            var dock = h.s.docks.Values.First();
+            foreach (var m in h.s.staff.Values) if (m.post is PostDock pd && pd.id == dock.id) m.post = null;
+            StockSystem.Received(ctx, p, dock.id);
+            Assert.Null(p.uncheckedAt);
+            Assert.Equal(0, h.s.stock.today.@unchecked);
+            Assert.Equal(p.units + 2, p.recordedUnits);
+        }
+
         [Fact(DisplayName = "the sort scan notes a short the door did not count, and grades a customer return: unsellable units to the client, the grading billed")]
         public void SortScan()
         {

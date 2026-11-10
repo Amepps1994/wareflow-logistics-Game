@@ -61,6 +61,8 @@ namespace WareFlow.Game
                 body.Add(al);
             }
             Hint(body, v.hint);
+            // a parcel hub's holding rows stand on the floor: no racking section there
+            if (!v.racked) return;
 
             var rack = Ui.Section(c, "Racking", v.racking.Count > 0 ? $"{v.racking.Count} bay{(v.racking.Count == 1 ? "" : "s")} out of use" : null);
             foreach (var r in v.racking)

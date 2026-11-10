@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using WareFlow.Sim.Config;
 using WareFlow.Sim.Systems;
@@ -45,7 +46,8 @@ namespace WareFlow.Sim.UiModel
         public string goodsIn;
         public Tone goodsInTone;
         public string shortShipped;
-        /// <summary>Damaged bays found and not yet repaired, and a line about the racking.</summary>
+        /// <summary>The site has racking (a parcel hub's holding rows stand on the floor), its damaged bays found and not yet repaired, and a line about it.</summary>
+        public bool racked;
         public List<RackRow> racking = new List<RackRow>();
         public string rackingText;
         /// <summary>The real books: this month's stock losses here against the clients' allowances; null on a classic career.</summary>
@@ -90,12 +92,13 @@ namespace WareFlow.Sim.UiModel
                         : $"{Format.Plural(t.counts, "count")} today{(t.found > 0 ? $", {Js.S(t.found)} put right ({UnitsWord(t.units)})" : ", every one matching its records")}. The system counts when the floor is quiet, {Js.S(COUNT.perHour)} an hour at most.";
             if (t.received > 0)
             {
-                v.goodsIn = $"{Format.Plural(t.received, "pallet")} of goods in today: {(t.@unchecked == 0 ? "every one counted at the door" : $"{Js.S(t.@unchecked)} signed for unchecked, with no dock checker at the door")}{(t.noted > 0 ? $"; {Format.Plural(t.noted, "pallet")} short or over noted on the delivery note" : "")}.";
+                v.goodsIn = $"{Format.Plural(t.received, "pallet")} of goods in today: {(t.@unchecked == 0 ? "every one counted" : $"{Js.S(t.@unchecked)} signed for unchecked, with no dock checker at the door")}{(t.noted > 0 ? $"; {Format.Plural(t.noted, "pallet")} short or over noted on the delivery note" : "")}.";
                 v.goodsInTone = t.@unchecked * 4 > t.received ? Tone.warn : Tone.neutral;
             }
-            else v.goodsIn = "No goods in yet today. A dock checker at the door counts each pallet against its advice note; without one it is signed for unchecked.";
+            else v.goodsIn = Sorts(L) ? "No goods in yet today. Each pallet is counted against its advice note at the sort scan." : "No goods in yet today. A dock checker at the door counts each pallet against its advice note; without one it is signed for unchecked.";
             if (t.returns > 0) v.goodsIn += $" {Format.Plural(t.returns, "pallet")} of customer returns graded at the sort: {Js.S(t.scrapped)} unit{(t.scrapped == 1 ? "" : "s")} unsellable, to the client's disposal.";
             if (t.shortShipped > 0) v.shortShipped = $"{Format.Plural(t.shortShipped, "pallet")} went out short of {(t.shortShipped == 1 ? "its" : "their")} records today: the customers claimed for the missing units.";
+            v.racked = L.rackSlotIds.Any(id => Systems.Racking.Racked(L, L.slots[id]));
             v.racking = Racking(s);
             v.rackingText = L.hub
                 ? "The holding rows stand on the floor: no racking to knock."
@@ -109,6 +112,9 @@ namespace WareFlow.Sim.UiModel
             v.hint = "A pallet's records come from its advice note unless someone counts it. A dock checker counts at the door; the cycle counts catch what slips through, before an order goes out short.";
             return v;
         }
+
+        /// <summary>The site counts its goods in at the sort scan (it has a sorting area).</summary>
+        static bool Sorts(Layout.SiteLayout L) => L.sortingArea;
 
         static string UnitsWord(double units) =>
             units > 0 ? $"{Js.S(units)} unit{(units == 1 ? "" : "s")} missing" : units < 0 ? $"{Js.S(-units)} unit{(units == -1 ? "" : "s")} found" : "no units net";
@@ -182,7 +188,7 @@ namespace WareFlow.Sim.UiModel
                 var inner = new List<string>();
                 if (uncheckedN > 0) inner.Add($"{Js.S(uncheckedN)} unchecked at the door");
                 if (noted > 0) inner.Add($"{Js.S(noted)} noted short or over");
-                parts.Add($"{Format.Plural(received, "pallet")} of goods in{(inner.Count > 0 ? $" ({string.Join(", ", inner)})" : ", every one counted at the door")}");
+                parts.Add($"{Format.Plural(received, "pallet")} of goods in{(inner.Count > 0 ? $" ({string.Join(", ", inner)})" : ", every one counted")}");
             }
             if (returns > 0) parts.Add($"{Format.Plural(returns, "pallet")} of customer returns graded");
             if (counts > 0) parts.Add($"{Format.Plural(counts, "cycle count")}{(found > 0 ? $", {Js.S(found)} put right" : ", all matching")}");
