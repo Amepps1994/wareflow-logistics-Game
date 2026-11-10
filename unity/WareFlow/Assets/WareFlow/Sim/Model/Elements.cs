@@ -68,6 +68,8 @@ namespace WareFlow.Sim
         public int accidents;
         /// <summary>The month's league score, 0-100 (League.Score).</summary>
         public double score;
+        /// <summary>The share of its shipments on time (0-1, to three places).</summary>
+        public double onTime;
     }
 
     /// <summary>A trophy: a league month won or a quarterly award.</summary>

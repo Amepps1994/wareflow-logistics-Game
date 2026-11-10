@@ -129,9 +129,12 @@ namespace WareFlow.Sim.Config
         /// A month's league score, 0-100: W_ON_TIME for every shipment on time, W_REPUTATION at a reputation of 100, and
         /// W_SAFETY for a month without an accident (less a share for each, none at SAFETY_ACCIDENTS).
         /// </summary>
-        public static double Score(int shipments, int late, double reputation, int accidents)
+        public static double Score(int shipments, int late, double reputation, int accidents) =>
+            ScoreOf(shipments > 0 ? Math.Max(0, shipments - late) / (double)shipments : 0, reputation, accidents);
+
+        /// <summary>The same from the share on time (0-1).</summary>
+        public static double ScoreOf(double onTime, double reputation, int accidents)
         {
-            double onTime = shipments > 0 ? Math.Max(0, shipments - late) / (double)shipments : 0;
             double safety = Math.Max(0, 1 - accidents / SAFETY_ACCIDENTS);
             return JsMath.Round((W_ON_TIME * onTime + W_REPUTATION * Math.Max(0, Math.Min(100, reputation)) / 100 + W_SAFETY * safety) * 10) / 10;
         }

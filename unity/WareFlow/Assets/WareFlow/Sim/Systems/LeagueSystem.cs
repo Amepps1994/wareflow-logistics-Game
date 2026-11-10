@@ -12,9 +12,14 @@ namespace WareFlow.Sim.Systems
         public int late;
         public double reputation;
         public int accidents;
+        /// <summary>
+        /// A rival's month so far keeps its whole month's share on time (a few shipments into a month would round it to
+        /// 100% or 75%); null for the company and for whole months, whose share is their shipments and late ones.
+        /// </summary>
+        public double? onTime;
 
-        public double OnTimeShare => shipments > 0 ? Math.Max(0, shipments - late) / (double)shipments : 0;
-        public double Score => League.Score(shipments, late, reputation, accidents);
+        public double OnTimeShare => onTime ?? (shipments > 0 ? Math.Max(0, shipments - late) / (double)shipments : 0);
+        public double Score => League.ScoreOf(OnTimeShare, reputation, accidents);
     }
 
     /// <summary>
@@ -88,6 +93,7 @@ namespace WareFlow.Sim.Systems
                 late = (int)JsMath.Round(shipments * (1 - m.OnTimeShare)),
                 reputation = m.reputation,
                 accidents = (int)Math.Floor(m.accidents * share + 1e-9),
+                onTime = m.OnTimeShare,
             };
         }
 
@@ -139,6 +145,7 @@ namespace WareFlow.Sim.Systems
             reputation = JsMath.Round(f.reputation * 10) / 10,
             accidents = f.accidents,
             score = f.Score,
+            onTime = JsMath.Round(f.OnTimeShare * 1000) / 1000,
         };
 
         /// <summary>

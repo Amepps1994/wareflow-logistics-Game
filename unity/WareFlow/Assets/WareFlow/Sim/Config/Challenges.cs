@@ -121,6 +121,17 @@ namespace WareFlow.Sim.Config
         public static string Target(ChallengeDef d, double t) =>
             d.measure == ChallengeMeasure.reputation ? $"reputation {Js.S(t)}" : d.measure == ChallengeMeasure.onTime ? $"{Format.FmtInt(t)} shipments on time" : $"{Format.FmtMoney(t)} profit";
 
+        /// <summary>The three stars' targets together: "reputation 60, 70 and 80", "220, 300 and 380 shipments on time", "$6,000, $14,000 and $24,000 profit".</summary>
+        public static string StarsText(ChallengeDef d)
+        {
+            string F(double t) => d.measure == ChallengeMeasure.profit ? Format.FmtMoney(t) : d.measure == ChallengeMeasure.onTime ? Format.FmtInt(t) : Js.S(t);
+            string list = $"{F(d.stars[0])}, {F(d.stars[1])} and {F(d.stars[2])}";
+            return d.measure == ChallengeMeasure.reputation ? $"reputation {list}" : d.measure == ChallengeMeasure.onTime ? $"{list} shipments on time" : $"{list} profit";
+        }
+
+        /// <summary>The same text with a capital first letter, to open a sentence.</summary>
+        public static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
+
         /// <summary>A value of the challenge's measure in words: "reputation 72", "214 shipments on time", "$9,850 profit".</summary>
         public static string Value(ChallengeDef d, double v) =>
             d.measure == ChallengeMeasure.reputation ? $"reputation {Js.S(System.Math.Floor(v))}" : d.measure == ChallengeMeasure.onTime ? $"{Format.FmtInt(v)} shipments on time" : $"{Format.FmtMoney(v)} profit";

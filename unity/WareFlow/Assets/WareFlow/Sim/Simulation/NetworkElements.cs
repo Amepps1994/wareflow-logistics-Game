@@ -142,7 +142,7 @@ namespace WareFlow.Sim
             {
                 run.stars = stars;
                 string next = stars < d.stars.Length ? $" Next: {Challenges.Target(d, d.stars[stars])}." : "";
-                Helpers.Notify(ctx, NotificationSeverity.success, $"{d.title}: {stars} star{(stars == 1 ? "" : "s")}", $"{Challenges.Value(d, run.best)} reached.{next}", null, true, NotificationLink.company);
+                Helpers.Notify(ctx, NotificationSeverity.success, $"{d.title}: {stars} star{(stars == 1 ? "" : "s")}", $"{Challenges.Cap(Challenges.Value(d, run.best))} reached.{next}", null, true, NotificationLink.company);
                 ctx.fx.Add(new SoundEffect { id = SoundId.success });
                 onChallenge?.Invoke(run.id, run.stars, run.best);
             }

@@ -201,7 +201,7 @@ namespace WareFlow.Sim.UiModel
                     name = r.name,
                     you = you,
                     score = r.score,
-                    onTime = r.shipments > 0 ? JsMath.Round(Math.Max(0, r.shipments - r.late) * 100.0 / r.shipments) : 0,
+                    onTime = JsMath.Round(r.onTime * 100),
                     reputation = Math.Floor(r.reputation),
                     accidents = r.accidents,
                     shipments = r.shipments,

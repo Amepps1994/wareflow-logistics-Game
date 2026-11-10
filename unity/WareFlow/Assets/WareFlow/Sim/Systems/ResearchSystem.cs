@@ -91,6 +91,9 @@ namespace WareFlow.Sim.Systems
         // Starting and finishing
         // -------------------------------------------------------------------------------------------------------------
 
+        /// <summary>What a project says while another is in hand (one project at a time).</summary>
+        public const string WAITS = "Waits for the project in hand: one project at a time.";
+
         /// <summary>
         /// Why this project cannot be started now, or null when it can: finished already, in hand, another in hand, its
         /// network level, a focus already chosen, the focus it follows on from, the guided shift, or cash.
@@ -111,7 +114,7 @@ namespace WareFlow.Sim.Systems
                 var need = Research.ById(d.needs);
                 return focus != null && focus != d.needs ? $"Follows on from {need.title}, another focus." : $"Follows on from {need.title} (Company focus).";
             }
-            if (r?.current != null) return $"{Research.ById(r.current)?.title ?? "Another project"} is in progress: one project at a time.";
+            if (r?.current != null) return WAITS;
             return Blockers.CashBlocker(s.economy.cash, d.cost, d.title);
         }
 
