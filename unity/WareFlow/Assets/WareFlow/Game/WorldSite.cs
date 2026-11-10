@@ -57,6 +57,12 @@ namespace WareFlow.Game
         /// <summary>A palette colour as a vertex colour (linear, as GeoBuilder bakes them).</summary>
         static Color Lin(string hex) => Palette.Hex(hex).linear;
 
+        /// <summary>
+        /// The open ground round the site: a rough field's mid green (duller and darker than the mown lawns and verges,
+        /// P.grass), lusher in the hollows and drier, sun-bleached on the rises. It carries the Grass surface's photo layer.
+        /// </summary>
+        const string FIELD = "#88a070", FIELD_LUSH = "#77905f", FIELD_DRY = "#a5a582";
+
         /// <summary>A linear colour scaled by `k` (kept at or below 1, opaque: no gloss or glow in its alpha).</summary>
         static Color Toned(Color c, float k) => new Color(Mathf.Min(1, c.r * k), Mathf.Min(1, c.g * k), Mathf.Min(1, c.b * k), 1);
 
@@ -71,6 +77,9 @@ namespace WareFlow.Game
             readonly List<Vector3> pos = new List<Vector3>();
             readonly List<Color> col = new List<Color>();
             readonly List<int> tris = new List<int>();
+
+            /// <summary>What the grid is made of, for VertexLit's surface detail (Surface.cs; None: flat), as GeoBuilder writes it into UV0.</summary>
+            public Surface surface = Surface.None;
 
             // a cell's corners in Unity's frame: d (low x, far z on the plan), a (low x, near z), b (high x, near z),
             // c (high x, far z); these two triangles face up there
@@ -136,6 +145,12 @@ namespace WareFlow.Game
                 m.SetVertices(pos);
                 m.SetNormals(up);
                 m.SetColors(col);
+                if (surface != Surface.None)
+                {
+                    var kind = new List<Vector2>(pos.Count);
+                    for (int i = 0; i < pos.Count; i++) kind.Add(new Vector2((float)surface, 0));
+                    m.SetUVs(0, kind);
+                }
                 m.SetTriangles(tris, 0);
                 m.RecalculateBounds();
                 pos.Clear();
@@ -229,22 +244,25 @@ namespace WareFlow.Game
             pave.Flat(rlen, 2.4f, 0, 0.03f, rz - rh - 1.2f, sidewalk);
             pave.Flat(rlen, 2.4f, 0, 0.03f, rz + rh + 1.2f, sidewalk);
             Verge(-rlen / 2, rz + rh + 2.4f, rlen / 2, rz + rh + 5.0f, 0.02f, true);
-            // the open ground: a grid whose tone wanders a few per cent either way over tens of metres, with greener
-            // patches here and there (the only variety the ground has on Low, where it carries no grain); fine near the
-            // site and coarse out to the edge, and none under the yard, the road or the water, which cover it
+            // the open ground: rough grass and meadow round the site (a field's mid green, where 2.2 had a pale, paper-like
+            // ground), its tone wandering over tens of metres between lusher hollows and drier, sun-bleached rises (the only
+            // variety the ground has on Low, where it carries no grain); fine near the site and coarse out to the edge, and
+            // none under the yard, the road or the water, which cover it
             TintGrid groundGrid;
             {
-                var groundLin = Lin(ground);
-                var greenLin = Lin(grass);
+                var fieldLin = Lin(FIELD);
+                var lushLin = Lin(FIELD_LUSH);
+                var dryLin = Lin(FIELD_DRY);
                 float bankZ = sz0 - BANK_OFFSET;
                 bool water = scenery == Scenery.river || scenery == Scenery.harbour;
                 float farZ = scenery == Scenery.river ? -150 : -260;
                 Color Tint(float x, float z)
                 {
                     float n = 0.65f * Noise2(x, z, 70, 1) + 0.35f * Noise2(x, z, 23, 2);
-                    float patch = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.6f, 0.8f, Noise2(x + 300, z - 170, 46, 3)));
-                    var c = Color.Lerp(groundLin, greenLin, 0.3f * patch);
-                    return Toned(c, (1 + 0.08f * (n - 0.5f)) * (1 - 0.03f * patch));
+                    float lush = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.55f, 0.8f, Noise2(x + 300, z - 170, 46, 3)));
+                    float dry = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.58f, 0.85f, Noise2(x - 210, z + 90, 61, 4)));
+                    var c = Color.Lerp(Color.Lerp(fieldLin, lushLin, 0.75f * lush), dryLin, 0.6f * dry);
+                    return Toned(c, 1 + 0.14f * (n - 0.5f));
                 }
                 bool Covered(float x0, float z0, float x1, float z1)
                 {
@@ -253,7 +271,7 @@ namespace WareFlow.Game
                         || (water && Inside(-450, farZ, 450, bankZ));
                 }
                 var lines = GridLines(176, 8, 450, 7);
-                groundGrid = new TintGrid().Shared(lines, lines, 0, Tint, Covered);
+                groundGrid = new TintGrid { surface = Surface.Grass }.Shared(lines, lines, 0, Tint, Covered);
             }
             float reach = F(road.x1) + 100, lane0 = spineX - 4.5f, lane1 = spineX + 4.5f;
             land.Flat(lane0 + reach, 1.0f, (lane0 - reach) / 2, 0.02f, sz1 + 0.7f, grass);
@@ -530,18 +548,32 @@ namespace WareFlow.Game
                 void Hedge(float ax, float az, float bx, float bz)
                 {
                     float len = Mathf.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
-                    int n = Mathf.Max(1, Mathf.RoundToInt(len / 1.05f));
-                    // lumpy, each clump its own tone, darker at its foot and catching the sun on top
-                    var ho = Opt(ao: 0.62f, top: 1.04f, vary: 0.045f);
-                    for (int i = 0; i <= n; i++)
+                    // a clipped hedge: rounded runs about 3 m long, each its own height and tone, darker at its foot and
+                    // catching the sun on top, with lumps of growth along its top and sides at the finer details
+                    var ho = Opt(ao: 0.6f, top: 1.05f, vary: 0.04f);
+                    ho.surface = Surface.Grass;
+                    int runs = Mathf.Max(1, Mathf.RoundToInt(len / 3));
+                    float ang = -Mathf.Atan2(bz - az, bx - ax);
+                    for (int i = 0; i < runs; i++)
                     {
-                        float t = (float)i / n;
-                        float k = (float)rh2();
-                        float r = 0.5f + k * 0.14f;
-                        string c = k < 0.4f ? hedge : k < 0.75f ? Shade(hedge, 1.08) : hedgeLight;
+                        float t = (i + 0.5f) / runs, k = (float)rh2();
                         float hx2 = ax + (bx - ax) * t, hz2 = az + (bz - az) * t;
-                        if (detail >= 2) b.Blob(r, hx2, r * 0.82f, hz2, c, 0.12f, ++hedgeSeed, 7, 5, ho);
-                        else b.Sphere(r, hx2, r * 0.82f, hz2, c, detail == 1 ? 7 : 6, detail == 1 ? 5 : 4, ho);
+                        float hh = 1.0f + k * 0.16f;
+                        string c = k < 0.4f ? hedge : k < 0.75f ? Shade(hedge, 1.06) : Shade(hedgeLight, 0.96);
+                        var o = ho;
+                        o.ry = ang;
+                        if (detail >= 1) b.CBox(len / runs + 0.12f, hh, 0.95f, 0.22f, hx2, hh / 2, hz2, c, o);
+                        else b.Box(len / runs + 0.12f, hh, 0.95f, hx2, hh / 2, hz2, c, o);
+                        if (detail < 2) continue;
+                        int lumps = 2;
+                        for (int j = 0; j < lumps; j++)
+                        {
+                            float tj = (i + (j + 0.5f) / lumps) / runs, kj = (float)rh2();
+                            float lx = ax + (bx - ax) * tj, lz = az + (bz - az) * tj;
+                            float side = (j % 2 == 0 ? 1 : -1) * 0.12f;
+                            float nx2 = -(bz - az) / Mathf.Max(1e-3f, len), nz2 = (bx - ax) / Mathf.Max(1e-3f, len);
+                            b.Blob(0.38f + kj * 0.12f, lx + nx2 * side, hh - 0.12f, lz + nz2 * side, kj < 0.5f ? Shade(c, 1.06) : c, 0.16f, ++hedgeSeed, 6, 4, ho);
+                        }
                     }
                     // its shadow along both sides
                     if (len > 1e-3f)
@@ -600,58 +632,102 @@ namespace WareFlow.Game
             foreach (float x in new[] { -48f, -24f, 0f }) Pole(x, az0 + ah + 0.8f, -1);
             Pole(spineX + 5.2f, 28, 1);
             if (hub) foreach (float x in new[] { -44f, -24f, -4f, 16f }) Pole(x, F(HUB.northLane.z - HUB.northLane.half) - 0.8f, 1);
-            // trees: broadleaves with a crown of several lumpy lobes, the odd conifer, columnar trees and birches with their
-            // pale trunks; every crown darkens towards its underside, catches the sun on top and has a soft shadow under
-            // it. Trees across the road are built coarser, and the Graphics setting's detail coarsens all of them.
+            // trees, grown to a tree's size (5 to 7 m): broadleaves on a tapered trunk with a root flare, three limbs reaching
+            // out of its top and a crown of overlapping lumpy lobes round an oval, the odd conifer of five tiers, columnar
+            // trees and birches with their pale marked trunks and airy crowns; every crown darkens towards its underside,
+            // catches the sun on top and has a soft shadow under it. Trees across the road are built coarser, and the
+            // Graphics setting's detail coarsens all of them (fewer lobes and facets).
             var rand = Rng(7);
             int crownW = detail >= 2 ? 10 : detail == 1 ? 8 : 7, crownH = detail >= 2 ? 8 : detail == 1 ? 6 : 5;
-            int trunkSeg = detail == 0 ? 5 : 6;
-            var crown = Opt(ao: 0.72f, top: 1.06f);
+            int trunkSeg = detail == 0 ? 5 : 7;
+            var crown = Opt(ao: 0.68f, top: 1.06f);
+            crown.surface = Surface.Grass;
+            var bark = Opt(ao: 0.8f);
+            bark.surface = Surface.Wood;
             int treeSeed = 0;
+            void Limb(float bx, float by, float bz, float len, float r0, float r1, float lean, float dir)
+            {
+                // a cylinder leaning `lean` from upright towards `dir`, its foot at (bx, by, bz)
+                float ux = -Mathf.Sin(lean) * Mathf.Cos(dir), uy = Mathf.Cos(lean), uz = Mathf.Sin(lean) * Mathf.Sin(dir);
+                var o = Opt(rz: lean, ry: dir, ao: 0.85f);
+                o.surface = Surface.Wood;
+                b.Cyl(r1, r0, len, trunkSeg, bx + ux * len / 2, by + uy * len / 2, bz + uz * len / 2, trunk, o);
+            }
             void Tree(float x, float z, float scale = 1, bool far = false)
             {
                 double kind = rand();
                 float sc = scale * (0.85f + (float)rand() * 0.35f);
                 string col = rand() < 0.33 ? treeLight : rand() < 0.5 ? treeDark : tree;
                 int cw = far ? (detail == 0 ? 6 : 7) : crownW, ch = far ? (detail == 0 ? 4 : 5) : crownH;
-                int cw2 = Mathf.Max(6, cw - 1), ch2 = Mathf.Max(4, ch - 1);
+                int cw2 = Mathf.Max(6, cw - 2), ch2 = Mathf.Max(4, ch - 2);
+                int lobes = far ? (detail >= 2 ? 4 : 3) : detail >= 2 ? 6 : detail == 1 ? 5 : 4;
                 int seed = ++treeSeed * 7;
+                float turn = (float)rand() * Mathf.PI * 2;
                 // (the far ones only on Low, where nothing else grounds them)
-                if (detail == 0 || !far) contact.Disc(x, z, 1.5f * sc, 0.2f * soft, CY, 8);
+                if (detail == 0 || !far) contact.Disc(x, z, 2.1f * sc, 0.2f * soft, CY, 8);
                 if (kind < 0.2)
                 {
-                    // a conifer: three tiers, each darker at its foot
-                    b.Cyl(0.1f * sc, 0.14f * sc, 1.0f * sc, trunkSeg, x, 0.5f * sc, z, trunk);
-                    int cs = far || detail == 0 ? 6 : 8;
-                    foreach (var (y, r) in new[] { (1.4f, 1.1f), (2.4f, 0.85f), (3.3f, 0.55f) }) b.Cone(r * sc, 1.3f * sc, cs, x, y * sc, z, treeDark, Opt(ao: 0.78f));
+                    // a conifer: five tiers narrowing up a short trunk, each darker at its foot
+                    b.Cyl(0.12f * sc, 0.17f * sc, 1.3f * sc, trunkSeg, x, 0.65f * sc, z, trunk, bark);
+                    int cs = far || detail == 0 ? 6 : 9;
+                    var needles = Opt(ao: 0.74f);
+                    needles.surface = Surface.Grass;
+                    for (int t = 0; t < 5; t++)
+                    {
+                        float r = (1.55f - t * 0.27f) * sc, y = (1.55f + t * 1.05f) * sc;
+                        b.Cone(r, 1.6f * sc, cs, x, y, z, t % 2 == 0 ? treeDark : Shade(treeDark, 1.08), needles);
+                    }
                     return;
                 }
                 if (kind < 0.3)
                 {
-                    // a columnar tree: a narrow crown of three lobes stacked up a short trunk
-                    b.Cyl(0.1f * sc, 0.14f * sc, 1.2f * sc, trunkSeg, x, 0.6f * sc, z, trunk);
+                    // a columnar tree: a tall narrow crown of stacked lobes up a short trunk
+                    b.Cyl(0.11f * sc, 0.16f * sc, 1.5f * sc, trunkSeg, x, 0.75f * sc, z, trunk, bark);
                     string cc = Shade(col, 0.92);
-                    b.Blob(0.72f * sc, x, 1.9f * sc, z, cc, 0.08f, seed, cw2, ch, crown);
-                    b.Blob(0.66f * sc, x + 0.05f * sc, 2.85f * sc, z - 0.04f * sc, Shade(cc, 1.05), 0.08f, seed + 1, cw2, ch2, crown);
-                    b.Blob(0.48f * sc, x - 0.03f * sc, 3.7f * sc, z + 0.03f * sc, Shade(cc, 1.1), 0.08f, seed + 2, cw2, ch2, crown);
+                    int n = far ? 3 : 5;
+                    for (int k = 0; k < n; k++)
+                    {
+                        float t = (float)k / (n - 1);
+                        float r = Mathf.Lerp(0.95f, 0.5f, t) * sc;
+                        b.Blob(r, x + 0.06f * sc * Mathf.Sin(k * 2.1f), (2.1f + t * 3.6f) * sc, z + 0.06f * sc * Mathf.Cos(k * 1.7f), Shade(cc, 1 + 0.04f * k), 0.1f, seed + k, cw2, ch2, crown);
+                    }
                     return;
                 }
                 if (kind < 0.42)
                 {
-                    // a birch: a slender pale trunk with dark marks, an airy crown of small light lobes
-                    b.Cyl(0.08f * sc, 0.11f * sc, 2.6f * sc, trunkSeg, x, 1.3f * sc, z, "#e2dfd5", Opt(ao: 0.85f));
-                    if (detail >= 2 && !far) foreach (float my in new[] { 0.7f, 1.35f, 1.9f }) b.Cyl(0.105f * sc, 0.105f * sc, 0.06f * sc, trunkSeg, x, my * sc, z, "#4a4640");
+                    // a birch: a slender pale trunk with dark marks, two thin limbs, an airy crown of small light lobes
+                    var pale = Opt(ao: 0.85f);
+                    pale.surface = Surface.Wood;
+                    b.Cyl(0.08f * sc, 0.12f * sc, 4.0f * sc, trunkSeg, x, 2.0f * sc, z, "#e2dfd5", pale);
+                    if (detail >= 2 && !far) foreach (float my in new[] { 0.7f, 1.35f, 1.9f, 2.6f, 3.2f }) b.Cyl(0.1f * sc, 0.1f * sc, 0.05f * sc, trunkSeg, x, my * sc, z, "#4a4640");
+                    if (!far) for (int k = 0; k < 2; k++) Limb(x, 2.6f * sc, z, 1.3f * sc, 0.06f * sc, 0.03f * sc, 0.6f, turn + k * 2.8f);
                     string bc = Shade(treeLight, 1.04);
-                    b.Blob(0.8f * sc, x, 3.05f * sc, z, bc, 0.12f, seed, cw2, ch2, crown);
-                    b.Blob(0.6f * sc, x + 0.5f * sc, 3.45f * sc, z + 0.25f * sc, Shade(bc, 1.05), 0.12f, seed + 1, cw2, ch2, crown);
-                    b.Blob(0.55f * sc, x - 0.45f * sc, 3.3f * sc, z - 0.3f * sc, Shade(bc, 0.95), 0.12f, seed + 2, cw2, ch2, crown);
+                    int n = Mathf.Max(3, lobes - 2);
+                    for (int k = 0; k < n; k++)
+                    {
+                        float a = turn + k * 2.4f, rr = (0.55f + 0.25f * (k % 2)) * sc;
+                        float py = (3.4f + 1.4f * ((k * 0.37f) % 1)) * sc;
+                        b.Blob(rr, x + Mathf.Cos(a) * 0.65f * sc, py, z + Mathf.Sin(a) * 0.65f * sc, Shade(bc, 0.95 + 0.04 * (k % 3)), 0.14f, seed + k, cw2, ch2, crown);
+                    }
                     return;
                 }
-                b.Cyl(0.12f * sc, 0.16f * sc, 1.7f * sc, trunkSeg, x, 0.85f * sc, z, trunk);
-                b.Blob(1.15f * sc, x, 2.55f * sc, z, col, 0.09f, seed, cw, ch, crown);
-                b.Blob(0.8f * sc, x + 0.55f * sc, 2.95f * sc, z - 0.35f * sc, Shade(col, 1.08), 0.09f, seed + 1, cw2, ch2, crown);
-                b.Blob(0.75f * sc, x - 0.5f * sc, 2.75f * sc, z + 0.45f * sc, Shade(col, 0.94), 0.09f, seed + 2, cw2, ch2, crown);
-                if (kind > 0.7) b.Blob(0.6f * sc, x + 0.1f * sc, 3.55f * sc, z + 0.1f * sc, col, 0.09f, seed + 3, Mathf.Max(6, cw2 - 1), Mathf.Max(4, ch2 - 1), crown);
+                // a broadleaf
+                float th = 2.2f * sc;
+                b.Cyl(0.14f * sc, 0.21f * sc, th, trunkSeg, x, th / 2, z, trunk, bark);
+                if (!far && detail >= 1) b.Cyl(0.21f * sc, 0.32f * sc, 0.28f * sc, trunkSeg, x, 0.14f * sc, z, trunk, bark);
+                if (!far) for (int k = 0; k < 3; k++) Limb(x, th - 0.1f * sc, z, 1.6f * sc, 0.11f * sc, 0.05f * sc, 0.55f, turn + k * 2.1f);
+                // the crown: lobes round an oval about the limbs' ends, the biggest in the middle, lighter towards the top
+                float cy = th + 1.75f * sc;
+                b.Blob(1.25f * sc, x, cy, z, col, 0.1f, seed, cw, ch, crown);
+                for (int k = 0; k < lobes - 1; k++)
+                {
+                    float a = turn + k * (Mathf.PI * 2 / (lobes - 1)) + 0.4f * Mathf.Sin(k * 1.3f);
+                    bool upper = k % 2 == 1;
+                    float rad = (upper ? 0.85f : 1.25f) * sc, rr = (upper ? 0.8f : 0.92f) * sc;
+                    float py = cy + (upper ? 0.75f : -0.15f) * sc;
+                    b.Blob(rr, x + Mathf.Cos(a) * rad, py, z + Mathf.Sin(a) * rad, Shade(col, upper ? 1.08 : 0.94), 0.11f, seed + 1 + k, cw2, ch2, crown);
+                }
+                if (kind > 0.7) b.Blob(0.7f * sc, x + 0.1f * sc, cy + 1.25f * sc, z + 0.1f * sc, Shade(col, 1.1), 0.1f, seed + 9, cw2, ch2, crown);
             }
             for (float x = rx0; x <= rx1; x += 9)
             {
@@ -682,13 +758,29 @@ namespace WareFlow.Game
             void CityBlock(float x, float z, float w, float d, float h)
             {
                 string tone = blockTones[Mathf.Min(blockTones.Length - 1, (int)(rt() * blockTones.Length))];
-                b.Block(w, h, d, x, 0, z, tone, Opt(ao: 0.86f, top: detail >= 1 ? 0.8f : 0));
+                var wall = Opt(ao: 0.86f, top: detail >= 1 ? 0.8f : 0);
+                wall.surface = Surface.Masonry;
+                b.Block(w, h, d, x, 0, z, tone, wall);
                 // the faces towards the middle of the site on each axis
                 float fx = x > -8 ? -1 : 1, fz = z > -20 ? -1 : 1;
+                if (detail >= 1)
+                {
+                    // a darker plinth and a cornice under the roof's edge
+                    b.Block(w + 0.08f, 0.9f, d + 0.08f, x, 0, z, Shade(tone, 0.8), wall);
+                    b.Block(w + 0.3f, 0.22f, d + 0.3f, x, h - 0.5f, z, Shade(tone, 1.04));
+                }
                 for (float y = 2.2f; y < h - 1; y += 3)
                 {
-                    b.Box(w + 0.05f, 1.1f, d * 0.86f, x, y, z, cityWindow);
-                    b.Box(w * 0.86f, 1.1f, d + 0.05f, x, y, z, cityWindow);
+                    var glaze = Opt(gloss: 0.8f);
+                    glaze.surface = Surface.Glass;
+                    b.Box(w + 0.05f, 1.1f, d * 0.86f, x, y, z, cityWindow, glaze);
+                    b.Box(w * 0.86f, 1.1f, d + 0.05f, x, y, z, cityWindow, glaze);
+                    if (detail >= 2)
+                    {
+                        // a sill under each band on the two faces the site sees
+                        b.Box(0.14f, 0.08f, d * 0.88f, x + fx * (w / 2 + 0.06f), y - 0.58f, z, Shade(tone, 1.05));
+                        b.Box(w * 0.88f, 0.08f, 0.14f, x, y - 0.58f, z + fz * (d / 2 + 0.06f), Shade(tone, 1.05));
+                    }
                     for (int face = 0; face < 2; face++)
                     {
                         bool xFace = face == 0;
@@ -743,7 +835,8 @@ namespace WareFlow.Game
             if (!contact.Empty) contact.Build(staticRoot, "Yard contact shadows");
             if (!lit.Empty) OwnedChild(staticRoot, "windows", lit.Build("windows"), GlowMaterial());
             YardDecals();
-            LightPools(staticRoot, pools, "Yard lamplight");
+            // (the lamp heads stand 7.4 m up on their poles)
+            LightPools(staticRoot, pools, "Yard lamplight", 7.3f);
             // the surroundings that depend on the site: the river, the harbour or the interstate (WorldScenery)
             if (scenery == Scenery.river) BuildRiver(sz0);
             else if (scenery == Scenery.harbour) BuildHarbour(sz0);

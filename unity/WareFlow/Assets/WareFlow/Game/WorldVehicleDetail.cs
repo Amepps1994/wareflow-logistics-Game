@@ -75,8 +75,11 @@ namespace WareFlow.Game
         static Mesh BeaconMesh()
         {
             if (beaconMesh != null) return beaconMesh;
+            // a rotating beacon's lens (scaled by its radius): a short drum with a domed cap, on the base the vehicle carries
             var b = new GeoBuilder();
-            b.Sphere(1, 0, 0, 0, "#ffffff", 8, 6);
+            var lens = new List<Vector2> { new Vector2(0, -0.95f), new Vector2(0.64f, -0.95f), new Vector2(0.64f, 0.2f), new Vector2(0.58f, 0.46f), new Vector2(0.42f, 0.64f), new Vector2(0.2f, 0.73f), new Vector2(0, 0.75f) };
+            // (no gloss: lit, it draws with the Overlay material, which takes the vertex alpha as its opacity)
+            b.Lathe(lens, 12, 0, 0, 0, "#ffffff", default, 40);
             return beaconMesh = b.Build("Beacon");
         }
 

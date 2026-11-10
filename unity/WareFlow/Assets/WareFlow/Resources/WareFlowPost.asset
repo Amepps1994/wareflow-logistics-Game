@@ -143,6 +143,85 @@ MonoBehaviour:
   saturation:
     m_OverrideState: 1
     m_Value: 0
+--- !u!114 &2048731967310665513
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2274cd80d4e22254d98d0282578183e0, type: 3}
+  m_Name: ScreenSpaceReflectionVolumeSettings
+  m_EditorClassIdentifier: 
+  active: 1
+  mode:
+    m_OverrideState: 1
+    m_Value: 1
+  reflectionStrength:
+    m_OverrideState: 1
+    m_Value: 1
+  clampReflectedColor:
+    m_OverrideState: 1
+    m_Value: 1
+  maxColorValue:
+    m_OverrideState: 1
+    m_Value: 2
+  resolution:
+    m_OverrideState: 1
+    m_Value: 2
+  upscalingMethod:
+    m_OverrideState: 1
+    m_Value: 0
+  marchingMethod:
+    m_OverrideState: 1
+    m_Value: 0
+  hitRefinementSteps:
+    m_OverrideState: 1
+    m_Value: 4
+  finalThicknessMultiplier:
+    m_OverrideState: 1
+    m_Value: 0.1
+  roughnessFilter:
+    m_OverrideState: 1
+    m_Value: 1
+  roughnessScale:
+    m_OverrideState: 1
+    m_Value: 0
+  minimumSmoothness:
+    m_OverrideState: 1
+    m_Value: 0.48
+  smoothnessFadeStart:
+    m_OverrideState: 1
+    m_Value: 0.62
+  normalFade:
+    m_OverrideState: 1
+    m_Value: 0
+  screenEdgeFadeDistance:
+    m_OverrideState: 1
+    m_Value: 0.15
+  reflectSky:
+    m_OverrideState: 1
+    m_Value: 0
+  maxRayLength:
+    m_OverrideState: 1
+    m_Value: 40
+  rayLengthFade:
+    m_OverrideState: 1
+    m_Value: 8
+  maxRaySteps:
+    m_OverrideState: 1
+    m_Value: 32
+  objectThickness:
+    m_OverrideState: 1
+    m_Value: 0.3
+  temporalFiltering:
+    m_OverrideState: 1
+    m_Value: 0
+  baseBlendFactor:
+    m_OverrideState: 1
+    m_Value: 0.9
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -160,3 +239,4 @@ MonoBehaviour:
   - {fileID: 6501583787050649168}
   - {fileID: 4179814788044487347}
   - {fileID: 1121464075194018892}
+  - {fileID: 2048731967310665513}

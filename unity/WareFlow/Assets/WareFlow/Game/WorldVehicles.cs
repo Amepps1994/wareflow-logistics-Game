@@ -162,7 +162,17 @@ namespace WareFlow.Game
                 var pivot = new GameObject("wheel").transform;
                 pivot.SetParent(parent, false);
                 pivot.localPosition = new Vector3(w.x, w.r, -w.z);
-                MeshChild(pivot, "tyre", VehicleModels.Wheel(w.r, w.w), VehicleMaterial());
+                // three levels of detail, the wheel's face (its dish and nuts) to the outside
+                var lods = new LOD[VehicleModels.WHEEL_LODS];
+                for (int k = 0; k < lods.Length; k++)
+                {
+                    var r = MeshChild(pivot, k == 0 ? "tyre" : $"tyre lod{k}", VehicleModels.Wheel(w, w.z >= 0 ? 1 : -1, k), VehicleMaterial()).GetComponent<MeshRenderer>();
+                    lods[k] = new LOD(VehicleModels.WHEEL_LOD_AT[k], new Renderer[] { r });
+                }
+                var group = pivot.gameObject.AddComponent<LODGroup>();
+                group.SetLODs(lods);
+                group.localReferencePoint = Vector3.zero;
+                group.size = w.r * 2;
                 into.Add(new Wheel { t = pivot, spec = w });
             }
         }
