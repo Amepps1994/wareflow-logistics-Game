@@ -250,6 +250,8 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public OffPeakChange offPeakChange;
         /// <summary>The client's ask for more this term (Config.Volume), open or answered; missing until it asks, and again after a renewal.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public VolumeAsk ask;
+        /// <summary>A key account: its work goes ahead of other clients' (Config.KeyAccounts); missing on any other.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? key;
     }
 
     /// <summary>A client's ask to send more work for the rest of its term (Config.Volume, Systems.VolumeSystem).</summary>

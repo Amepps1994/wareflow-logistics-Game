@@ -141,6 +141,23 @@ namespace WareFlow.Game
             parent.Add(box);
         }
 
+        /// <summary>A client card's key account switch: on, or how many of the site's key accounts are named.</summary>
+        void KeyAccountLine(VisualElement box, string contractId)
+        {
+            var v = PolicyViews.KeyAccount(runner.Net.Active.state, contractId);
+            if (v == null) return;
+            var cmd = runner.Commands;
+            var row = Ui.Row(8);
+            row.style.marginTop = 8;
+            row.tooltip = v.hint;
+            var text = StylePa.Text(v.text, Theme.FsCaption, v.on ? Theme.Blue700 : Theme.Ink500, v.on ? 700 : 500, false);
+            bool on = v.on;
+            var toggle = StylePa.Switch(on, () => Ping(cmd.SetKeyAccount(contractId, !on)), v.can ? "Key account" : "Every key account is named: drop one first");
+            toggle.SetEnabled(v.can);
+            Ui.Kids(row, Ui.Grow(text), toggle);
+            box.Add(row);
+        }
+
         /// <summary>A client's open ask for more on its card (Contracts tab): what it brings, the busiest hour with it, and the three answers.</summary>
         void VolumeAskBox(VisualElement box, string contractId)
         {

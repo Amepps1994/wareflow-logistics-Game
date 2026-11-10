@@ -33,6 +33,13 @@ namespace WareFlow.Sim.Commands
             return r.ok ? Ok(r.message) : Fail(r.message);
         }
 
+        /// <summary>Name a client a key account (its work first), or stop (KeyAccountSystem).</summary>
+        public CommandResult SetKeyAccount(string contractId, bool on)
+        {
+            var r = KeyAccountSystem.SetKey(Ctx(), contractId, on);
+            return r.ok ? Ok(r.message) : Fail(r.message);
+        }
+
         public CommandResult DeclineOffer(string offerId)
         {
             var r = ContractSystem.DeclineOffer(Ctx(), offerId);

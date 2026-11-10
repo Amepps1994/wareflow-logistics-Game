@@ -119,9 +119,35 @@ namespace WareFlow.Sim.UiModel
         public string ruleText;
     }
 
+    /// <summary>A client card's key account line (Config.KeyAccounts).</summary>
+    public sealed class KeyAccountView
+    {
+        public bool on;
+        /// <summary>Another can be named now (a free slot), or this one is named.</summary>
+        public bool can;
+        public string text;
+        public string hint;
+    }
+
     /// <summary>The views of how the player runs a site (gameplay depth, round 3). Read-only.</summary>
     public static class PolicyViews
     {
+        /// <summary>The key account line for a running contract, or null.</summary>
+        public static KeyAccountView KeyAccount(GameState s, string contractId)
+        {
+            var c = s.contracts.active[contractId ?? ""];
+            if (c == null || c.status != ContractStatus.active) return null;
+            int slots = KeyAccountSystem.Slots(s), named = KeyAccountSystem.Named(s);
+            bool on = c.key == true;
+            return new KeyAccountView
+            {
+                on = on,
+                can = on || named < slots,
+                text = on ? "Key account: its work goes first" : $"Key accounts {named}/{slots}",
+                hint = $"A key account's picks, loads and unloads go ahead of other clients' work at the same urgency (+{Js.S(KeyAccounts.KEY.boost)} in dispatch, where an express order gets +10): protect a strict or unhappy client, at the cost of the others' work waiting on a busy evening. {Format.Plural(slots, "key account")} here{(slots < KeyAccounts.KEY.max ? "; each account manager in the office adds one" : "")}.",
+            };
+        }
+
         public static EnergyView Energy(GameState s)
         {
             var v = new EnergyView { tariff = s.policy?.tariff ?? EnergyTariff.flat, rule = s.policy?.charging ?? ChargeRule.asNeeded };
