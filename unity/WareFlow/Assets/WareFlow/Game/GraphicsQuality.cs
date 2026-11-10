@@ -268,7 +268,7 @@ namespace WareFlow.Game
             // detail's textures (SurfaceTextures: 1024 texels on Ultra, 512 on High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
             // the shader's finer shading (VertexLit's _WF_FINE variant: the turf, the specular anti-aliasing, the multi-bounce
-            // occlusion, the air's haze, the hall's lamp-light field and roof reflections): Balanced and up, but not on integrated
+            // occlusion, the air's haze, the hall's roof reflections): Balanced and up, but not on integrated
             // graphics, where it cost the Intel GPU about 3 % of its frame, its code alone taking registers even when unused
             if (Fine) Shader.EnableKeyword(FINE);
             else Shader.DisableKeyword(FINE);

@@ -173,6 +173,12 @@ namespace WareFlow.Game.EditorTools
                         var view = runner.GetComponent<WorldView>();
                         if (view != null) view.debugWeather = Enum.TryParse<WeatherKind>(kv[1], out var wk) ? wk : (WeatherKind?)null;
                     }
+                    // the ground as wet as given under the debug weather ("wet:0.4": a yard half dried after a shower; "wet:off")
+                    else if (kv[0] == "wet")
+                    {
+                        var view = runner.GetComponent<WorldView>();
+                        if (view != null) view.debugWet = kv[1] == "off" ? (float?)null : float.Parse(kv[1], CultureInfo.InvariantCulture);
+                    }
                     else if (kv[0] == "heat") hud.SetHeatmap(kv[1] == "on");
                     // the Graphics setting for the pictures that follow ("graphics:ultra", high, balanced, low), as Settings
                     // changes it (only the camera's and the scene's parts: the editor keeps its own render pipeline asset)

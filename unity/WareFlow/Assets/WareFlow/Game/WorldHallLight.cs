@@ -24,10 +24,12 @@ namespace WareFlow.Game
     /// preset (Low too, which has no shadow map: the rooflights are a texture, not shadows), for a texture read or two a
     /// pixel inside the hall.
     ///
-    /// Two small textures over the building's box, made on the CPU whenever the static world is built:
-    ///  - the ceiling map (a texel every 0.25 m, with mips): R the lamps' lenses, G the rooflights' openings;
-    ///  - the hall's light field (a texel a metre): R the lamps' light on the floor, G the daylight through the rooflights,
-    ///    each as a share of the hall's mean, halved (so 8 bits hold 0..2).
+    /// Made on the CPU over the building's box whenever the static world is built:
+    ///  - the ceiling map (a texture, a texel every 0.25 m, with mips): R the lamps' lenses, G the rooflights' openings;
+    ///  - the hall's light field (a metre a texel): the lamps' light on the floor and the daylight through the rooflights,
+    ///    each as a share of the hall's mean, halved (so 8 bits hold 0..2), which the site's light and shade field
+    ///    (WorldSiteField: its B and A) carries to the shader on every preset since round 5 (before, only the finer
+    ///    shading read it, from a texture of its own, and integrated graphics lit the hall evenly).
     /// </summary>
     public sealed partial class WorldView
     {
@@ -37,7 +39,15 @@ namespace WareFlow.Game
         /// <summary>The rooflights (BuildShell's skylights): each one's middle on the plan and its size (x across, z along).</summary>
         readonly List<Vector4> rooflights = new List<Vector4>();
 
-        Texture2D hallCeiling, hallField;
+        Texture2D hallCeiling;
+        /// <summary>
+        /// The hall's light field (a metre a texel over the building's box from x0, z0 in Unity's frame, fw by fh): the
+        /// lamps' light and the daylight through the rooflights, each over the hall's mean and halved. The site's light
+        /// and shade field (WorldSiteField) carries them to the shader on every preset.
+        /// </summary>
+        float[] hallFieldLamp, hallFieldDay;
+        float hallFieldX0, hallFieldZ0;
+        int hallFieldW, hallFieldH;
 
         /// <summary>The ceiling map's texel (m) and the light field's.</summary>
         const float HALL_CEIL_TEXEL = 0.25f, HALL_FIELD_TEXEL = 1f;
@@ -59,7 +69,7 @@ namespace WareFlow.Game
         const float HALL_BOUNCE = 0.5f;
 
         static readonly int ID_HALL = Shader.PropertyToID("_WfHall"), ID_HALL_BOX = Shader.PropertyToID("_WfHallBox");
-        static readonly int ID_HALL_CEIL_TEX = Shader.PropertyToID("_WfCeilTex"), ID_HALL_FIELD_TEX = Shader.PropertyToID("_WfHallTex");
+        static readonly int ID_HALL_CEIL_TEX = Shader.PropertyToID("_WfCeilTex");
         static readonly int ID_HALL_SKY = Shader.PropertyToID("_WfHallSky"), ID_HALL_CEIL = Shader.PropertyToID("_WfHallCeil");
         static readonly int ID_HALL_WALL = Shader.PropertyToID("_WfHallWall"), ID_SITE_BOX = Shader.PropertyToID("_WfSiteBox"), ID_HALL_AVG = Shader.PropertyToID("_WfHallAvg");
 
@@ -127,7 +137,6 @@ namespace WareFlow.Game
             // the cosine) and the daylight through the rooflights (each a diffusing panel, sampled every metre: the
             // cosines at both ends over the distance squared), each over the hall's mean
             int fw = Mathf.CeilToInt(sx / HALL_FIELD_TEXEL), fh = Mathf.CeilToInt(sz / HALL_FIELD_TEXEL);
-            hallField = Remake(hallField, fw, fh, false, "WareFlow hall light");
             var lampE = new float[fw * fh];
             var dayE = new float[fw * fh];
             float h = Mathf.Max(1, hallLampHeight), h2 = h * h;
@@ -159,21 +168,23 @@ namespace WareFlow.Game
                     dayE[j * fw + i] = dsum;
                 }
             float lampMean = Mean(lampE), dayMean = Mean(dayE);
-            var field = new Color32[fw * fh];
-            for (int k = 0; k < field.Length; k++)
+            // each over the hall's mean, halved (the site's light and shade field carries them: WorldSiteField's B and A)
+            hallFieldLamp = new float[fw * fh];
+            hallFieldDay = new float[fw * fh];
+            for (int k = 0; k < lampE.Length; k++)
             {
-                float lamp = lampMean > 0 ? lampE[k] / lampMean : 1;
-                float day = dayMean > 0 ? dayE[k] / dayMean : 0;
-                field[k] = new Color32((byte)Mathf.RoundToInt(Mathf.Clamp01(lamp * 0.5f) * 255), (byte)Mathf.RoundToInt(Mathf.Clamp01(day * 0.5f) * 255), 0, 255);
+                hallFieldLamp[k] = (lampMean > 0 ? lampE[k] / lampMean : 1) * 0.5f;
+                hallFieldDay[k] = (dayMean > 0 ? dayE[k] / dayMean : 0) * 0.5f;
             }
-            hallField.SetPixels32(field);
-            hallField.Apply(false, false);
+            hallFieldX0 = ux0;
+            hallFieldZ0 = uz0;
+            hallFieldW = fw;
+            hallFieldH = fh;
 
             // (and the site's box, whose lawns VertexLit mows in stripes)
             var site = L.site;
             Shader.SetGlobalVector(ID_SITE_BOX, new Vector4((float)site.x0, (float)-site.z1, (float)site.x1, (float)-site.z0));
             Shader.SetGlobalTexture(ID_HALL_CEIL_TEX, hallCeiling);
-            Shader.SetGlobalTexture(ID_HALL_FIELD_TEX, hallField);
             Shader.SetGlobalVector(ID_HALL_BOX, new Vector4(ux0, uz0, 1 / sx, 1 / sz));
             // on; the ceiling's height for the reflections; the roof's for the sun through the rooflights; the ceiling map's texel
             Shader.SetGlobalVector(ID_HALL, new Vector4(1, ceilY, H + 0.25f, HALL_CEIL_TEXEL));
@@ -228,8 +239,8 @@ namespace WareFlow.Game
         {
             Shader.SetGlobalVector(ID_HALL, Vector4.zero);
             if (hallCeiling != null) DestroySky(hallCeiling);
-            if (hallField != null) DestroySky(hallField);
-            hallCeiling = hallField = null;
+            hallCeiling = null;
+            hallFieldLamp = hallFieldDay = null;
         }
     }
 }

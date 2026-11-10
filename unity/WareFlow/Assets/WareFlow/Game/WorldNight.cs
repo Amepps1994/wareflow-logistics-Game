@@ -76,6 +76,22 @@ namespace WareFlow.Game
             // real lights in place of the decals, where the Graphics setting draws them (lamps 2: all; 1: outdoors only)
             int lamps = GraphicsQuality.Lamps;
             if (lampHeight > 0 && (lamps >= 2 || (lamps == 1 && !indoor))) return LampLights(parent, spots, name, lampHeight);
+            // without real lights, the site's light and shade field lights the ground for them (WorldSiteField): the
+            // hall's lamps through its lamp field, day and night alike; the yard's lamps through the light each would
+            // throw, so their pools light what lies under them instead of adding a glow over it. A pool the field does
+            // not wholly cover (a street lamp out on the road) keeps its decal.
+            if (lampHeight > 0 && SiteFieldOn)
+            {
+                if (indoor) return null;
+                List<PoolSpot> rest = null;
+                foreach (var p in spots)
+                {
+                    if (FieldCovers(p)) fieldLamps.Add((p, lampHeight));
+                    else (rest ??= new List<PoolSpot>()).Add(p);
+                }
+                if (rest == null) return null;
+                spots = rest;
+            }
             const int SEG = 24;
             float[] radii = { 0, 0.35f, 0.7f, 1 };
             float[] alphas = { 1, 0.55f, 0.16f, 0 };
