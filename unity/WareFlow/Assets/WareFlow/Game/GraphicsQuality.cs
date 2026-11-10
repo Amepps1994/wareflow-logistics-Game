@@ -41,8 +41,15 @@ namespace WareFlow.Game
             public int cascades;
             /// <summary>The sun's soft-shadow filter: High 7×7, Medium 5×5, Low 4 taps (the original's shadow radius 5, 3.5 and 2).</summary>
             public SoftShadowQuality softShadows;
+            /// <summary>
+            /// Multisampling: 4 on Ultra, 2 on High (none on integrated graphics: <see cref="ForThisGpu"/>), none on Balanced
+            /// and Low. Without it the Ultra, High and Balanced renderers prime the depth (their depth priming is Auto, and
+            /// URP primes only without MSAA): the depth-and-normals pass the ambient occlusion draws first stands as the
+            /// depth, and the opaque pass shades each pixel once, where it shaded every surface behind it too. The world's
+            /// shader is heavy (surface detail, weather, sky), so on the Intel GPU that was about a quarter of High's frame.
+            /// </summary>
             public int msaa;
-            /// <summary>Anti-aliasing in post-processing, for the presets without MSAA: SMAA on Balanced, FXAA on Low.</summary>
+            /// <summary>Anti-aliasing in post-processing, for the presets without MSAA: SMAA on Balanced and on High on integrated graphics, FXAA on Low.</summary>
             public AntialiasingMode antialiasing;
             public AntialiasingQuality antialiasingQuality;
             /// <summary>
@@ -74,6 +81,8 @@ namespace WareFlow.Game
             /// world once (WorldView.StaticKey); shaders read it as the global _WfDetail.
             /// </summary>
             public int detail;
+            /// <summary>The sky's occlusion over the site (WorldSkyOcclusion): aisles, the floor under shelves, the yard by walls take less of the sky's light.</summary>
+            public bool skyOcclusion;
         }
 
         /// <summary>The renderer each preset draws with (Assets/Settings, listed in PC_RPAsset).</summary>
@@ -88,14 +97,14 @@ namespace WareFlow.Game
                     {
                         scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 340, cascades = 3, softShadows = SoftShadowQuality.High, msaa = 4,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_ULTRA, post = "WareFlowPostUltra",
-                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2, reflections = 2, lamps = 2, surface = 1024,
+                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2, reflections = 2, lamps = 2, surface = 1024, skyOcclusion = true,
                     };
                 case "balanced":
                     return new Preset
                     {
                         scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 300, cascades = 1, softShadows = SoftShadowQuality.Low, msaa = 1,
                         antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing, antialiasingQuality = AntialiasingQuality.Medium, renderer = RENDERER_BALANCED,
-                        post = "WareFlowPostBalanced", dithering = true, groundTexture = true, anisotropy = 2, detail = 1, surface = 256,
+                        post = "WareFlowPostBalanced", dithering = true, groundTexture = true, anisotropy = 2, detail = 1, surface = 256, skyOcclusion = true,
                     };
                 case "low":
                     return new Preset
@@ -107,17 +116,60 @@ namespace WareFlow.Game
                 default:
                     return new Preset
                     {
+                        // (on integrated graphics without MSAA, so the renderer primes the depth: ForThisGpu)
                         scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 300, cascades = 2, softShadows = SoftShadowQuality.Medium, msaa = 2,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_HIGH, post = "WareFlowPost",
-                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2, reflections = 1, lamps = 1, surface = 512,
+                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2, reflections = 1, lamps = 1, surface = 512, skyOcclusion = true,
                     };
             }
         }
+
+        /// <summary>
+        /// The preset as this GPU draws it: as it is, but High on integrated graphics smooths its edges in post-processing
+        /// instead of multisampling (<see cref="INTEGRATED_HIGH_AA"/>), so the renderer primes the depth (Preset.msaa): on the
+        /// Intel GPU that made High about 28 % faster than 2.3.0 at the bench's 15:00 and 40 % at 22:00 in rain (runs
+        /// interleaved with 2.3.0's, 10 November 2026). A `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the
+        /// command line sets the anti-aliasing for any preset, for pictures and the bench.
+        /// </summary>
+        public static Preset ForThisGpu(Preset p)
+        {
+            if (p.renderer == RENDERER_HIGH && Integrated)
+            {
+                p.msaa = 1;
+                p.antialiasing = INTEGRATED_HIGH_AA;
+            }
+            string forced = BenchRun.Arg("-wareflowAntialiasing");
+            switch (forced)
+            {
+                case "taa": p.msaa = 1; p.antialiasing = AntialiasingMode.TemporalAntiAliasing; break;
+                case "smaa": p.msaa = 1; p.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; p.antialiasingQuality = AntialiasingQuality.High; break;
+                case "fxaa": p.msaa = 1; p.antialiasing = AntialiasingMode.FastApproximateAntialiasing; break;
+                case "none": p.msaa = 1; p.antialiasing = AntialiasingMode.None; break;
+                case "msaa2": p.msaa = 2; p.antialiasing = AntialiasingMode.None; break;
+                case "msaa4": p.msaa = 4; p.antialiasing = AntialiasingMode.None; break;
+            }
+            return p;
+        }
+
+        /// <summary>
+        /// High's anti-aliasing on integrated graphics (<see cref="ForThisGpu"/>): SMAA at high quality. On the Intel GPU
+        /// (High, 15:00) it cost about 1 ms where URP's temporal anti-aliasing cost about 3.5, as much as the multisampling
+        /// it replaces; the temporal one looked smoother on fine lines but would have given the gain back.
+        /// </summary>
+        public const AntialiasingMode INTEGRATED_HIGH_AA = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        /// <summary>URP's contrast-adaptive sharpening after temporal anti-aliasing (0..1).</summary>
+        const float TAA_SHARPENING = 0.3f;
+
+        /// <summary>The Graphics setting now as this GPU draws it (<see cref="ForThisGpu"/>).</summary>
+        public static Preset Now => ForThisGpu(Of(GameSettings.Graphics));
 
         static UniversalRenderPipelineAsset copy;
 
         /// <summary>The world detail of the Graphics setting now (see <see cref="Preset.detail"/>).</summary>
         public static int Detail => Of(GameSettings.Graphics).detail;
+
+        /// <summary>Whether the Graphics setting now draws the sky's occlusion (see <see cref="Preset.skyOcclusion"/>).</summary>
+        public static bool SkyOcclusion => Of(GameSettings.Graphics).skyOcclusion;
 
         /// <summary>The surface detail's texels a side for the Graphics setting now (see <see cref="Preset.surface"/>).</summary>
         public static int SurfaceSize => Of(GameSettings.Graphics).surface;
@@ -200,7 +252,7 @@ namespace WareFlow.Game
             // detail's textures (SurfaceTextures: 1024 texels on Ultra, 512 on High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
             SurfaceTextures.Apply(SurfaceSize);
-            var p = Of(GameSettings.Graphics);
+            var p = Now;
             fitPreset = p;
             fitStep = NO_FIT;
             if (Application.isPlaying && !Application.isEditor) ApplyPipeline(p);
@@ -245,7 +297,7 @@ namespace WareFlow.Game
         /// </summary>
         public static void ApplyCamera(Camera cam)
         {
-            var p = Of(GameSettings.Graphics);
+            var p = Now;
             if (cam != null)
             {
                 var data = cam.GetUniversalAdditionalCameraData();
@@ -254,12 +306,20 @@ namespace WareFlow.Game
                 // always on: FSR, the anti-aliasing of Balanced and Low (SMAA, FXAA), dithering and the night's bloom all
                 // live in URP's post passes (Low pays for FXAA's)
                 data.renderPostProcessing = true;
-                data.antialiasing = p.antialiasing;
+                // (a temporal upscaler smooths edges itself: SMAA before it would only soften its input)
+                data.antialiasing = !Application.isEditor && UpscalerChoice.IsTemporal(UpscalerChoice.Running) ? AntialiasingMode.None : p.antialiasing;
                 data.antialiasingQuality = p.antialiasingQuality;
                 data.dithering = p.dithering;
                 data.stopNaN = false;
                 // URP's sharpening after DLSS (UpscalerChoice); the editor's pictures run no upscaler
                 UpscalerChoice.ApplyCamera(data, Application.isEditor ? UpscalerChoice.OFF : UpscalerChoice.Running, GameSettings.Sharpness);
+                // temporal anti-aliasing (-wareflowAntialiasing taa): its best quality, and a touch of URP's sharpening
+                // against the softness of blending frames
+                if (data.antialiasing == AntialiasingMode.TemporalAntiAliasing)
+                {
+                    data.taaSettings.quality = TemporalAAQuality.High;
+                    data.taaSettings.contrastAdaptiveSharpening = TAA_SHARPENING;
+                }
                 PostStack.Apply(cam, p.post, Reflections);
             }
             var sun = Sun();
@@ -420,6 +480,17 @@ namespace WareFlow.Game
                 {
                     problems++;
                     sb.Append(i < 0 ? " (MISSING)" : " (WRONG)");
+                }
+                // the presets with a depth pass and no MSAA prime the depth (Preset.msaa)
+                if (i >= 0 && wantAo && list[i] is UniversalRendererData urd)
+                {
+                    bool priming = urd.depthPrimingMode != DepthPrimingMode.Disabled;
+                    sb.Append($", depth priming {urd.depthPrimingMode}");
+                    if (!priming)
+                    {
+                        problems++;
+                        sb.Append(" (OFF)");
+                    }
                 }
                 if (p.post == null) continue;
                 var profile = Resources.Load<VolumeProfile>(p.post);
