@@ -97,6 +97,22 @@ namespace WareFlow.Game
                     if (double.TryParse(val, out var cash)) s.economy.cash = cash;
                     r = Sim.Commands.CommandResult.Ok($"cash {cash}");
                     break;
+                case "slow":
+                {
+                    // the running clients' product with the most pallets free in the racks made slow: in two days, no picks
+                    var L = Sim.Layout.Site.GetLayout(s);
+                    var skus = new System.Collections.Generic.HashSet<string>();
+                    foreach (var c in s.contracts.active.Values) foreach (var k in c.skus) skus.Add(k);
+                    bool Free(Pallet q) => skus.Contains(q.sku) && string.IsNullOrEmpty(q.shipmentId) && string.IsNullOrEmpty(q.taskId) && q.loc is PalletInSlot ps && L.slots[ps.slotId]?.kind == SlotKind.rack;
+                    var best = s.pallets.Values.Where(Free).GroupBy(q => q.sku).OrderByDescending(g => g.Count()).FirstOrDefault();
+                    if (best != null)
+                    {
+                        foreach (var q in best) q.receivedAt = s.time - 2 * Sim.Config.Balance.DAY_SIM_SECONDS;
+                        s.slotting.demand[best.Key] = 0;
+                        r = Sim.Commands.CommandResult.Ok($"{best.Key}: {best.Count()} pallets made slow");
+                    }
+                    break;
+                }
             }
             panelDirty = true;
             Debug.Log($"WareFlow HUD shot: depth:{arg} -> {(r == null ? "nothing to do" : (r.ok ? "ok" : "refused"))}: {r?.message}");
