@@ -123,8 +123,9 @@ namespace WareFlow.Game
         void OnDestroy()
         {
             GameSettings.Changed -= graphicsChanged;
-            // the sky's occlusion textures (WorldSkyOcclusion)
+            // the sky's occlusion textures (WorldSkyOcclusion) and the hall's light (WorldHallLight)
             ReleaseSkyOcclusion();
+            ReleaseHallLight();
         }
 
         void ApplyGroundDetail()

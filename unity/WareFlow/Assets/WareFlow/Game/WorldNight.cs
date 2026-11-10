@@ -237,7 +237,7 @@ namespace WareFlow.Game
         const float NIGHT_POOL_ALPHA = 0.6f, NIGHT_BEAM_ALPHA = 0.5f;
 
         static readonly Color NIGHT_WINDOW = Palette.Hex("#ffd79a"), NIGHT_POOL = Palette.Hex("#ffc27a"), NIGHT_BEAM = Palette.Hex("#fff0d0");
-        /// <summary>The light inside the warehouse: a warm white (linear, handed over as it is).</summary>
+        /// <summary>The light inside the warehouse: the high-bay LEDs' neutral white, a touch warm (linear, handed over as it is).</summary>
         static readonly Color NIGHT_INDOOR = Palette.Hex("#fff4e2").linear;
         static readonly int ID_WF_NIGHT = Shader.PropertyToID("_WfNight"), ID_WF_GLOW = Shader.PropertyToID("_WfGlow"), ID_WF_INDOOR = Shader.PropertyToID("_WfIndoor");
         static readonly int ID_NIGHT_BASE = Shader.PropertyToID("_BaseColor"), ID_NIGHT_GLOW_COLOUR = Shader.PropertyToID("_GlowColor"), ID_NIGHT_EMISSION = Shader.PropertyToID("_Emission");
@@ -264,10 +264,20 @@ namespace WareFlow.Game
                 if (l.enabled != on) l.enabled = on;
                 if (on) l.intensity = full * night;
             }
-            // the light inside the warehouse, as strong as the night is
-            var indoor = NIGHT_INDOOR * (night * 0.62f);
+            // the high-bay lamps' light inside the warehouse: on day and night, as in a working warehouse (WorldHallLight)
+            var indoor = HallLed;
             Shader.SetGlobalVector(ID_WF_INDOOR, new Vector4(indoor.r, indoor.g, indoor.b, 0));
         }
+
+        /// <summary>
+        /// The high-bay lamps' light on the hall's floor (linear, in the units of the sun's light), the same day and night:
+        /// a warehouse's lamps burn all day (the 2.4.0 hall had them only after dark, and the open sky by day). About the
+        /// light of an overcast day outside, as the eye adapted to the inside sees a hall lit to some 300 lux.
+        /// </summary>
+        static Color HallLed => NIGHT_INDOOR * HALL_LED_LEVEL;
+
+        /// <summary>The lamps' light on the hall's floor, as a share of white light (a little over the 2.4.0 night's 0.62).</summary>
+        const float HALL_LED_LEVEL = 0.72f;
 
         static Color WithAlpha(Color c, float a)
         {

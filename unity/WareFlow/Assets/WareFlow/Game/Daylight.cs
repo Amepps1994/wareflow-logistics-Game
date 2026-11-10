@@ -27,6 +27,8 @@ namespace WareFlow.Game
         public float haze;
         /// <summary>Where the haze starts from the camera (m) and over how many metres it thickens (WithWeather, from the camera's distance).</summary>
         public float hazeStart, hazeLength;
+        /// <summary>The air's own haze (aerial perspective): the share of the view it takes per metre (At: fine weather's; WithWeather: the weather's).</summary>
+        public float air;
     }
 
     public static class Daylight
@@ -97,6 +99,14 @@ namespace WareFlow.Game
         /// <summary>Fine weather's fog: the far horizon only.</summary>
         public const float CLEAR_FOG_NEAR = 300, CLEAR_FOG_FAR = 560;
 
+        /// <summary>
+        /// The air's haze in fine weather, per metre (aerial perspective): an extinction of 3e-4 a metre is a visual range of
+        /// about 13 km, a fair day in England; the far edge of the site some 200 m off takes about 6 % of the horizon's
+        /// light, the near one 2 %. More under cloud, in rain and snow (the drops and flakes in the air) and in a heatwave's
+        /// haze (WithWeather); fog has its own (the far fog and the ground haze).
+        /// </summary>
+        const float AIR_CLEAR = 3e-4f, AIR_CLOUD = 2e-4f, AIR_RAIN = 9e-4f, AIR_SNOW = 7e-4f, AIR_HEAT = 6e-4f;
+
         // the weather's colours, parsed once
         static readonly Color CLOUD_SKY = Palette.Hex("#b7bdc9"), CLOUD_HORIZON = Palette.Hex("#c6cad3"), NIGHT_CLOUD = Palette.Hex("#2b3042");
         static readonly Color FOG_HORIZON = Palette.Hex("#d9dce2"), SNOW_HORIZON = Palette.Hex("#e6e8ee");
@@ -148,6 +158,8 @@ namespace WareFlow.Game
                 d.horizon = Color.Lerp(d.horizon, HEAT_HORIZON, w.heat * 0.45f * day);
                 d.warmth += 0.15f * w.heat * day;
             }
+            // the air thicker under cloud, in rain and snow (the drops and flakes in it) and in a heatwave's haze
+            d.air += AIR_CLOUD * Mathf.Max(w.overcast, w.fog) + AIR_RAIN * w.rain + AIR_SNOW * w.snow + AIR_HEAT * w.heat;
             // heavy rain and snow take the distance too, a little
             float close = Mathf.Clamp01(Mathf.Max(Mathf.Max(w.fog, w.rain * 0.25f), Mathf.Max(w.snow * 0.4f, w.heat * 0.15f)));
             fogNear = CLEAR_FOG_NEAR + (Mathf.Max(5, camDistance - 52) - CLEAR_FOG_NEAR) * close;
@@ -182,6 +194,7 @@ namespace WareFlow.Game
                 contrast = a.con + (b.con - a.con) * t,
                 warmth = a.warm + (b.warm - a.warm) * t,
                 haze = a.haze + (b.haze - a.haze) * t,
+                air = AIR_CLEAR,
             };
         }
 
@@ -403,9 +416,12 @@ namespace WareFlow.Game
             Shader.SetGlobalVector(TO_SUN, new Vector4(toLight.x, toLight.y, toLight.z, 0));
         }
 
-        /// <summary>The ground haze to both shaders: strength, falloff with height, where it starts and how fast it thickens (off when there is none).</summary>
+        static readonly int AIR = Shader.PropertyToID("_WfAir");
+
+        /// <summary>The ground haze to both shaders: strength, falloff with height, where it starts and how fast it thickens (off when there is none); and the air's haze to VertexLit (as a power of two: 1 / the metres that halve the view).</summary>
         static void SetHaze(in DaylightState d)
         {
+            Shader.SetGlobalVector(AIR, new Vector4(Mathf.Max(0, d.air) / Mathf.Log(2), 0, 0, 0));
             float start = d.hazeLength > 0 ? d.hazeStart : 45, length = d.hazeLength > 0 ? d.hazeLength : 52;
             Shader.SetGlobalVector(HAZE, d.haze > 0.005f ? new Vector4(Mathf.Clamp01(d.haze), 1 / HAZE_HALF_HEIGHT, start, 1 / length) : Vector4.zero);
         }

@@ -89,6 +89,10 @@ Shader "WareFlow/VertexLit"
         float _WfWet, _WfSnow, _WfRain, _WfTime;
         // the Graphics setting's world detail (GraphicsQuality): 2 Ultra and High, 1 Balanced, 0 Low
         float _WfDetail;
+        // the site's box (x0, z0, x1, z1 in world space: its lawns are mown in stripes) and how dry the grass is
+        // (a heatwave yellows it: WorldWeather), both from WorldHallLight and WorldWeather
+        float4 _WfSiteBox;
+        float _WfGrassDry;
 
         // A fixed hash of a point of the plan to [0, 1) (Dave Hoskins' hash12).
         float WfHash(float2 q)
@@ -277,6 +281,28 @@ Shader "WareFlow/VertexLit"
                     albedo *= lerp(half3(1, 1, 1), half3(0.8h, 0.76h, 0.7h), grime);
                     smoothness *= 1.0h - 0.4h * grime;
                 }
+                // grass on the ground (not hedges or tree crowns): turf is never one green, but drier, yellower patches and
+                // lusher, bluer ones over tens of metres and over a few, yellowing in a heatwave; and the site's own lawns
+                // are mown in stripes, each a mower's width, light or dark as the blades lie towards the camera or away
+                if (kind == 12 && geomN.y > 0.85h && p.y < 0.6 && _WfDetail > 0.5)
+                {
+                    half n1 = WfNoise(p.xz * 0.045 + 3.7).r, n2 = WfNoise(p.xz * 0.17 + 11.3).g, n3 = WfNoise(p.xz * 0.6 + 5.1).r;
+                    half dry = saturate((n1 - 0.46h) * 2.6h + (n2 - 0.5h) * 0.9h + (half)_WfGrassDry);
+                    half lush = saturate((0.44h - n1) * 2.6h + (0.5h - n2) * 0.5h) * (1.0h - (half)_WfGrassDry);
+                    albedo *= lerp(half3(1, 1, 1), half3(1.22h, 1.07h, 0.62h), dry * 0.7h);
+                    albedo *= lerp(half3(1, 1, 1), half3(0.78h, 0.88h, 0.82h), lush * 0.6h);
+                    // tussocks and thinner turf over a metre or two
+                    albedo *= 1.0h + (n3 - 0.5h) * 0.16h;
+                    // the mown stripes: on the site's lawns and the landscaped belt round it (30 m), fading out beyond
+                    float2 outBy = max(max(_WfSiteBox.xy - p.xz, p.xz - _WfSiteBox.zw), 0);
+                    half mown = (half)saturate(1 - max(outBy.x, outBy.y) / 30);
+                    if (mown > 0)
+                    {
+                        half band = frac(p.z * (1.0 / 3.2)) < 0.5 ? 1.0h : -1.0h;
+                        half toCam = (half)saturate((_WorldSpaceCameraPos.z - p.z) * 0.05) * 2.0h - 1.0h;
+                        albedo *= 1.0h + 0.08h * band * toCam * mown * (1.0h - dry * 0.5h);
+                    }
+                }
                 // shallow puddles where the ground dips, mirror-smooth and darker (the ground's own kinds)
                 if (C.w > 0 && _WfWet > 0.01 && abs(_Weather) > 0.5)
                 {
@@ -313,7 +339,22 @@ Shader "WareFlow/VertexLit"
             if (_WfRain > 0.01 && _WfDetail > 1.5 && abs(_Weather) > 0.5)
             {
                 half k = (half)_WfRain * up * outdoor * (1.0h - saturate((half)_WfSnow));
+                // (only where a pixel is small enough to hold a ring: from further off the rings would only alias into a
+                // lattice of dots, and the wet sheen and the falling rain carry the shower)
+                k *= (half)saturate((0.05 - (length(dpx) + length(dpy)) * 0.5) * 40);
                 if (k > 0.01h) normalWS = WfRipples(p, normalWS, k, s.rings);
+            }
+
+            // geometric specular anti-aliasing (Kaplanyan and Tokuyoshi's, as HDRP's NormalFiltering has it): where the
+            // normal turns within a pixel (fine detail far off, rain rings, ribs), the highlight widens to cover what the
+            // pixel holds instead of glinting on and off from frame to frame as the camera moves
+            // (Balanced and up; a uniform branch, so the derivatives stay sound)
+            if (_WfDetail > 0.5)
+            {
+                float3 dndx = ddx(normalWS), dndy = ddy(normalWS);
+                float variance = 0.1 * (dot(dndx, dndx) + dot(dndy, dndy));
+                float rough = (1 - smoothness) * (1 - smoothness);
+                smoothness = (half)(1 - sqrt(sqrt(saturate(rough * rough + min(2 * variance, 0.04)))));
             }
 
             s.albedo = albedo;
@@ -369,6 +410,8 @@ Shader "WareFlow/VertexLit"
             // (rgb, added to the fog's colour) and how tightly it gathers round it (w, a cosine power; 0 none); the way to it
             float4 _WfFogSun;
             float4 _WfToSun;
+            // the air's own haze (Daylight): x how fast it thickens (1 / the metres over which it halves the view)
+            float4 _WfAir;
             // the grade's white balance in the shade (Daylight; w 1 once set): at the golden hour the sunlit parts take the
             // warm balance and the shade, lit by the blue sky alone, keeps a cool one
             float4 _WfGradeShade;
@@ -378,6 +421,17 @@ Shader "WareFlow/VertexLit"
             TEXTURE3D(_WfSkyOccTex);
             SAMPLER(sampler_WfSkyOccTex);
             float4 _WfSkyOcc, _WfSkyOccBox, _WfSkyOccY;
+            // the hall lit as a building is (WorldHallLight): the ceiling map (R the lamps' lenses, G the rooflights'
+            // openings, its mips the reflections' blur) and the light field on the floor (R the lamps', G the daylight
+            // through the rooflights, each over the hall's mean, halved), both over the building's box (x0, z0, 1 / its
+            // size); x on, y the ceiling's height, z the roof's, w the ceiling map's texel (m); a rooflight panel's radiance
+            // from below (rgb) and the daylight's share (w); the roof deck's own radiance (rgb) and the lamps' least share
+            // (w); the walls and stock a level reflection meets (rgb) and the lamps' lens radiance over their light (w)
+            TEXTURE2D(_WfCeilTex);
+            SAMPLER(sampler_WfCeilTex);
+            TEXTURE2D(_WfHallTex);
+            SAMPLER(sampler_WfHallTex);
+            float4 _WfHall, _WfHallBox, _WfHallSky, _WfHallCeil, _WfHallWall;
 
             struct Attributes
             {
@@ -502,6 +556,55 @@ Shader "WareFlow/VertexLit"
                 return 1.0h - hidden * (half)(edge.x * edge.y * _WfSkyOcc.x);
             }
 
+            // Light that bounces more than once in a corner (Jimenez et al.'s fit to ray-traced references, from their
+            // ground-truth ambient occlusion): the occlusion `ao` (the screen-space one or the sky's) as it is for a dark
+            // surface, but lighter and tinted with the surface's own colour for a pale or coloured one, so a white wall's
+            // corner or the floor under a yellow pallet is not the flat grey a single bounce gives.
+            half3 WfMultiBounce(half ao, half3 albedo)
+            {
+                half3 a = 2.0404h * albedo - 0.3324h;
+                half3 b = -4.7951h * albedo + 0.6417h;
+                half3 c = 2.7552h * albedo + 0.6903h;
+                return max((half3)ao, ((ao * a + b) * ao + c) * ao);
+            }
+
+            // Where a point of the plan falls in the hall's maps (0..1 over the building's box).
+            float2 WfHallUV(float2 xz)
+            {
+                return (xz - _WfHallBox.xy) * _WfHallBox.zw;
+            }
+
+            // How much of the sun reaches p inside the hall: the line from p towards the sun followed up to the roof. Through
+            // a rooflight the sun gets in (its edge a little soft, as the glass and the sun's own size make it); anywhere else
+            // on the roof, the roof's shade; out of the building's box below the roof, a wall's. A texture read, so it works
+            // on every preset, Low's too (no shadow map), and the cutaway lifting the roof changes nothing inside.
+            half WfHallSun(float3 p, float3 toSun)
+            {
+                if (toSun.y < 0.02) return 0.0h;
+                float2 uv = WfHallUV(p.xz + toSun.xz * ((_WfHall.z - p.y) / toSun.y));
+                if (uv.x < 0 || uv.y < 0 || uv.x > 1 || uv.y > 1) return 0.0h;
+                return (half)SAMPLE_TEXTURE2D_LOD(_WfCeilTex, sampler_WfCeilTex, uv, 1).g;
+            }
+
+            // What a glossy surface inside the hall reflects along r: the roof's dark underside with the lamps as bright
+            // points and the rooflights as pale strips where r meets the ceiling, read from the ceiling map's mip as blurred
+            // as the surface is rough (the reflection's footprint on the ceiling: about the distance times the roughness);
+            // where r runs level, or leaves the hall's box, the pale walls and the stock lit by the lamps.
+            half3 WfHallReflection(float3 p, half3 r, half perceptualRoughness)
+            {
+                half3 wall = (half3)_WfHallWall.rgb;
+                if (r.y < 0.05h) return wall;
+                float t = (_WfHall.y - p.y) / r.y;
+                if (t <= 0) return wall;
+                float2 uv = WfHallUV(p.xz + r.xz * t);
+                half a = perceptualRoughness * perceptualRoughness;
+                float mip = log2(max(t * a, 1e-3) / _WfHall.w);
+                half2 c = (half2)SAMPLE_TEXTURE2D_LOD(_WfCeilTex, sampler_WfCeilTex, uv, max(mip, 0)).rg;
+                half3 ceil = (half3)_WfHallCeil.rgb + c.r * (half3)_WfIndoor.rgb * (half)_WfHallWall.w + c.g * (half3)_WfHallSky.rgb;
+                half inside = (half)(step(0, uv.x) * step(uv.x, 1) * step(0, uv.y) * step(uv.y, 1));
+                return lerp(wall, ceil, inside * saturate((r.y - 0.05h) * 5.0h));
+            }
+
             // The ground haze (Daylight): thickest low over the ground and away from the camera, halving every few metres up.
             half WfHaze(float3 p)
             {
@@ -516,8 +619,9 @@ Shader "WareFlow/VertexLit"
             // screen-space reflections found what the surface sees (Ultra and High), that wins over the sky, as URP blends it.
             //
             // `sunlit` comes back as the share of the light that came straight from the sun or the moon (for the grade);
-            // `skyOcc` (WfSkyOcclusion) takes the sky's reflection down where little of the sky is seen.
-            half3 WfLit(InputData inputData, SurfaceData surfaceData, half skyOcc, out half sunlit)
+            // `skyOcc` (WfSkyOcclusion) takes the sky's reflection down where little of the sky is seen. Inside the hall
+            // (`hall`) the sun comes in only through the rooflights and glossy surfaces reflect the roof's underside.
+            half3 WfLit(InputData inputData, SurfaceData surfaceData, half skyOcc, bool hall, out half sunlit)
             {
                 BRDFData brdfData;
                 InitializeBRDFData(surfaceData, brdfData);
@@ -526,20 +630,24 @@ Shader "WareFlow/VertexLit"
                 Light mainLight = GetMainLight(inputData, shadowMask, aoFactor);
                 // a cloud passing over takes the sun's light (the sky's stays, as under a real cloud)
                 if (_WfCloud.z > 0) mainLight.shadowAttenuation *= WfCloudShadow(inputData.positionWS);
+                // inside, the roof and the walls keep the sun out but for the rooflights
+                if (hall) mainLight.shadowAttenuation *= WfHallSun(inputData.positionWS, mainLight.direction);
 
                 half3 reflectVector = reflect(-inputData.viewDirectionWS, inputData.normalWS);
                 half NoV = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
                 half fresnelTerm = Pow4(1.0h - NoV);
                 half3 indirectSpecular;
-                if (_WfSkyOn > 0.5)
+                if (hall)
+                    indirectSpecular = WfHallReflection(inputData.positionWS, reflectVector, brdfData.perceptualRoughness);
+                else if (_WfSkyOn > 0.5)
                     indirectSpecular = SAMPLE_TEXTURECUBE_LOD(_WfSkyCube, sampler_WfSkyCube, reflectVector, PerceptualRoughnessToMipmapLevel(brdfData.perceptualRoughness)).rgb;
                 else
                     indirectSpecular = GlossyEnvironmentReflection(reflectVector, inputData.positionWS, brdfData.perceptualRoughness, 1.0h, inputData.normalizedScreenSpaceUV);
-                // the sky reflected less where racks, walls or a shelf hide it (what the screen-space reflections find stays)
+                // the sky (or the roof) reflected less where racks, walls or a shelf hide it (what the screen-space reflections find stays)
                 indirectSpecular *= lerp(1.0h, skyOcc, (half)_WfSkyOcc.z);
                 half4 ssr = GetScreenSpaceReflection(inputData.normalizedScreenSpaceUV, inputData.positionWS, brdfData.perceptualRoughness);
                 indirectSpecular = lerp(indirectSpecular, ssr.rgb, ssr.a);
-                half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * aoFactor.indirectAmbientOcclusion;
+                half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * WfMultiBounce(aoFactor.indirectAmbientOcclusion, surfaceData.albedo);
                 half3 sun = LightingPhysicallyBased(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS);
                 color += sun;
 
@@ -596,7 +704,19 @@ Shader "WareFlow/VertexLit"
                 else input.bakedGI = SampleSH(s.normalWS);
                 // the sky's light, less where the racks, walls, trailers or a shelf overhead hide the sky (WorldSkyOcclusion)
                 half skyOcc = _WfSkyOcc.x > 0 ? WfSkyOcclusion(p, normalize(i.normalWS)) : 1.0h;
-                input.bakedGI *= skyOcc;
+                input.bakedGI *= WfMultiBounce(skyOcc, s.albedo);
+                // inside the hall (WorldHallLight): the sky's light only through the rooflights, and the high-bay lamps' from
+                // above (tops lit most, sides less, undersides by the floor's bounce; brightest under the lamps, less in the
+                // aisles' depths and under the shelves), day and night
+                bool hall = _WfHall.x > 0 && s.wfIn > 0.5h;
+                if (hall)
+                {
+                    half2 field = (half2)SAMPLE_TEXTURE2D_LOD(_WfHallTex, sampler_WfHallTex, WfHallUV(p.xz), 0).rg * 2.0h;
+                    half ny = s.normalWS.y;
+                    half facing = 0.55h + (ny >= 0 ? 0.45h : 0.4h) * ny;
+                    half lamps = (half)_WfHallCeil.w + (1.0h - (half)_WfHallCeil.w) * field.r;
+                    input.bakedGI = input.bakedGI * ((half)_WfHallSky.w * field.g) + (half3)_WfIndoor.rgb * (facing * lamps * lerp(1.0h, skyOcc, 0.6h));
+                }
                 input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 input.shadowMask = half4(1, 1, 1, 1);
 
@@ -611,11 +731,11 @@ Shader "WareFlow/VertexLit"
                 surface.normalTS = half3(0, 0, 1);
 
                 half sunlit;
-                half3 c = WfLit(input, surface, skyOcc, sunlit);
+                half3 c = WfLit(input, surface, skyOcc, hall, sunlit);
                 // snow's own brightness on the ground; the ripples' crests catching a little of the sky's light
                 c += _Lift + input.bakedGI * (s.rings * 0.12h);
-                // inside the building after dark, everything gets the high-bay lamps' light (a little less under the shelves)
-                c += surface.albedo * _WfIndoor.rgb * (s.wfIn * lerp(1.0h, skyOcc, 0.5h));
+                // (before the hall's maps are made: the high-bay lamps' light as an even light inside the building)
+                if (!hall) c += surface.albedo * _WfIndoor.rgb * (s.wfIn * lerp(1.0h, skyOcc, 0.5h));
                 c = PbrNeutral(c);
                 if (_WfGrade.w > 0) c = WfGrade(c, sunlit);
                 // what glows after dark goes on after the tone map, so only it passes 1.0 and the bloom catches only it:
@@ -623,6 +743,10 @@ Shader "WareFlow/VertexLit"
                 c += _GlowColor.rgb * _Emission + s.tint * (s.glow * (half)_WfGlow);
                 // the far fog and the ground haze, worked out only where there is some (by day the fog starts some 300 m out)
                 half seen = WfFogSeen(input.fogCoord);
+                // and the air itself between here and the camera (aerial perspective): a few per cent of the horizon's light
+                // over a couple of hundred metres in fine weather, more in rain, snow and a heatwave's haze, so the far side
+                // of the site sits back a little paler, as it does from a drone
+                if (_WfAir.x > 0) seen *= (half)exp2(-distance(p, _WorldSpaceCameraPos) * _WfAir.x);
                 half haze = _WfHaze.x > 0 ? WfHaze(p) : 0.0h;
                 if (seen < 0.999h || haze > 0.001h)
                 {

@@ -320,6 +320,10 @@ namespace WareFlow.Game
             lamps.Add(new PoolSpot(F(BREAK_TABLE.x + BreakDx(L)), F(BREAK_TABLE.z), 2.6f, ly));
             // (the high-bay lamps hang a metre or so under the roof)
             LightPools(staticRoot, lamps, "High-bay lamplight", (float)b.height - 1.2f - ly, indoor: true);
+            // and they light the hall day and night (WorldHallLight)
+            hallLamps.Clear();
+            hallLamps.AddRange(lamps);
+            hallLampHeight = (float)b.height - 0.9f - ly;
             HighBayFixtures(lamps);
         }
 
