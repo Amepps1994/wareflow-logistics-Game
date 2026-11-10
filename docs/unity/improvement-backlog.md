@@ -142,6 +142,22 @@ two gameplay items the depth round left open, and its review's Sell back confirm
 | WARN-HUD | Needs attention names what is coming; the person panel's Morale section; developer tools and HudShot steps for both | done |
 
 
+## 3f. Round 3: new game elements (2026-11-10)
+
+On branch `claude/project-thread-c4w1h2` in `.worktrees\elements-3`, off main bb5b5c8: new systems chosen by research.
+Report and pictures in [briefs/elements-3/README.md](../../briefs/elements-3/README.md); evidence in the
+[implementation log](implementation-log.md), section 13.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| RESEARCH-1 | Research programme: 15 projects in four tiers, one company focus with its follow-on, effects as single figures on existing systems | done |
+| LEAGUE-1 | Trade league: four rivals per division, a monthly table with prizes and trophies, quarterly trade awards, promotion at a month's end | done |
+| CHALLENGE-1 | Six challenges with three stars each, in their own save, unlocked by stars; targets from `wareflow-sim challenge` | done |
+| COMPANY-TAB | The Company tab, the title screen's Challenges, the Overview's challenge card, HudShot steps | done |
+| CHALLENGE-PLAY | A person plays the six challenges and says whether the stars feel fair (the targets come from bots) | open, needs a person |
+| LEAGUE-ACH | Steam achievements for the league, the awards and the challenges, once there is a Steam App ID | open |
+
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |

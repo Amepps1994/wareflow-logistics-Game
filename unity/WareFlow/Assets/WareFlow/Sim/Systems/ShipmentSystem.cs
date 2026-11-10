@@ -205,7 +205,7 @@ namespace WareFlow.Sim.Systems
             }
             // gains shrink towards the top, so reputation tracks the service instead of filling up; a loss grows with how late
             // it was (a few minutes late costs a third of an hour late)
-            Helpers.AdjustReputation(s, onTime ? OnTimeReputation(s.reputation) : LateReputation(Format.GameMinutes(s.time - sh.deadline)), onTime ? ReputationCause.onTime : ReputationCause.late);
+            Helpers.AdjustReputation(s, onTime ? OnTimeReputation(s.reputation) * ResearchSystem.OnTimeReputationFactor(s) : LateReputation(Format.GameMinutes(s.time - sh.deadline)) * ResearchSystem.LateReputationFactor(s), onTime ? ReputationCause.onTime : ReputationCause.late);
             if (!inFull) Helpers.AdjustReputation(s, REPUTATION.partial * (1 - fraction), ReputationCause.@short);
             double xp = ShipmentXp(sh, onTime, fraction);
             s.progress.xp += xp;
@@ -251,7 +251,7 @@ namespace WareFlow.Sim.Systems
             sh.late = !onTime;
             var c = Helpers.TruckCenter(t);
             double revenue = sh.revenue * fraction;
-            if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare;
+            if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare * ResearchSystem.OnTimeBonusFactor(s);
             sh.revenueEarned = JsMath.Round(revenue);
             Helpers.Earn(ctx, sh.revenueEarned, $"Received {sh.id}", c, XpNote(ShipmentXp(sh, onTime, fraction)));
             if (!onTime)
@@ -298,7 +298,7 @@ namespace WareFlow.Sim.Systems
             bool onTime = s.time <= sh.deadline;
             sh.late = !onTime;
             double revenue = sh.revenue * fraction;
-            if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare;
+            if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare * ResearchSystem.OnTimeBonusFactor(s);
             // the shipping documents and tracking the logistics coordinators sent with it: the customer pays a little more
             double tracking = sh.tracking == true ? OfficeEffects.Of(s).tracking : 0;
             if (tracking > 0 && s.office != null) s.office.trackingToday = (s.office.trackingToday ?? 0) + revenue * tracking;

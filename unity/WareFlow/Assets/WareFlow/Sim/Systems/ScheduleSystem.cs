@@ -416,7 +416,7 @@ namespace WareFlow.Sim.Systems
             var listed = b.destinations != null ? DESTINATIONS.Filter(d => b.destinations.Contains(d.place) && NotHere(d)) : new List<Destination>();
             var dest = Rng.Pick(s, listed.Count > 0 ? listed : DESTINATIONS.Filter(NotHere));
             var priority = opts.priority ?? (Rng.Chance(s, b.expressShare) ? Priority.express : Priority.standard);
-            double prioMult = priority == Priority.rush ? ECONOMY.rushMult : priority == Priority.express ? ECONOMY.expressMult : 1;
+            double prioMult = (priority == Priority.rush ? ECONOMY.rushMult : priority == Priority.express ? ECONOMY.expressMult : 1) * ResearchSystem.PriorityPayFactor(s, priority);
             // an explicit allowance (a rush card) is the real window; a booking's own window is scaled by priority and grows with the load
             double allowance = opts.allowanceMinutes ?? b.loadWindow * (priority == Priority.express ? STANDARD.expressWindow : priority == Priority.rush ? STANDARD.rushWindow : 1) + LoadAllowance(total);
             double eta = s.time + Format.SimSecondsFromGameMinutes(opts.etaMinutes ?? Rng.RandInt(s, 24, 38));

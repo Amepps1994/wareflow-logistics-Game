@@ -95,6 +95,7 @@ namespace WareFlow.Game
         {
             runner.InTitle = true;
             settingsOpen = settings;
+            challengesOpen = false;
             titleDirty = true;
         }
 
@@ -126,6 +127,7 @@ namespace WareFlow.Game
             titleCard.Clear();
             TsFrame(settingsOpen);
             if (settingsOpen) BuildSettings(titleCard);
+            else if (challengesOpen) BuildChallenges(titleCard);
             else BuildMenu(titleCard);
         }
 
@@ -388,6 +390,8 @@ namespace WareFlow.Game
                 Ui.Kids(seedRow, seedLabel, seedField, Ui.Grow(seedNote));
                 setup.Add(seedRow);
                 c.Add(setup);
+                // the challenges: set starts with stars to earn, in a save of their own (HudChallenges)
+                c.Add(ChallengesEntry());
             }
             // the save slots
             if (used > 0 && !profileForm)

@@ -453,6 +453,12 @@ Steps for the states a player reaches only when something goes wrong or a key is
   an Expert at the end of their strain, so their notice card comes up (`Debug.StrainExpert`); `decide:allow` answers
   the open card with that option as its button does. `sellback:press` selects the newest forklift and presses its Sell
   back once (it only asks: "Confirm: sell …" in red), `sellback:confirm` presses it again to sell.
+- The new elements (round 3; the Company tab is `-shotTab company`): `research:start:scanners` starts a project as its
+  Start does (both presses), `research:finish` makes the one in hand ready now and finishes it, `research:done:wrap+scanners`
+  marks projects finished for a picture of a later programme; `challenge:turnaround` starts a challenge as Play does
+  (seed 20481; it is saved only with `-shotSaves -wareflowSaveDir`), `challenges:open` shows the title screen's list
+  (`challenges:off` the menu), and `stars:turnaround:2` keeps a result as if it had been played (in memory, or in the
+  run's own `challenges.json`). `level:x` raises the level on the next tick: put `run:30` between two of them.
 - `problem:crash` and `problem:stopped` put the title screen's notice up as after a run that crashed or did not close
   (`problem:off` takes it away), `problem:settings` opens Settings at its Advanced section, `problem:withsave` turns on
   Saved game in the report, and `problem:save` saves a report as Save a report does, as `problem-report-shot.zip` in the

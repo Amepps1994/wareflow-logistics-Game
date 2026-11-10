@@ -1,0 +1,90 @@
+run: turnaround idle seed 99: best 87, 3 stars
+run: make-it-pay idle seed 7: best 1889, 0 stars
+run: turnaround idle seed 20481: best 86, 3 stars
+run: shoestring idle seed 99: best 2677, 0 stars
+run: shoestring idle seed 20481: best 2423, 0 stars
+run: peak-rush idle seed 20481: best 153, 0 stars
+run: peak-rush idle seed 99: best 161, 0 stars
+run: cold-start idle seed 7: best 22686, 1 stars
+run: turnaround grow seed 99: best 96, 3 stars
+run: turnaround grow seed 20481: best 98, 3 stars
+run: make-it-pay grow seed 7: best 227, 0 stars
+run: make-it-pay idle seed 20481: best 1557, 0 stars
+run: shoestring grow seed 99: best 5614, 0 stars
+run: turnaround idle seed 7: best 87, 3 stars
+run: make-it-pay idle seed 99: best 3015, 0 stars
+run: shoestring grow seed 20481: best 7310, 0 stars
+run: turnaround grow seed 7: best 98, 3 stars
+run: make-it-pay grow seed 99: best 2680, 0 stars
+run: make-it-pay grow seed 20481: best 7526, 1 stars
+run: shoestring idle seed 7: best 1699, 0 stars
+run: the-big-one idle seed 20481: best 96, 0 stars
+run: peak-rush grow seed 99: best 320, 2 stars, GAME OVER
+run: peak-rush grow seed 20481: best 370, 2 stars
+run: shoestring grow seed 7: best 10844, 1 stars
+run: cold-start grow seed 7: best 75705, 3 stars
+run: cold-start idle seed 20481: best 23359, 1 stars
+run: peak-rush idle seed 7: best 159, 0 stars
+run: the-big-one idle seed 7: best 98, 0 stars
+run: peak-rush grow seed 7: best 392, 3 stars
+run: cold-start idle seed 99: best 25601, 1 stars
+run: cold-start grow seed 20481: best 77542, 3 stars
+run: the-big-one grow seed 20481: best 220, 0 stars
+run: cold-start grow seed 99: best 78387, 3 stars
+run: the-big-one grow seed 7: best 227, 0 stars
+run: the-big-one idle seed 99: best 98, 0 stars
+run: the-big-one grow seed 99: best 246, 0 stars
+turnaround (reputation, stars at 60 / 70 / 80, 3 days):
+  idle seed 20481: best 86 (end 81), 3 stars; cash 7166, reputation 81.1, 126 shipments
+  idle seed 7: best 87 (end 86), 3 stars; cash 5656, reputation 86.1, 131 shipments
+  idle seed 99: best 87 (end 86), 3 stars; cash 5735, reputation 85.6, 121 shipments
+  idle: median best 87, min 86, max 87, stars 3,3,3
+  grow seed 20481: best 98 (end 95), 3 stars; cash 4444, reputation 95.4, 348 shipments
+  grow seed 7: best 98 (end 97), 3 stars; cash 7105, reputation 97.4, 338 shipments
+  grow seed 99: best 96 (end 96), 3 stars; cash 5982, reputation 96, 331 shipments
+  grow: median best 98, min 96, max 98, stars 3,3,3
+make-it-pay (profit, stars at 6000 / 14000 / 24000, 3 days):
+  idle seed 20481: best 1557 (end -14), 0 stars; cash 11986, reputation 85.7, 124 shipments
+  idle seed 7: best 1889 (end -636), 0 stars; cash 11364, reputation 83.7, 122 shipments
+  idle seed 99: best 3015 (end -241), 0 stars; cash 11759, reputation 84.7, 126 shipments
+  idle: median best 1889, min 1557, max 3015, stars 0,0,0
+  grow seed 20481: best 7526 (end 1349), 1 stars; cash 4349, reputation 97.7, 338 shipments
+  grow seed 7: best 227 (end -6804), 0 stars; cash 5196, reputation 95.2, 348 shipments
+  grow seed 99: best 2680 (end 54), 0 stars; cash 4554, reputation 97.6, 354 shipments
+  grow: median best 2680, min 227, max 7526, stars 1,0,0
+peak-rush (onTime, stars at 220 / 300 / 380, 4 days):
+  idle seed 20481: best 153 (end 153), 0 stars; cash 59511, reputation 83.1, 161 shipments
+  idle seed 7: best 159 (end 159), 0 stars; cash 70093, reputation 81.8, 166 shipments
+  idle seed 99: best 161 (end 161), 0 stars; cash 59499, reputation 81.8, 167 shipments
+  idle: median best 159, min 153, max 161, stars 0,0,0
+  grow seed 20481: best 370 (end 370), 2 stars; cash 21602, reputation 95.8, 514 shipments
+  grow seed 7: best 392 (end 392), 3 stars; cash 7410, reputation 93.5, 521 shipments
+  grow seed 99: best 320 (end 320), 2 stars, GAME OVER; cash -15013, reputation 14.4, 465 shipments
+  grow: median best 370, min 320, max 392, stars 2,3,2
+cold-start (profit, stars at 15000 / 35000 / 60000, 4 days):
+  idle seed 20481: best 23359 (end 11689), 1 stars; cash 36689, reputation 71.5, 109 shipments
+  idle seed 7: best 22686 (end 10301), 1 stars; cash 35301, reputation 69.5, 106 shipments
+  idle seed 99: best 25601 (end 14026), 1 stars; cash 39026, reputation 74.1, 106 shipments
+  idle: median best 23359, min 22686, max 25601, stars 1,1,1
+  grow seed 20481: best 77542 (end 75331), 3 stars; cash 11581, reputation 84.9, 466 shipments
+  grow seed 7: best 75705 (end 75442), 3 stars; cash 11692, reputation 80.9, 456 shipments
+  grow seed 99: best 78387 (end 77251), 3 stars; cash 13501, reputation 71, 477 shipments
+  grow: median best 77542, min 75705, max 78387, stars 3,3,3
+shoestring (profit, stars at 8000 / 16000 / 26000, 4 days):
+  idle seed 20481: best 2423 (end -11478), 0 stars; cash -8978, reputation 40, 127 shipments
+  idle seed 7: best 1699 (end -7942), 0 stars; cash -5442, reputation 63.7, 128 shipments
+  idle seed 99: best 2677 (end -12426), 0 stars; cash -9926, reputation 45.2, 126 shipments
+  idle: median best 2423, min 1699, max 2677, stars 0,0,0
+  grow seed 20481: best 7310 (end 2465), 0 stars; cash 4965, reputation 86.1, 489 shipments
+  grow seed 7: best 10844 (end 10844), 1 stars; cash 5844, reputation 93, 486 shipments
+  grow seed 99: best 5614 (end 2736), 0 stars; cash 5236, reputation 92.8, 476 shipments
+  grow: median best 7310, min 5614, max 10844, stars 0,1,0
+the-big-one (onTime, stars at 260 / 380 / 500, 3 days):
+  idle seed 20481: best 96 (end 96), 0 stars; cash 65718, reputation 70.5, 108 shipments
+  idle seed 7: best 98 (end 98), 0 stars; cash 70184, reputation 74.9, 110 shipments
+  idle seed 99: best 98 (end 98), 0 stars; cash 76787, reputation 74.7, 109 shipments
+  idle: median best 98, min 96, max 98, stars 0,0,0
+  grow seed 20481: best 220 (end 220), 0 stars; cash 25268, reputation 66.3, 287 shipments
+  grow seed 7: best 227 (end 227), 0 stars; cash 28189, reputation 92, 304 shipments
+  grow seed 99: best 246 (end 246), 0 stars; cash 33562, reputation 85.4, 321 shipments
+  grow: median best 227, min 220, max 246, stars 0,0,0

@@ -137,7 +137,7 @@ namespace WareFlow.Sim.Systems
                     if (barriers && SafetyRoll(s.seed, s.tick, m.id, 1) >= SAFETY.barriersNearMiss) break;
                     st.nearMissesToday++;
                     st.nearMisses++;
-                    double chance = SAFETY.accidentChance * (trained ? SAFETY.trainingAccident : 1);
+                    double chance = SAFETY.accidentChance * (trained ? SAFETY.trainingAccident : 1) * ResearchSystem.AccidentFactor(s);
                     if (SafetyRoll(s.seed, s.tick, m.id, 2) < chance) Accident(ctx, m, f.id);
                     break;
                 }

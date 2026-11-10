@@ -233,7 +233,7 @@ namespace WareFlow.Sim
     public enum NotificationSeverity { info, success, warning, critical }
 
     /// <summary>Where a notification's button goes: the Contracts tab, or the goals list.</summary>
-    public enum NotificationLink { contracts, goals, upgrades, staff, performance }
+    public enum NotificationLink { contracts, goals, upgrades, staff, performance, company }
 
     public sealed class GameNotification
     {
@@ -338,7 +338,7 @@ namespace WareFlow.Sim
         public int heat;
     }
 
-    public sealed class Progress
+    public sealed partial class Progress
     {
         public int level;
         public double xp;

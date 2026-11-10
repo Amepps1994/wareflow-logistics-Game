@@ -27,7 +27,7 @@ namespace WareFlow.Sim
     /// Career goals, the daily target, achievements, the peak season, the network level and the credit line belong to the
     /// company too: the network checks them once a sim second and raises their notices through the site on screen.
     /// </summary>
-    public sealed class Network
+    public sealed partial class Network
     {
         /// <summary>Minimum sim seconds between forwarded warnings from the same background site.</summary>
         const double ALERT_GAP = 90;
@@ -276,6 +276,7 @@ namespace WareFlow.Sim
             if (t == 23) CheckDaily();
             if (t == 27) CheckLoan();
             if (t == 29) CheckAchievements();
+            CheckElements(t);
         }
 
         /// <summary>
@@ -321,6 +322,8 @@ namespace WareFlow.Sim
         {
             var lead = Active.state;
             if (lead.gameOver || lead.tutorial.active || progress.devToolsUsed) return;
+            // a challenge career earns none (Config/Challenges)
+            if (progress.challenge != null) return;
             bool first = progress.achievements == null;
             var earned = progress.achievements ??= new List<AchievementRecord>();
             var have = new HashSet<string>();
@@ -445,6 +448,8 @@ namespace WareFlow.Sim
         {
             var lead = Active.state;
             if (lead.gameOver || lead.tutorial.active) return;
+            // a challenge career has no daily target (Config/Challenges)
+            if (progress.challenge != null) return;
             var d = progress.daily;
             double hoursLeft = 24 - Format.HourOf(lead.time);
             if (d == null)
@@ -575,6 +580,8 @@ namespace WareFlow.Sim
             var done = progress.goals ??= new List<string>();
             // the guided first shift has its own steps; goals met during it pay out when it ends
             if (Active.state.tutorial.active) return;
+            // a challenge career pays no goals (Config/Challenges)
+            if (progress.challenge != null) return;
             // once every goal is done, the career milestones take over
             if (Goals.AllGoalsDone(progress))
             {
