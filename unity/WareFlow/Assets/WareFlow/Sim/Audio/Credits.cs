@@ -67,6 +67,10 @@ namespace WareFlow.Sim.Audio
             new SoundCredit("yard-ambience", "CC BY-SA 4.0",
                 new SoundSource("Outdoor ambience, cloudy autumn day (Freesound #128940)", "Apostolinkyyti", "CC0 1.0", "https://freesound.org/people/Apostolinkyyti/sounds/128940/"),
                 new SoundSource("AMBLM air conditioner rumble loop", "LudwigMueller", "CC0 1.0", "https://freesound.org/people/LudwigMueller/sounds/202517/")),
+            // the site's life (scripts/build-audio-life.py; cut for CC-Sounds, whose collection is CC BY-SA 4.0)
+            new SoundCredit("birds-day", "CC BY-SA 4.0", new SoundSource("Sunny spring day, birdsong (Freesound #574108)", "Modding", "CC0 1.0", "https://freesound.org/people/Modding/sounds/574108/")),
+            new SoundCredit("night-ambience", "CC BY-SA 4.0", new SoundSource("Cloudy night outdoors (Freesound #259987)", "beambot", "CC0 1.0", "https://freesound.org/people/beambot/sounds/259987/")),
+            new SoundCredit("cab-door", "CC BY-SA 4.0", new SoundSource("Closing a car door (Freesound #208695)", "monotraum", "CC0 1.0", "https://freesound.org/people/monotraum/sounds/208695/")),
         };
     }
 }

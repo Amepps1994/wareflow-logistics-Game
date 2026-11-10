@@ -321,13 +321,19 @@ namespace WareFlow.Game
                 if (d.side == DockSide.north) bays.Add(($"IN {d.number}", (float)d.x, (float)HUB.northApronZ0, (float)HUB.northApronZ1, -1));
                 else bays.Add((d.number.ToString(), (float)d.x, (float)APRON.z0, (float)APRON.z1, 1));
             }
-            // a guide line each side of every bay; bays side by side on one apron share the one between them
+            // a guide line each side of every bay; bays side by side on one apron share the one between them (the line
+            // starts past the drivers' zone where one is painted over it: DriverZones)
+            var zones = new HashSet<string>();
+            foreach (var b in bays) zones.Add($"{b.dir}:{b.x + (b.dir > 0 ? 4 : -4)}");
             foreach (var b in bays)
                 foreach (float gx in new[] { b.x - 4, b.x + 4 })
                 {
                     if (!guides.Add($"{b.dir}:{gx}")) continue;
-                    g.Line(gx, b.z0 + b.dir * 0.3f, gx, b.z1 - b.dir * 0.6f, 0.16f, 0.035f, P.laneYellow);
+                    float from = zones.Contains($"{b.dir}:{gx}") ? 2.15f : 0.3f;
+                    g.Line(gx, b.z0 + b.dir * from, gx, b.z1 - b.dir * 0.6f, 0.16f, 0.035f, P.laneYellow);
                 }
+            // the drivers' zones and the wheel chocks' stands (WorldDrivers)
+            DriverZones(g, bays);
             foreach (var b in bays)
             {
                 g.Line(b.x - 1.6f, b.z0 + b.dir * 0.3f, b.x - 1.6f, b.z0 + b.dir * 6, 0.1f, 0.036f, "#ffffff");

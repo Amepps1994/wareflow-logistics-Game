@@ -188,6 +188,8 @@ namespace WareFlow.Game
             SyncVehicles(s, alpha);
             SyncPalletModels(s, L, alpha);
             SyncPeopleModels(s, alpha);
+            // the world's own life: drivers on foot at the doors (WorldDrivers), birds (WorldBirds)
+            SyncLife(s, L);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             PoseDockGear(s, alpha);
             UpdateWear();

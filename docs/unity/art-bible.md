@@ -140,3 +140,15 @@ repository's code:
 - Per-camera detail: thin out small props and labels when zoomed far out (labels already have Smart/All/Off).
 - Performance: one mesh per conveyor run instead of a renderer per roller; instancing or batching for pallets.
 - World accessibility: give dock status lamps a shape or symbol as well as a colour.
+
+## 9. Realism round 3: the site's working life (10 November 2026)
+
+What the world now does beyond the models (`briefs/realism-3/README.md` has the research behind it, pictures and the
+bench): trucks show brake lights, indicators before turns and hazards while reversing, and their shells ride on springs
+over the wheels (`WorldVehicleSignals`); drivers climb down at the door, chock the trailer's wheel from the door's stand
+and wait in a painted DRIVERS zone (`WorldDrivers`); pigeons on the boundary fence, gulls overhead and a security
+officer at the gatehouse (`WorldLife`); red zone lines beside working forklifts; people turn their heads to a forklift
+nearby; speed limit, hi-vis and drivers' rules signs in the yard (`WorldYardSigns`). Sound: birdsong by day, a night
+bed, the hall's room tone, reversing alarms for as long as a vehicle reverses (broadband or tonal), air brakes, the
+parking brake, a forklift's horn, the dock leveller, cab doors and chocks (`GameAudioLife`, `LifeSynth`; recordings in
+`Resources/Audio/CREDITS.md`). All drawn or heard from the simulation's own state; the simulation is unchanged.
