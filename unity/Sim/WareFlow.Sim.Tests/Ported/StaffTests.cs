@@ -293,6 +293,9 @@ namespace WareFlow.Sim.Tests.Ported
         {
             var h = Create();
             var s = h.s;
+            // (round 5: the cycle counts switched off: with them, a forklift out on a count crossed the walkway as the
+            // evening crew came in at 14:00 and struck one of the two this test expects to walk in)
+            Ok(h.cmd.SetCycleCounts(false).ok);
             // 08:00: the evening crew is at home, all rookies
             List<StaffMember> Evening() => Members(s).Filter(m => m.shift == ShiftId.evening && m.role == StaffRole.checker).Sorted((a, b) => string.CompareOrdinal(a.id, b.id));
             var ev = Evening();
@@ -377,6 +380,9 @@ namespace WareFlow.Sim.Tests.Ported
             var h = Create();
             var s = h.s;
             Quiet(s);
+            // (round 5: the cycle counts switched off, so the forklifts stand idle with full batteries at 13:40 as the
+            // original's set-up has them; counting in the quiet hours would have them on the chargers already)
+            Ok(h.cmd.SetCycleCounts(false).ok);
             Ok(h.cmd.SetAutoCrew(false).ok);
             Ok(h.cmd.SetStaffCount(ShiftId.evening, FloorRole.@operator, 1).ok);
             h.Run(At(13, 40));
@@ -410,6 +416,9 @@ namespace WareFlow.Sim.Tests.Ported
             var h = Create();
             var s = h.s;
             Quiet(s);
+            // (round 5: the cycle counts switched off, so the forklifts stand idle with full batteries at 13:40 as the
+            // original's set-up has them; counting in the quiet hours would have them on the chargers already)
+            Ok(h.cmd.SetCycleCounts(false).ok);
             h.Run(At(13, 40));
             var f = s.forklifts.Values[0];
             string c = s.chargers.Keys[0];

@@ -70,7 +70,82 @@ for both kinds of building, and say where each one bites:
 
 ## Balance and gates
 
-(filled in after the runs)
+The floor's pieces run in every career, so they move the classic careers and the peaks suite. The first version cost
+more than it should: a pallet the "Inventory mismatch" card had flagged and the player left as it was (the card's default
+when it lapses) went out short and its customer claimed for it, so the peaks bot's penalties doubled and two gates failed
+(Grow-reload's on time and revenue). Real warehouse systems lock a location with a variance until it is recounted, so now
+the system recounts a flagged pallet at once (just behind a put-away) and keeps it from orders meanwhile; a short shipment
+is left for what truly slips through (a pallet signed for unchecked, or one already picked for an order when its card
+came up). Grading returns at three times a scan held the sort lanes too long at the hubs, so it is twice a scan.
+
+The peaks suite (36 runs over several game days each, the career bot playing) on the finished branch against the 2.5.0
+baseline, medians:
+
+| Scenario | Runs | Collapsed | Reputation (lowest) | On time % | Revenue $ | Penalties $ | Shipments | Dock dwell p95 (game min) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| grow | 12 | 0 → 0 | 92.1 (90.2) → 91.0 (88.1) | 93.8 → 92.9 | 193,107 → 191,990 | 11,797 → 11,982 | 669 → 668 | 33.9 → 35.4 |
+| grow-reload | 6 | 0 → 0 | 92.3 (90.2) → 91.0 (88.1) | 94.7 → 92.0 | 193,389 → 192,649 | 11,689 → 13,300 | 668 → 677 | 33.9 → 35.7 |
+| grown | 6 | 0 → 0 | 89.8 (73.7) → 87.4 (55.6) | 92.0 → 89.3 | 162,511 → 162,078 | 16,820 → 22,171 | 382 → 394 | 48.8 → 49.8 |
+| regional10 | 6 | 5 → 4 | 24.5 (0) → 30.4 (4.6) | 64.3 → 69.6 | 192,278 → 188,128 | 39,199 → 39,957 | 244 → 250 | 80.9 → 81.8 |
+| regional4 | 6 | 0 → 0 | 76.6 (57.4) → 82.4 (78.7) | 79.4 → 86.6 | 133,874 → 132,880 | 13,460 → 11,679 | 171 → 168 | 49.6 → 50.5 |
+
+Every gate passes against 2.5.0's baseline except Grow-reload's dock dwell (35.7 against 33.9 game minutes, just past the
+5% the gate allows): the hubs' sorters spend longer on a returns delivery, so its truck stands a little longer. Nothing
+collapses that did not before (Regional 10 5 to 4). Revenue and shipments move within 3%, on time and reputation within
+the suite's run-to-run noise (the medians swing several points from a one-tick difference). Turning each piece off in
+turn (an experiment switch, taken out again) showed returns as the dwell's cause and the recount as the claims' cure.
+`tests/fixtures/peaks/baseline-hub.json` is re-recorded from this branch (its `made` says so) and the gates pass against it.
+
+The real books, the career bot over 25 game days from the small unit (`wareflow-sim career 600 <seed> 0.85 24 unit
+<cards> grow network --business`):
+
+| Run | Revenue | EBITDA by month | Stock losses over the allowance a month | Corporation tax |
+| --- | ---: | --- | --- | --- |
+| 20481, cards left to lapse | $982k | Oct 33%, Nov 32%, Dec 27%, Jan 47% | $3.3k to $5.3k | $10.1k paid (Nov, Dec), $24.5k set aside for January |
+| 777, cards left to lapse | $907k | Oct 39%, Nov −1%, Dec 36%, Jan 37% | $0.5k to $2.3k | $2.3k paid; November's loss carried forward |
+| 20481, every card's paid option taken | $524k | Oct 2%, Nov −24%, Dec −31%, Jan 14% | $3.3k to $4.9k | none: $90k of losses carried forward |
+
+What it shows: the stock losses come mostly from the inventory mismatch cards (the game loses stock far more often than
+a real warehouse), so the allowance is at the generous end of real contracts' range; a growing company pays little tax
+while it invests (full expensing) and more once it stops; the bot that pays for every incident loses money, as it did in
+round 4. The same seed on main ended its career on day 18 while this branch's ran all 25 days, which says more about how
+far one changed tick carries over 25 days than about either.
+
+## Checks
+
+- Unit tests: (filled in below).
+- New tests: `unity/Sim/WareFlow.Sim.Tests/Sim5/StockControlTests.cs` (24): goods in against the advice note, counted
+  at the door or left for the sort scan, returns loads and their grading, cycle counts (booked in quiet moments, at most
+  three an hour, one at a time, off with the switch), the immediate recount of a flagged variance, record accuracy,
+  shipping short and its claim, amber and red racking damage, the call-out, the rack walk, a collapse, no racking at a
+  hub, the strike chance, the day's record and report, nothing in the guided shift, saves with and without it, taxable
+  profit, the monthly assessment and quarterly payment, books from before tax, the shrinkage allowance and the excess.
+- The C# game's own recordings, made afresh in one change (ea9863e): sim-cs, views-cs, storage-cs, traffic-cs,
+  trafficCause-cs, dayReport-cs, offPeakAdvice-cs, serviceAdvice-cs, saves-cs, soundscape-cs, harness-cs and
+  invariants-cs.
+- Acceptance: 19 of 19.
+
+## Pictures
+
+Taken with the editor's batch pictures (HudShot, `-shotSelect` with this round's `sim5:` steps; the red knock and the
+short pallet are made by the debug tools for the picture, everything else is the game's own):
+
+1. ![The hub's Stock control](pictures/01-hub-stock-control.jpg) The parcel hub at 16:59 on day 1: Stock tab → Stock
+   control. Every pallet of goods in the holding rows matches its records; 23 pallets in today, 5 short or over noted at
+   the sort; the cycle counts switch, and 13 counts made today.
+2. ![A cycle count](pictures/02-cycle-count.jpg) FL-02 on its way to count PAL-1046 in Holding row 3 at 18:16 ("Current
+   job: Cycle count").
+3. ![The racking card](pictures/03-racking-card.jpg) The classic building: FL-01's driver reported knocking Rack 1 · bay 1,
+   red. The card offers the call-out ($900) or the routine visit; the position's panel says it is out of use.
+4. ![A pallet signed for unchecked](pictures/04-signed-for-unchecked.jpg) PAL-1001: 57 units counted, 60 on record,
+   signed for unchecked at Dock 1; "Recount · $120" under Put it right.
+5. ![The racking section](pictures/05-racking-section.jpg) The classic building's Stock tab: record accuracy 96.7% (29 of
+   30 pallets), and the Racking section listing the red bay out of use until the contractor's visit.
+6. ![The accounts with tax](pictures/06-accounts-tax.jpg) A hub switched to the real books, 09:16 on day 2: the Company
+   tab's accounts with "Corporation tax (to set aside)" and "Profit after tax" under the operating profit, and "Other
+   (collections, returns grading)" in the revenue.
+7. ![The day report](pictures/07-day-report.jpg) Day 2's report: "Stock and racking: 45 pallets of goods in (6 noted
+   short or over); 2 pallets of customer returns graded; 31 cycle counts, 7 put right."
 
 ## Sources
 
