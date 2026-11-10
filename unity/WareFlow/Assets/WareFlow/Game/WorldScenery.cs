@@ -161,19 +161,8 @@ namespace WareFlow.Game
             g.Line(-450, z0 - 0.6f, 450, z0 - 0.6f, 0.2f, 0.035f, laneWhite);
             g.Line(-450, z0 - 35.4f, 450, z0 - 35.4f, 0.2f, 0.035f, laneWhite);
             b.Block(900, 0.9f, 0.6f, 0, 0, z0 - 18, barrier);
-            // the traffic
+            // (its traffic drives: WorldTraffic)
             var r = Rng(77);
-            for (int k = 0; k < 18; k++)
-            {
-                int lane = HIGHWAY_LANES[k % 6];
-                float x = -220 + (float)r() * 440;
-                if (k % 3 == 0)
-                {
-                    b.Block(16, 3.2f, 2.5f, x, 0.9f, z0 - lane, trailerWhite, Opt(ao: 0.86f));
-                    b.Block(3.2f, 2.8f, 2.5f, x + (lane < 18 ? 9.6f : -9.6f), 0.4f, z0 - lane, CAB_COLOURS[k % 3]);
-                }
-                else b.RBox(4.2f, 1.3f, 1.9f, 0.3f, x, 0.9f, z0 - lane, CAR_COLOURS[k % 4]);
-            }
             // the overhead sign gantry
             foreach (float z in new[] { z0 + 1, z0 - 37 }) b.Block(0.6f, 7.5f, 0.6f, -70, 0, z, "#aeb8ca");
             b.Box(0.8f, 0.8f, 39, -70, 7.4f, z0 - 18, "#aeb8ca");
