@@ -177,8 +177,8 @@ namespace WareFlow.Game
             QualitySettings.vSyncCount = cap > 0 ? 0 : 1;
         }
 
-        static Network NewNetwork(bool tutorial, bool unit, int seed, Difficulty difficulty = Difficulty.standard) =>
-            new Network(new[] { InitialState.CreateInitialState(new NewGameOptions { tutorial = tutorial, seed = seed, unit = unit, difficulty = difficulty }) });
+        static Network NewNetwork(bool tutorial, bool unit, int seed, Difficulty difficulty = Difficulty.standard, bool business = false) =>
+            new Network(new[] { InitialState.CreateInitialState(new NewGameOptions { tutorial = tutorial, seed = seed, unit = unit, difficulty = difficulty, business = business }) });
 
         /// <summary>A slot's career as a network, or null (no file, or one that cannot be read).</summary>
         Network ReadSlot(int slot, out JToken settings) => Store.Read(slot, out settings);
@@ -263,16 +263,16 @@ namespace WareFlow.Game
         /// <summary>
         /// Start a new career (guided or a quick start) in a slot, replacing what it held: from a new seed each time, or
         /// from `seed` (one the player typed at New game; the leak check starts the same game each time), at the difficulty
-        /// chosen (DIFFICULTY).
+        /// chosen (DIFFICULTY), on the real books (Config/Business) or the classic ones.
         /// </summary>
-        public void StartNew(bool tutorial, int slot, int? seed = null, Difficulty difficulty = Difficulty.standard)
+        public void StartNew(bool tutorial, int slot, int? seed = null, Difficulty difficulty = Difficulty.standard, bool business = false)
         {
             SaveNow();
             Practice = false;
             careerSpeed = null;
             Slot = slot;
             SetSpeed(1);
-            Use(NewNetwork(tutorial, true, seed ?? Environment.TickCount, difficulty));
+            Use(NewNetwork(tutorial, true, seed ?? Environment.TickCount, difficulty, business));
             InTitle = false;
             CareerSwapped?.Invoke(tutorial);
             Save();

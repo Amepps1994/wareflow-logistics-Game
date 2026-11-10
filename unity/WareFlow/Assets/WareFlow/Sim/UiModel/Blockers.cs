@@ -20,8 +20,14 @@ namespace WareFlow.Sim.UiModel
         public static string CashBlocker(double cash, double cost, string what) =>
             cash >= cost ? null : $"{what} costs {Format.FmtMoney(cost)}; {Format.FmtMoney(cost - cash)} more needed.";
 
-        /// <summary>"That would pass the $15,000 credit line; $320 of credit is left." while a spend would end the run (helpers.creditLeft).</summary>
-        public static string CreditBlocker(double creditLeft, double cost) =>
-            creditLeft >= cost ? null : $"That would pass the {Format.FmtMoney(-Balance.CREDIT_LIMIT)} credit line; {Format.FmtMoney(Math.Max(0, creditLeft))} of credit is left.";
+        /// <summary>
+        /// "That would pass the $15,000 credit line; $320 of credit is left." while a spend would end the run
+        /// (helpers.creditLeft); `limit` is where the bank freezes the account (lower in a career that keeps the real books).
+        /// </summary>
+        public static string CreditBlocker(double creditLeft, double cost, double limit = Balance.CREDIT_LIMIT) =>
+            creditLeft >= cost ? null : $"That would pass the {Format.FmtMoney(-limit)} credit line; {Format.FmtMoney(Math.Max(0, creditLeft))} of credit is left.";
+
+        /// <summary>The same for a site's company now: its credit left and the bank's limit (Helpers.CreditLimit).</summary>
+        public static string CreditBlocker(GameState s, double cost) => CreditBlocker(Helpers.CreditLeft(s), cost, Helpers.CreditLimit(s));
     }
 }

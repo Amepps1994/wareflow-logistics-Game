@@ -51,7 +51,7 @@ namespace WareFlow.Sim.Commands
             var s = S();
             // the fee is a spend like any other: not past the credit line
             var c = s.contracts.active[contractId];
-            string why = c?.status == ContractStatus.active ? Blockers.CreditBlocker(Helpers.CreditLeft(s), ContractSystem.CancelFee(c)) : null;
+            string why = c?.status == ContractStatus.active ? Blockers.CreditBlocker(s, ContractSystem.CancelFee(c)) : null;
             if (why != null) return Fail(why);
             var r = ContractSystem.CancelContract(Ctx(), contractId);
             return r.ok ? Ok(r.message) : Fail(r.message);

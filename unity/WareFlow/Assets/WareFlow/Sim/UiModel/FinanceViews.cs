@@ -67,6 +67,11 @@ namespace WareFlow.Sim.UiModel
         public double purchases;
         public double sales;
         public double loans;
+        /// <summary>
+        /// A career that keeps the real books (Config/Business): the day's cash moved less its profit booked (clients' payments
+        /// in, work invoiced but not paid yet, payroll and bills paid at midnight, a month's rent ahead); 0 on a classic career.
+        /// </summary>
+        public double timing;
         /// <summary>Revenue less the day's costs and penalties: the day record's net, a profit target's and the top bar's.</summary>
         public double net;
         /// <summary>Net with the rewards paid, the purchases made, the sales and the rescue loan: what the day has done to the cash at this site.</summary>
@@ -104,6 +109,7 @@ namespace WareFlow.Sim.UiModel
         const string SALES_TIP = "Forklifts sold back: money in, kept out of the day's revenue and Net today.";
         const string LOAN_TIP = "The bank's rescue loan paid in, or the share of the takings that went to repay it at midnight: kept out of Net today.";
         const string CASH_TIP = "Net today with the rewards paid, the purchases made and any sale or rescue loan: what the day has done to the cash at this site.";
+        const string TIMING_TIP = "The real books: work is paid for on the client's terms, payroll and the day's bills go out at midnight and the rent a month ahead, so the cash moves apart from the day's profit. This is the gap: payments received less work invoiced and not yet paid, less what was paid ahead.";
 
         /// <summary>
         /// A revenue line booked for a reward paid straight into the cash, outside the day's revenue: "Goal: …"
@@ -178,7 +184,9 @@ namespace WareFlow.Sim.UiModel
                 since = money.since,
                 risk = risk ?? new PenaltyRisk(),
             };
-            o.cashChange = o.net + o.rewards - o.purchases + o.sales + o.loans;
+            // the real books move the cash apart from the profit (Config/Business): the gap, booked as it happened
+            if (Business.On(s) && s.economy.biz != null) o.timing = JsMath.Round(s.economy.biz.timing);
+            o.cashChange = o.net + o.rewards - o.purchases + o.sales + o.loans + o.timing;
             o.margin = o.revenue > 0 ? JsMath.Round(o.net / o.revenue * 100) : (double?)null;
             Item(o, "Revenue", o.revenue, Tone.good);
             Item(o, "Staff wages", -o.wages, Tone.bad);
@@ -187,13 +195,14 @@ namespace WareFlow.Sim.UiModel
             Item(o, "Penalties, claims & detention", -o.penalties, o.penalties != 0 ? Tone.bad : (Tone?)null);
             Add(o, FinanceRow.subtotal, "Net today", o.net, Format.FmtMoney(o.net, true), o.net >= 0 ? Tone.good : Tone.bad, NET_TIP);
             Add(o, FinanceRow.ratio, "Margin", 0, MarginText(o.margin), null, MARGIN_TIP);
-            if (o.rewards != 0 || o.purchases != 0 || o.sales != 0 || o.loans != 0 || o.since != null)
+            if (o.rewards != 0 || o.purchases != 0 || o.sales != 0 || o.loans != 0 || o.timing != 0 || o.since != null)
             {
                 Item(o, "Rewards: goals & daily target", o.rewards, o.rewards != 0 ? Tone.good : (Tone?)null, REWARDS_TIP);
                 Item(o, "Purchases: upgrades & growth", -o.purchases, o.purchases != 0 ? Tone.bad : (Tone?)null, PURCHASES_TIP);
                 // only on a day that has them: a forklift sold back, the rescue loan paid in or repaid
                 if (o.sales != 0) Item(o, "Sales: forklifts sold back", o.sales, Tone.good, SALES_TIP);
                 if (o.loans != 0) Item(o, o.loans > 0 ? "Rescue loan from the bank" : "Rescue loan repaid", o.loans, o.loans > 0 ? Tone.warn : Tone.bad, LOAN_TIP);
+                if (o.timing != 0) Item(o, "Cash timing: invoices, payroll & rent", o.timing, o.timing > 0 ? Tone.good : Tone.warn, TIMING_TIP);
                 Add(o, FinanceRow.total, "Cash change today", o.cashChange, Format.FmtMoney(o.cashChange, true), o.cashChange >= 0 ? Tone.good : Tone.bad, CASH_TIP);
             }
             if (o.risk.count > 0) Add(o, FinanceRow.risk, "Penalties at risk", -o.risk.amount, Format.FmtMoney(-o.risk.amount), Tone.warn, null);

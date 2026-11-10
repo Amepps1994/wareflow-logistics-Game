@@ -219,7 +219,10 @@ namespace WareFlow.Game
             // .terms: the names in the faint ink, the terms in mid ink
             var terms = new VisualElement();
             terms.style.marginTop = 5;
-            foreach (var (label, value) in new[] { ("Loads", $"{o.pallets} · {o.trucks}"), ("Windows", o.windows), ("Pay", $"{o.pay} · {o.xp}"), ("Service", $"{o.sla} · {o.term}") })
+            var termRows = new List<(string, string)> { ("Loads", $"{o.pallets} · {o.trucks}"), ("Windows", o.windows), ("Pay", $"{o.pay} · {o.xp}"), ("Service", $"{o.sla} · {o.term}") };
+            // a career that keeps the real books: the client's credit and payment terms (Config/Business)
+            if (o.credit != null) termRows.Add(("Credit", o.credit));
+            foreach (var (label, value) in termRows)
             {
                 var r = Ui.Row(10, false);
                 r.style.marginTop = 3;
@@ -257,6 +260,13 @@ namespace WareFlow.Game
                 var said = StylePa.Text($"You asked for more. {tv.counter}.", Theme.FsCaption, tv.counter.StartsWith("Said no") ? Theme.Amber700 : Theme.Green700, 600);
                 said.style.marginTop = 4;
                 box.Add(said);
+            }
+            // a renewal put out to tender (the real business): what the rival quoted
+            if (!string.IsNullOrEmpty(o.tender))
+            {
+                var tl = StylePa.Text(o.tender, Theme.FsCaption, Theme.Amber700, 600);
+                tl.style.marginTop = 5;
+                box.Add(tl);
             }
             // what the client remembers of the company: green to its credit, amber against it
             if (!string.IsNullOrEmpty(o.standing))
@@ -543,6 +553,8 @@ namespace WareFlow.Game
             }
 
             Roster(c, v);
+            // a career that keeps the real books: posts being recruited for, resignations, agency cover (HudFinance)
+            RecruitmentSection(c, s);
             PaySection(c, s);
             OfficeSection(c, v);
             TrainingSection(c, v);

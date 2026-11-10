@@ -38,8 +38,11 @@ namespace WareFlow.Sim.Config
         /// <summary>The site's pay (the market rate for a site with none set).</summary>
         public static PayDef Of(GameState s) => Of(s?.policy?.pay);
 
-        /// <summary>What this person is paid per game hour on site at this site's pay (an agency temp is paid by the agency's rate).</summary>
-        public static double Wage(GameState s, StaffMember m) => Staff.MemberWage(m) * (m.agency == true ? 1 : Of(s).wages);
+        /// <summary>
+        /// What this person is paid per game hour on site at this site's pay (an agency temp is paid by the agency's rate),
+        /// at the local market's pay since the real books began (Business.WageIndex: 1 on a classic career).
+        /// </summary>
+        public static double Wage(GameState s, StaffMember m) => Staff.MemberWage(m) * (m.agency == true ? 1 : Of(s).wages) * Business.WageIndex(s);
 
         /// <summary>A pay cut strains each Expert on the payroll this many steps at once (Systems.MoraleSystem).</summary>
         public const int cutStrain = 1;

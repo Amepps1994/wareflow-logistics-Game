@@ -34,6 +34,8 @@ namespace WareFlow.Sim.Config
             public const double punctualShare = 0.7;
             /// <summary>A profit day's net result, as a share of what the clients pay in a day.</summary>
             public const double profitShare = 0.45;
+            /// <summary>The same in a career that keeps the real books (Config/Business), whose margins are thinner.</summary>
+            public const double realProfitShare = 0.18;
             /// <summary>Never fewer shipments than this (for a whole day).</summary>
             public const double min = 6;
             /// <summary>Reward per shipment of a shipments day's count, before the kind's and the streak's bonus.</summary>
@@ -110,7 +112,9 @@ namespace WareFlow.Sim.Config
             double reward = JsMath.Round((@base * DAILY.perShipment * KindReward(kind) * StreakMultiplier(streak)) / 50) * 50;
             if (kind == DailyKind.profit)
             {
-                double net = Math.Max(250, JsMath.Round((BookedValue(list) * DAILY.profitShare * left) / 250) * 250);
+                // the real books' margins are thinner (Config/Business): the target asks for a share they can make
+                double share = list.Count > 0 && Business.On(list[0]) ? DAILY.realProfitShare : DAILY.profitShare;
+                double net = Math.Max(250, JsMath.Round((BookedValue(list) * share * left) / 250) * 250);
                 return new DailyTarget { day = day, kind = kind, shipments = 0, onTime = 0, net = net, reward = reward, streak = streak, best = best };
             }
             if (kind == DailyKind.punctual) return new DailyTarget { day = day, kind = kind, shipments = (int)Math.Max(least, JsMath.Round(@base * DAILY.punctualShare)), onTime = DAILY.punctualOnTime, reward = reward, streak = streak, best = best };
