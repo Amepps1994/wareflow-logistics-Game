@@ -38,6 +38,8 @@ namespace WareFlow.Sim
     {
         /// <summary>The last career month (0-based, Oct = 0 for a new career) that has been closed and scored.</summary>
         public int closed = -1;
+        /// <summary>The division the month now running is played in (set from the network level as each month closes).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? division;
         /// <summary>The months scored, oldest first (the last LEAGUE.keepMonths).</summary>
         public List<LeagueMonth> months = new List<LeagueMonth>();
         /// <summary>Every trophy the company has won, oldest first.</summary>
@@ -70,6 +72,8 @@ namespace WareFlow.Sim
         public double score;
         /// <summary>The share of its shipments on time (0-1, to three places).</summary>
         public double onTime;
+        /// <summary>Its volume against the division's month (0-1, to three places: League.Volume).</summary>
+        public double volume;
     }
 
     /// <summary>A trophy: a league month won or a quarterly award.</summary>

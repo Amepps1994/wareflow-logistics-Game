@@ -177,7 +177,7 @@ namespace WareFlow.Sim.UiModel
                 return v;
             }
             int month = Config.League.MonthOf(lead.day);
-            int division = Config.League.DivisionOf(p.level);
+            int division = LeagueSystem.DivisionNow(p);
             var div = Config.League.DIVISIONS[division];
             int seed = LeagueSystem.SeedOf(states);
             var company = LeagueSystem.CompanyMonth(states, month);
@@ -219,8 +219,10 @@ namespace WareFlow.Sim.UiModel
             {
                 var above = rows[place - 2];
                 var me = rows[place - 1];
-                v.standing = $"{LeagueSystem.Ordinal(place)}, {Js.S(JsMath.Round((above.score - me.score) * 10) / 10)} points behind {above.name}. On-time work counts most, then reputation and safety.";
+                v.standing = $"{LeagueSystem.Ordinal(place)}, {Js.S(JsMath.Round((above.score - me.score) * 10) / 10)} points behind {above.name}. On-time work counts most, then reputation, volume and safety.";
             }
+            int promotion = Config.League.DivisionOf(p.level);
+            if (promotion > division) v.standing += $" Promoted: from next month the company plays in the {Config.League.DIVISIONS[promotion].name}.";
             v.prizes = $"1st pays {Format.FmtMoney(div.prizes[0])}, 2nd {Format.FmtMoney(div.prizes[1])}, 3rd {Format.FmtMoney(div.prizes[2])}; the trade awards pay {Format.FmtMoney(div.award)} each.";
             int quarterEnd = month + (2 - month % 3);
             v.awards = $"The trade awards for {Config.League.QuarterName(quarterEnd)} come at the end of {Config.League.MonthName(quarterEnd)}.";

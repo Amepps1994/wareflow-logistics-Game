@@ -63,14 +63,30 @@ namespace WareFlow.Sim.Tests.Elements
             Assert.NotEqual(x, y);
         }
 
-        [Fact(DisplayName = "the score: 60 for all on time, 30 at reputation 100, 10 for no accidents")]
+        [Fact(DisplayName = "the score: 50 for all on time, 25 at reputation 100, 10 for no accidents, 15 for the division's volume")]
         public void Score()
         {
-            Assert.Equal(100, League.Score(100, 0, 100, 0));
-            Assert.Equal(57 + 27 + 10, League.Score(100, 5, 90, 0));
-            Assert.Equal(57 + 27 + 5, League.Score(100, 5, 90, 2));
-            Assert.Equal(57 + 27, League.Score(100, 5, 90, 9));
-            Assert.Equal(0 + 21 + 10, League.Score(0, 0, 70, 0));
+            Assert.Equal(100, League.Score(100, 0, 100, 0, 1));
+            Assert.Equal(47.5 + 22.5 + 10 + 15, League.Score(100, 5, 90, 0, 1));
+            Assert.Equal(47.5 + 22.5 + 5 + 7.5, League.Score(100, 5, 90, 2, 0.5));
+            Assert.Equal(47.5 + 22.5, League.Score(100, 5, 90, 9, 0));
+            Assert.Equal(0 + 17.5 + 10, League.Score(0, 0, 70, 0, 0));
+            // the volume: the division's month, or its pace while the month runs (from a day in)
+            Assert.Equal(0.5, League.Volume(160, 0));
+            Assert.Equal(1, League.Volume(900, 0));
+            Assert.Equal(1, League.Volume(160, 0, 0.5));
+            Assert.Equal(League.Volume(10, 0, 1.0 / 7), League.Volume(10, 0, 0.01));
+        }
+
+        [Fact(DisplayName = "a quiet month of a few shipments, all on time, does not top a table of busier rivals")]
+        public void QuietMonth()
+        {
+            var quiet = new LeagueFigures { shipments = 40, late = 0, reputation = 80, accidents = 0 };
+            var rows = LeagueSystem.Table(20481, 1, 0, 1, quiet, "Us");
+            Assert.True(LeagueSystem.PlaceOf(rows, true) > 1);
+            var busy = new LeagueFigures { shipments = 1000, late = 30, reputation = 88, accidents = 0 };
+            rows = LeagueSystem.Table(20481, 1, 0, 1, busy, "Us");
+            Assert.Equal(1, LeagueSystem.PlaceOf(rows, true));
         }
 
         [Fact(DisplayName = "the table: best first, the company among the rivals, last and unplaced with too few shipments")]
@@ -137,6 +153,7 @@ namespace WareFlow.Sim.Tests.Elements
             n.CheckLeague();
             var lg = n.progress.league;
             Assert.Equal(1, lg.months[0].place);
+            Assert.Equal(1, lg.months[0].rows[0].volume);
             var t = Assert.Single(lg.trophies);
             Assert.Equal("league", t.kind);
             Assert.Equal("Southfield & District League, October", t.title);
@@ -163,7 +180,7 @@ namespace WareFlow.Sim.Tests.Elements
             n.Spread(n.Active.state);
             for (int month = 0; month < 3; month++)
             {
-                At(n, League.FirstDay(month + 1), 80, 0, League.FirstDay(month));
+                At(n, League.FirstDay(month + 1), 80 + 10 * month, 0, League.FirstDay(month));
                 n.CheckLeague();
             }
             var lg = n.progress.league;
@@ -182,7 +199,7 @@ namespace WareFlow.Sim.Tests.Elements
             Assert.All(s.economy.ledger.Where(x => x.label.StartsWith(LeagueSystem.PRIZE)), x => Assert.True(FinanceViews.IsReward(x)));
         }
 
-        [Fact(DisplayName = "the division follows the network level, and a challenge career has no league")]
+        [Fact(DisplayName = "the division follows the network level month by month (a level-up is a promotion for the next month), and a challenge career has no league")]
         public void Divisions()
         {
             Assert.Equal(0, League.DivisionOf(1));
@@ -194,6 +211,16 @@ namespace WareFlow.Sim.Tests.Elements
             At(n, 8, 40, 0);
             n.CheckLeague();
             Assert.Equal(1, n.progress.league.months[0].division);
+            Assert.Equal(1, n.progress.league.division);
+            // a level-up during November: November stays in the Regional league, December is the National one
+            n.progress.level = 4;
+            Assert.Equal(1, LeagueSystem.DivisionNow(n.progress));
+            Assert.Contains("Promoted", ElementsViews.League(n.States, n.progress, n.Active.state).standing);
+            At(n, 15, 40, 0, 8);
+            n.CheckLeague();
+            Assert.Equal(1, n.progress.league.months[1].division);
+            Assert.Equal(2, n.progress.league.division);
+            Assert.Contains(n.Active.state.notifications, x => x.title == "Promoted to the National Logistics League");
             var c = new Network(new List<GameState> { ChallengeSystem.Create(Challenges.ById("turnaround"), 7) });
             At(c, 8, 40, 0);
             c.CheckLeague();

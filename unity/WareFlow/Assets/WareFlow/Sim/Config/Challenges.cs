@@ -9,7 +9,7 @@ namespace WareFlow.Sim.Config
         reputation,
         /// <summary>Shipments completed on time since the challenge began, every site together.</summary>
         onTime,
-        /// <summary>Cash gained since the challenge began (the best it reaches).</summary>
+        /// <summary>Operating profit since the challenge began, every site together: revenue less running costs, wages, fees and penalties (ChallengeSystem.Measure).</summary>
         profit,
     }
 

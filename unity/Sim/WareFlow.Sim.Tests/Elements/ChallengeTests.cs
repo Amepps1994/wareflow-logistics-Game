@@ -101,8 +101,7 @@ namespace WareFlow.Sim.Tests.Elements
             var n = Start("make-it-pay");
             var s = n.Active.state;
             var run = n.progress.challenge;
-            s.economy.cash = run.startCash + Challenges.ById("make-it-pay").stars[0];
-            n.Spread(s);
+            s.economy.revenueToday += Challenges.ById("make-it-pay").stars[0] + s.economy.costsToday + s.economy.penaltiesToday;
             n.CheckChallenge();
             Assert.Equal(1, run.stars);
             s.time = run.endsAt;
@@ -127,6 +126,30 @@ namespace WareFlow.Sim.Tests.Elements
             s.metrics.completedToday = 10;
             s.metrics.lateToday = 1;
             Assert.Equal(36 + 9, ChallengeSystem.Measure(d, run, n.States));
+        }
+
+        [Fact(DisplayName = "profit is the operating profit since the start: purchases and sales aside, every closed day and today")]
+        public void ProfitMeasure()
+        {
+            var n = Start("cold-start");
+            var s = n.Active.state;
+            var d = Challenges.ById("cold-start");
+            var run = n.progress.challenge;
+            s.economy.revenueToday = 0;
+            s.economy.costsToday = 0;
+            s.economy.penaltiesToday = 0;
+            Assert.Equal(0, ChallengeSystem.Measure(d, run, n.States));
+            // a forklift sold back, an upgrade bought: money moved, not profit
+            s.economy.cash += 9000;
+            s.economy.cash -= 20000;
+            Assert.Equal(0, ChallengeSystem.Measure(d, run, n.States));
+            s.economy.days.Add(new DayRecord { day = d.day - 1, revenue = 99999 });
+            s.economy.days.Add(new DayRecord { day = d.day, revenue = 12000, costs = 3000, penalties = 500 });
+            s.day = d.day + 1;
+            s.economy.revenueToday = 2000;
+            s.economy.costsToday = 700;
+            s.economy.penaltiesToday = 100;
+            Assert.Equal(8500 + 1200, ChallengeSystem.Measure(d, run, n.States));
         }
 
         [Fact(DisplayName = "a challenge career earns no goals, daily target or achievements")]

@@ -18,8 +18,11 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         public double? onTime;
 
+        /// <summary>The month's volume against the division's, 0-1 (League.Volume): its pace so far while it runs.</summary>
+        public double volume;
+
         public double OnTimeShare => onTime ?? (shipments > 0 ? Math.Max(0, shipments - late) / (double)shipments : 0);
-        public double Score => League.ScoreOf(OnTimeShare, reputation, accidents);
+        public double Score => League.ScoreOf(OnTimeShare, reputation, accidents, volume);
     }
 
     /// <summary>
@@ -77,7 +80,7 @@ namespace WareFlow.Sim.Systems
             int accidents = 0;
             for (int k = 0; k < 4; k++)
                 if (Hash01(seed, key, month, 10 + k) < r.accidents / 4) accidents++;
-            return new LeagueFigures { shipments = shipments, late = late, reputation = JsMath.Round(reputation * 10) / 10, accidents = accidents };
+            return new LeagueFigures { shipments = shipments, late = late, reputation = JsMath.Round(reputation * 10) / 10, accidents = accidents, volume = League.Volume(shipments, division) };
         }
 
         /// <summary>A rival's month so far, `share` of the way through it (0-1): its shipments and accidents in proportion.</summary>
@@ -94,8 +97,16 @@ namespace WareFlow.Sim.Systems
                 reputation = m.reputation,
                 accidents = (int)Math.Floor(m.accidents * share + 1e-9),
                 onTime = m.OnTimeShare,
+                // its pace: the whole month's volume share
+                volume = m.volume,
             };
         }
+
+        /// <summary>
+        /// The division this month is played in: the one set when the last month closed (the network level then), or for
+        /// a career's first month the network level now.
+        /// </summary>
+        public static int DivisionNow(Progress p) => p.league?.division ?? League.DivisionOf(p.level);
 
         /// <summary>The seed the league's rivals are made from: the career's (its first site's).</summary>
         public static int SeedOf(IList<GameState> states) => states.Count > 0 ? states[0].seed : 0;
@@ -146,6 +157,7 @@ namespace WareFlow.Sim.Systems
             accidents = f.accidents,
             score = f.Score,
             onTime = JsMath.Round(f.OnTimeShare * 1000) / 1000,
+            volume = JsMath.Round(f.volume * 1000) / 1000,
         };
 
         /// <summary>
@@ -157,6 +169,7 @@ namespace WareFlow.Sim.Systems
             var rows = new List<LeagueRow>();
             var div = League.DIVISIONS[division];
             for (int i = 0; i < div.rivals.Length; i++) rows.Add(Row(div.rivals[i].name, RivalSoFar(seed, division, i, month, share), false));
+            company.volume = League.Volume(company.shipments, division, share);
             var you = Row(companyName, company, true);
             rows.Sort((a, b) => b.score.CompareTo(a.score));
             if (Ranked(company)) Insert(rows, you);
@@ -231,7 +244,7 @@ namespace WareFlow.Sim.Systems
                 var rec = lg.months.FindLast(x => x.month == m);
                 var row = rec?.rows.Find(r => r.you == true);
                 if (row == null) continue;
-                var f = new LeagueFigures { shipments = row.shipments, late = row.late, reputation = row.reputation, accidents = row.accidents };
+                var f = new LeagueFigures { shipments = row.shipments, late = row.late, reputation = row.reputation, accidents = row.accidents, volume = row.volume };
                 if (Ranked(f)) ranked++;
                 mine.Add(f);
             }

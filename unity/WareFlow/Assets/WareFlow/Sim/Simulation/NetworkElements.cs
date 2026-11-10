@@ -52,10 +52,10 @@ namespace WareFlow.Sim
             int last = League.MonthOf(lead.day) - 1;
             if (last < 0) return;
             if (progress.league != null && progress.league.closed >= last) return;
+            int division = LeagueSystem.DivisionNow(progress);
             var lg = progress.league ??= new LeagueState();
             var states = States;
             int seed = LeagueSystem.SeedOf(states);
-            int division = League.DivisionOf(progress.level);
             var div = League.DIVISIONS[division];
             var company = LeagueSystem.CompanyMonth(states, last);
             bool ranked = LeagueSystem.Ranked(company);
@@ -65,6 +65,10 @@ namespace WareFlow.Sim
             lg.months.Add(new LeagueMonth { month = last, division = division, rows = rows, place = place, prize = prize });
             if (lg.months.Count > League.KEEP_MONTHS) lg.months.RemoveRange(0, lg.months.Count - League.KEEP_MONTHS);
             lg.closed = last;
+            // the coming month is played in the division of the network level now (a level-up is a promotion)
+            int next = League.DivisionOf(progress.level);
+            bool promoted = next > division;
+            lg.division = next;
             var ctx = LeadContext();
             string month = League.MonthName(last);
             if (prize > 0)
@@ -90,6 +94,7 @@ namespace WareFlow.Sim
             }
             else
                 Helpers.Notify(ctx, NotificationSeverity.info, $"{month} league: not ranked", $"{div.name}: fewer than {League.MIN_SHIPMENTS} shipments this month, so the company was not ranked. {rows[0].name} won on {Js.S(rows[0].score)}.", null, false, NotificationLink.company);
+            if (promoted) Helpers.Notify(ctx, NotificationSeverity.success, $"Promoted to the {League.DIVISIONS[next].name}", $"From {League.MonthName(last + 1)} the company is ranked against {string.Join(", ", System.Array.ConvertAll(League.DIVISIONS[next].rivals, r => r.name))}: bigger firms, bigger prizes.", null, false, NotificationLink.company);
             if (place == 1) ctx.fx.Add(new SoundEffect { id = SoundId.success });
             if (League.QuarterEnds(last)) GiveAwards(ctx, lg, seed, last, div);
             if (prize > 0 || League.QuarterEnds(last)) Settle();

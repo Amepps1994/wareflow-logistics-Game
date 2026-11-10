@@ -47,10 +47,12 @@ namespace WareFlow.Sim.Config
     /// <summary>
     /// The trade league (round 3, new game elements): every month of the site calendar (a game week) the company is scored
     /// against four rival firms in its division, and every three months the trade's awards are given out. A firm's score
-    /// is its service: the share of its shipments on time, its reputation and its safety (League.Score). The rivals are
+    /// is its service and its size: the share of its shipments on time, its reputation, its safety and its volume
+    /// (League.Score). The rivals are
     /// not simulated warehouses: each month's figures are made from the career's seed (never the game's own random
     /// numbers), around what that firm is like, with a form that carries from month to month. The division follows the
-    /// network level, so a growing company meets stronger rivals.
+    /// network level at the start of each month (a company that levels up plays in the higher division from the next
+    /// month), so a growing company meets stronger rivals.
     /// </summary>
     public static class League
     {
@@ -62,10 +64,15 @@ namespace WareFlow.Sim.Config
         public const int KEEP_MONTHS = 12;
         /// <summary>Reputation a month's win brings, besides its prize.</summary>
         public const double WIN_REPUTATION = 1;
-        /// <summary>The score's parts: on time (share), reputation (0-100) and safety (none to SAFETY_ACCIDENTS accidents).</summary>
-        public const double W_ON_TIME = 60;
-        public const double W_REPUTATION = 30;
+        /// <summary>
+        /// The score's parts: on time (share), reputation (0-100), safety (none to SAFETY_ACCIDENTS accidents) and volume
+        /// (shipments against the division's month, DivisionDef.volume, full marks at it or more), so a quiet month of a
+        /// few shipments all on time does not top the table.
+        /// </summary>
+        public const double W_ON_TIME = 50;
+        public const double W_REPUTATION = 25;
         public const double W_SAFETY = 10;
+        public const double W_VOLUME = 15;
         public const double SAFETY_ACCIDENTS = 4;
 
         static RivalDef R(string name, string style, double onTime, double swing, double reputation, double accidents, double size, double growth) =>
@@ -126,17 +133,28 @@ namespace WareFlow.Sim.Config
         };
 
         /// <summary>
-        /// A month's league score, 0-100: W_ON_TIME for every shipment on time, W_REPUTATION at a reputation of 100, and
-        /// W_SAFETY for a month without an accident (less a share for each, none at SAFETY_ACCIDENTS).
+        /// A month's league score, 0-100: W_ON_TIME for every shipment on time, W_REPUTATION at a reputation of 100,
+        /// W_SAFETY for a month without an accident (less a share for each, none at SAFETY_ACCIDENTS), and W_VOLUME for a
+        /// month's volume of the division's size or more (`volume`, 0-1: Volume).
         /// </summary>
-        public static double Score(int shipments, int late, double reputation, int accidents) =>
-            ScoreOf(shipments > 0 ? Math.Max(0, shipments - late) / (double)shipments : 0, reputation, accidents);
+        public static double Score(int shipments, int late, double reputation, int accidents, double volume) =>
+            ScoreOf(shipments > 0 ? Math.Max(0, shipments - late) / (double)shipments : 0, reputation, accidents, volume);
 
         /// <summary>The same from the share on time (0-1).</summary>
-        public static double ScoreOf(double onTime, double reputation, int accidents)
+        public static double ScoreOf(double onTime, double reputation, int accidents, double volume)
         {
             double safety = Math.Max(0, 1 - accidents / SAFETY_ACCIDENTS);
-            return JsMath.Round((W_ON_TIME * onTime + W_REPUTATION * Math.Max(0, Math.Min(100, reputation)) / 100 + W_SAFETY * safety) * 10) / 10;
+            return JsMath.Round((W_ON_TIME * onTime + W_REPUTATION * Math.Max(0, Math.Min(100, reputation)) / 100 + W_SAFETY * safety + W_VOLUME * Math.Max(0, Math.Min(1, volume))) * 10) / 10;
+        }
+
+        /// <summary>
+        /// A month's volume against the division's, 0-1: shipments over DivisionDef.volume, or for a month still running
+        /// the pace so far (`share` of the month gone, counted from a day in, so the first hours do not swing it).
+        /// </summary>
+        public static double Volume(int shipments, int division, double share = 1)
+        {
+            double expected = DIVISIONS[division].volume * Math.Max(1.0 / MONTH_DAYS, Math.Min(1, share));
+            return expected > 0 ? Math.Min(1, shipments / expected) : 0;
         }
 
         /// <summary>A career month (0-based) as the calendar names it: "October".</summary>

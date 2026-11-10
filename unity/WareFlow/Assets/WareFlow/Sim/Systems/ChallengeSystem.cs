@@ -73,7 +73,11 @@ namespace WareFlow.Sim.Systems
             return s;
         }
 
-        /// <summary>The challenge's measure now: reputation, shipments on time since it began, or cash gained since it began.</summary>
+        /// <summary>
+        /// The challenge's measure now: reputation; shipments on time since it began; or its operating profit since it
+        /// began, every site together: revenue less running costs, wages, fees and penalties, day by day (the day records
+        /// and today's figures), so a purchase is an investment and a forklift sold back is not a profit.
+        /// </summary>
         public static double Measure(ChallengeDef d, ChallengeRun run, IList<GameState> states)
         {
             if (states.Count == 0) return 0;
@@ -82,7 +86,16 @@ namespace WareFlow.Sim.Systems
                 case ChallengeMeasure.reputation:
                     return states[0].reputation;
                 case ChallengeMeasure.profit:
-                    return states[0].economy.cash - run.startCash;
+                {
+                    double net = 0;
+                    foreach (var s in states)
+                    {
+                        foreach (var r in s.economy.days)
+                            if (r.day >= run.startDay) net += r.revenue - r.costs - r.penalties;
+                        if (s.day >= run.startDay) net += s.economy.revenueToday - s.economy.costsToday - s.economy.penaltiesToday;
+                    }
+                    return JsMath.Round(net);
+                }
                 default:
                 {
                     int n = 0;
