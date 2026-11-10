@@ -93,6 +93,8 @@ Shader "WareFlow/VertexLit"
         // (a heatwave yellows it: WorldWeather), both from WorldHallLight and WorldWeather
         float4 _WfSiteBox;
         float _WfGrassDry;
+        // the geometric specular anti-aliasing on (1) or off (GraphicsQuality: off on Low and on integrated graphics)
+        float _WfSpecAA;
 
         // A fixed hash of a point of the plan to [0, 1) (Dave Hoskins' hash12).
         float WfHash(float2 q)
@@ -286,13 +288,11 @@ Shader "WareFlow/VertexLit"
                 // are mown in stripes, each a mower's width, light or dark as the blades lie towards the camera or away
                 if (kind == 12 && geomN.y > 0.85h && p.y < 0.6 && _WfDetail > 0.5)
                 {
-                    half n1 = WfNoise(p.xz * 0.045 + 3.7).r, n2 = WfNoise(p.xz * 0.17 + 11.3).g, n3 = WfNoise(p.xz * 0.6 + 5.1).r;
+                    half n1 = WfNoise(p.xz * 0.045 + 3.7).r, n2 = WfNoise(p.xz * 0.17 + 11.3).g;
                     half dry = saturate((n1 - 0.46h) * 2.6h + (n2 - 0.5h) * 0.9h + (half)_WfGrassDry);
                     half lush = saturate((0.44h - n1) * 2.6h + (0.5h - n2) * 0.5h) * (1.0h - (half)_WfGrassDry);
                     albedo *= lerp(half3(1, 1, 1), half3(1.22h, 1.07h, 0.62h), dry * 0.7h);
                     albedo *= lerp(half3(1, 1, 1), half3(0.78h, 0.88h, 0.82h), lush * 0.6h);
-                    // tussocks and thinner turf over a metre or two
-                    albedo *= 1.0h + (n3 - 0.5h) * 0.16h;
                     // the mown stripes: on the site's lawns and the landscaped belt round it (30 m), fading out beyond
                     float2 outBy = max(max(_WfSiteBox.xy - p.xz, p.xz - _WfSiteBox.zw), 0);
                     half mown = (half)saturate(1 - max(outBy.x, outBy.y) / 30);
@@ -348,8 +348,8 @@ Shader "WareFlow/VertexLit"
             // geometric specular anti-aliasing (Kaplanyan and Tokuyoshi's, as HDRP's NormalFiltering has it): where the
             // normal turns within a pixel (fine detail far off, rain rings, ribs), the highlight widens to cover what the
             // pixel holds instead of glinting on and off from frame to frame as the camera moves
-            // (Balanced and up; a uniform branch, so the derivatives stay sound)
-            if (_WfDetail > 0.5)
+            // (Balanced and up on dedicated cards: GraphicsQuality's _WfSpecAA; a uniform branch, so the derivatives stay sound)
+            if (_WfSpecAA > 0.5)
             {
                 float3 dndx = ddx(normalWS), dndy = ddy(normalWS);
                 float variance = 0.1 * (dot(dndx, dndx) + dot(dndy, dndy));
@@ -432,8 +432,6 @@ Shader "WareFlow/VertexLit"
             TEXTURE2D(_WfHallTex);
             SAMPLER(sampler_WfHallTex);
             float4 _WfHall, _WfHallBox, _WfHallSky, _WfHallCeil, _WfHallWall;
-            // the sunbeams in the hall's air: x the dust's strength per metre (0: none)
-            float4 _WfShafts;
 
             struct Attributes
             {
@@ -559,7 +557,7 @@ Shader "WareFlow/VertexLit"
             }
 
             // Light that bounces more than once in a corner (Jimenez et al.'s fit to ray-traced references, from their
-            // ground-truth ambient occlusion): the occlusion `ao` (the screen-space one or the sky's) as it is for a dark
+            // ground-truth ambient occlusion): the screen-space occlusion `ao` as it is for a dark
             // surface, but lighter and tinted with the surface's own colour for a pale or coloured one, so a white wall's
             // corner or the floor under a yellow pallet is not the flat grey a single bounce gives.
             half3 WfMultiBounce(half ao, half3 albedo)
@@ -586,24 +584,6 @@ Shader "WareFlow/VertexLit"
                 float2 uv = WfHallUV(p.xz + toSun.xz * ((_WfHall.z - p.y) / toSun.y));
                 if (uv.x < 0 || uv.y < 0 || uv.x > 1 || uv.y > 1) return 0.0h;
                 return (half)SAMPLE_TEXTURE2D_LOD(_WfCeilTex, sampler_WfCeilTex, uv, 1).g;
-            }
-
-            // The sunbeams in the hall's air (Ultra and High on a dedicated card: WorldHallLight's _WfShafts): the dust in a
-            // working warehouse catches the sun where it slants in through the rooflights, so a sunny day shows pale shafts
-            // from each rooflight down to its patch on the floor. Along the line from p up to the roof towards the camera, a
-            // few points (their spacing jittered per pixel, so the steps show as a fine grain rather than bands) ask
-            // whether the sun reaches them through a rooflight; the light scattered back is the sun's times the length of the
-            // line in the sun times the dust's strength (x, per metre; 0 off).
-            half3 WfHallShafts(float3 p, float3 toSun, half3 sun, float2 pixel)
-            {
-                float3 dir = normalize(_WorldSpaceCameraPos - p);
-                float len = min((_WfHall.z - 0.3 - p.y) / max(dir.y, 0.1), 24);
-                if (len <= 0) return 0;
-                const int STEPS = 6;
-                float jitter = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
-                half lit = 0;
-                [unroll] for (int k = 0; k < STEPS; k++) lit += WfHallSun(p + dir * (len * (k + jitter) / STEPS), toSun);
-                return sun * (half)(lit / STEPS * len * _WfShafts.x);
             }
 
             // What a glossy surface inside the hall reflects along r: the roof's dark underside with the lamps as bright
@@ -667,7 +647,12 @@ Shader "WareFlow/VertexLit"
                 indirectSpecular *= lerp(1.0h, skyOcc, (half)_WfSkyOcc.z);
                 half4 ssr = GetScreenSpaceReflection(inputData.normalizedScreenSpaceUV, inputData.positionWS, brdfData.perceptualRoughness);
                 indirectSpecular = lerp(indirectSpecular, ssr.rgb, ssr.a);
+                // (the screen-space occlusion's corners with the light they bounce: only where it runs, so Low pays nothing)
+            #if defined(_SCREEN_SPACE_OCCLUSION)
                 half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * WfMultiBounce(aoFactor.indirectAmbientOcclusion, surfaceData.albedo);
+            #else
+                half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * aoFactor.indirectAmbientOcclusion;
+            #endif
                 half3 sun = LightingPhysicallyBased(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS);
                 color += sun;
 
@@ -724,7 +709,7 @@ Shader "WareFlow/VertexLit"
                 else input.bakedGI = SampleSH(s.normalWS);
                 // the sky's light, less where the racks, walls, trailers or a shelf overhead hide the sky (WorldSkyOcclusion)
                 half skyOcc = _WfSkyOcc.x > 0 ? WfSkyOcclusion(p, normalize(i.normalWS)) : 1.0h;
-                input.bakedGI *= WfMultiBounce(skyOcc, s.albedo);
+                input.bakedGI *= skyOcc;
                 // inside the hall (WorldHallLight): the sky's light only through the rooflights, and the high-bay lamps' from
                 // above (tops lit most, sides less, undersides by the floor's bounce; brightest under the lamps, less in the
                 // aisles' depths and under the shelves), day and night
@@ -756,8 +741,6 @@ Shader "WareFlow/VertexLit"
                 c += _Lift + input.bakedGI * (s.rings * 0.12h);
                 // (before the hall's maps are made: the high-bay lamps' light as an even light inside the building)
                 if (!hall) c += surface.albedo * _WfIndoor.rgb * (s.wfIn * lerp(1.0h, skyOcc, 0.5h));
-                // the sunbeams through the rooflights in the hall's dusty air
-                if (hall && _WfShafts.x > 0) c += WfHallShafts(p, _MainLightPosition.xyz, (half3)_MainLightColor.rgb, i.positionCS.xy);
                 c = PbrNeutral(c);
                 if (_WfGrade.w > 0) c = WfGrade(c, sunlit);
                 // what glows after dark goes on after the tone map, so only it passes 1.0 and the bloom catches only it:

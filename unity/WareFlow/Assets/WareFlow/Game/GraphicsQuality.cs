@@ -83,8 +83,6 @@ namespace WareFlow.Game
             public int detail;
             /// <summary>The sky's occlusion over the site (WorldSkyOcclusion): aisles, the floor under shelves, the yard by walls take less of the sky's light.</summary>
             public bool skyOcclusion;
-            /// <summary>Sunbeams through the rooflights in the hall's dusty air (WorldHallLight; on a dedicated card only: <see cref="Shafts"/>).</summary>
-            public bool shafts;
         }
 
         /// <summary>The renderer each preset draws with (Assets/Settings, listed in PC_RPAsset).</summary>
@@ -100,7 +98,6 @@ namespace WareFlow.Game
                         scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 340, cascades = 3, softShadows = SoftShadowQuality.High, msaa = 4,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_ULTRA, post = "WareFlowPostUltra",
                         dithering = true, groundTexture = true, anisotropy = 16, detail = 2, reflections = 2, lamps = 2, surface = 1024, skyOcclusion = true,
-                        shafts = true,
                     };
                 case "balanced":
                     return new Preset
@@ -123,7 +120,6 @@ namespace WareFlow.Game
                         scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 300, cascades = 2, softShadows = SoftShadowQuality.Medium, msaa = 2,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_HIGH, post = "WareFlowPost",
                         dithering = true, groundTexture = true, anisotropy = 8, detail = 2, reflections = 1, lamps = 1, surface = 512, skyOcclusion = true,
-                        shafts = true,
                     };
             }
         }
@@ -206,12 +202,6 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>
-        /// Whether the hall shows sunbeams through its rooflights (see <see cref="Preset.shafts"/>): Ultra and High, but on
-        /// integrated graphics neither (six texture reads a pixel over the hall, which the Intel GPU should not pay for).
-        /// </summary>
-        public static bool Shafts => Of(GameSettings.Graphics).shafts && !Integrated;
-
         static int integrated = -1;
 
         /// <summary>
@@ -261,6 +251,9 @@ namespace WareFlow.Game
             // the detail level goes to the shaders everywhere, the editor's pictures included, and with it the surface
             // detail's textures (SurfaceTextures: 1024 texels on Ultra, 512 on High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
+            // the shader's specular anti-aliasing: Balanced and up, but not on integrated graphics (its few derivatives and
+            // square roots a pixel cost the Intel GPU more than the shimmer it saves is worth there)
+            Shader.SetGlobalFloat("_WfSpecAA", Detail >= 1 && !Integrated ? 1 : 0);
             SurfaceTextures.Apply(SurfaceSize);
             var p = Now;
             fitPreset = p;
