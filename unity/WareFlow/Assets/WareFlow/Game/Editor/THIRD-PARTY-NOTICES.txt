@@ -130,8 +130,9 @@ authors, their licences and links, and what was changed; the game shows the same
 Sound credits. The rain and the conveyors' rollers are not recordings: the game makes them itself.
 
 Surface textures: the concrete, asphalt, metal sheeting, timber, grass, block and gravel surfaces are made from
-photo-scanned textures from Poly Haven (https://polyhaven.com), released under CC0 1.0 (public domain dedication).
-TEXTURE-CREDITS.md, beside this one, names each set, its authors and link, and how it was changed.
+photo-scanned textures from Poly Haven (https://polyhaven.com), and the cartons, moulded plastic, painted steel and
+galvanised steel from scanned materials from ambientCG (https://ambientcg.com), all released under CC0 1.0 (public
+domain dedication). TEXTURE-CREDITS.md, beside this one, names each set, its authors and link, and how it was changed.
 
 
 4. Unity

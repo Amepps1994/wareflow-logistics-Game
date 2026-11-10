@@ -82,6 +82,8 @@ namespace WareFlow.Game.EditorTools
         public const string OverlayMaterialPath = "Assets/WareFlow/Resources/WareFlowOverlay.mat";
         public const string SurfaceBakeShaderPath = "Assets/WareFlow/Shaders/SurfaceBake.shader";
         public const string SurfaceBakeMaterialPath = "Assets/WareFlow/Resources/WareFlowSurfaceBake.mat";
+        public const string SkyOcclusionShaderPath = "Assets/WareFlow/Shaders/SkyOcclusion.shader";
+        public const string SkyOcclusionMaterialPath = "Assets/WareFlow/Resources/WareFlowSkyOcclusion.mat";
 
         /// <summary>
         /// The game's own materials in Resources, so their shaders go into a player build with them: the models'
@@ -93,6 +95,8 @@ namespace WareFlow.Game.EditorTools
             EnsureMaterial(OverlayShaderPath, OverlayMaterialPath, "WareFlowOverlay");
             // the surface detail's generator (SurfaceTextures), drawn once at start into a texture array
             EnsureMaterial(SurfaceBakeShaderPath, SurfaceBakeMaterialPath, "WareFlowSurfaceBake");
+            // the sky's occlusion over the site (WorldSkyOcclusion): the height map and the sky volume worked out from it
+            EnsureMaterial(SkyOcclusionShaderPath, SkyOcclusionMaterialPath, "WareFlowSkyOcclusion");
             AssetDatabase.SaveAssets();
             CheckRenderTiers();
         }
