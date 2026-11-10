@@ -115,6 +115,31 @@ Loop: the yard in the background. A seamless 12.0 s loop of the outdoor recordin
 - "AMBLM air conditioner rumble loop" by LudwigMueller, CC0 1.0: https://freesound.org/people/LudwigMueller/sounds/202517/. Edited by ALEXbr for AltSFX; that file is listed as CC0 too.
   Taken from AltSFX, a sound set for OpenTTD by ALEXbr: https://github.com/ALEX11BR/AltSFX/blob/415c375e46ec17682d12b0a61f618769d9ae66ea/src/wav/11.wav
 
+<!-- life sounds: made by scripts/build-audio-life.py -->
+
+## birds-day.mp3 (CC BY-SA 4.0)
+
+Loop: birdsong round the site by day, heard outdoors. High-passed at 1.4 kHz, low-passed at 9.5 kHz and cut into a seamless 16 s loop.
+
+- "Sunny spring day, birdsong (Freesound #574108)" by Modding, CC0 1.0: https://freesound.org/people/Modding/sounds/574108/. Cut for CC-Sounds, whose collection is licensed CC BY-SA 4.0.
+  Taken from CC-Sounds, a sound pack for Cataclysm: DDA: https://github.com/Fris0uman/CDDA-Soundpacks/blob/02b65460a808624b500013d4b9aa71dccd968817/sound/CC-Sounds/environment/weather/weather_sunny/weather_sunny_spring.ogg
+
+## night-ambience.mp3 (CC BY-SA 4.0)
+
+Loop: the yard at night, in place of the day's bed. Band-limited to 45 Hz to 6.5 kHz and cut into a seamless 15 s loop.
+
+- "Cloudy night outdoors (Freesound #259987)" by beambot, CC0 1.0: https://freesound.org/people/beambot/sounds/259987/. Cut for CC-Sounds, whose collection is licensed CC BY-SA 4.0.
+  Taken from CC-Sounds, a sound pack for Cataclysm: DDA: https://github.com/Fris0uman/CDDA-Soundpacks/blob/02b65460a808624b500013d4b9aa71dccd968817/sound/CC-Sounds/environment/weather/night/cloudy_night.ogg
+
+## cab-door.mp3 (CC BY-SA 4.0)
+
+A driver shutting their cab door at a loading bay. Slowed to 0.8 times its speed, 3.5 dB more below 260 Hz, trimmed to 0.6 s.
+
+- "Closing a car door (Freesound #208695)" by monotraum, CC0 1.0: https://freesound.org/people/monotraum/sounds/208695/. Cut for CC-Sounds, whose collection is licensed CC BY-SA 4.0.
+  Taken from CC-Sounds, a sound pack for Cataclysm: DDA: https://github.com/Fris0uman/CDDA-Soundpacks/blob/02b65460a808624b500013d4b9aa71dccd968817/sound/CC-Sounds/vehicle_close/door/close_car_door.ogg
+
+<!-- end of life sounds -->
+
 ## Made by the game
 
 The rain on the yard, the rain drumming on the warehouse roof heard from inside, and the conveyors' rollers are not

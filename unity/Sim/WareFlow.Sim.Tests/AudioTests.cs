@@ -271,6 +271,32 @@ namespace WareFlow.Sim.Tests
         }
 
         [Fact]
+        public void TheSitesLifeLoopsAreAsLongAsTheirBuildCutsThemAndEveryLifeFileIsCredited()
+        {
+            // scripts/build-audio-life.py makes the birdsong, the night and the cab door (realism pass)
+            var dir = new DirectoryInfo(AudioDir());
+            string py = null;
+            for (var d = dir; d != null; d = d.Parent)
+            {
+                var p = Path.Combine(d.FullName, "scripts", "build-audio-life.py");
+                if (File.Exists(p))
+                {
+                    py = File.ReadAllText(p);
+                    break;
+                }
+            }
+            foreach (var f in Samples.LIFE_FILES) Assert.Contains(f, Samples.SampleFiles());
+            foreach (var f in Samples.LIFE_LOOP_SECONDS.Keys) Assert.Contains(f, Samples.LIFE_FILES);
+            if (py == null) return;
+            var m = Regex.Match(py, @"^LOOP = \{([^}]*)\}", RegexOptions.Multiline);
+            Assert.True(m.Success, "LOOP not found in scripts/build-audio-life.py");
+            var built = new Dictionary<string, double>();
+            foreach (Match g in Regex.Matches(m.Groups[1].Value, @"'(\w+)': ([\d.]+)")) built[g.Groups[1].Value] = double.Parse(g.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(built["birds"], Samples.LIFE_LOOP_SECONDS["birds-day"]);
+            Assert.Equal(built["night"], Samples.LIFE_LOOP_SECONDS["night-ambience"]);
+        }
+
+        [Fact]
         public void LoopLengthsMatchWhatTheAudioBuildCuts()
         {
             // the original's scripts/build-audio.py, beside unity/ in the repository

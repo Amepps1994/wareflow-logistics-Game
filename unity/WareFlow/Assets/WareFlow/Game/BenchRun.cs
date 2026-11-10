@@ -267,7 +267,7 @@ namespace WareFlow.Game
             "main_thread_ms", "render_thread_ms", "gpu_ms", "batches", "draw_calls", "setpass_calls", "triangles", "vertices",
             "gc_alloc_bytes_per_frame", "gc_growth_bytes_per_frame", "total_used_mb", "gc_used_mb",
             "renderers", "trucks", "forklifts", "pallets", "staff", "site_clock", "gpu_name", "graphics_api", "unity_version", "game_version",
-            "upscaler_running", "upscaler_mode",
+            "upscaler_running", "upscaler_mode", "off", "antialiasing",
         };
 
         void Awake()
@@ -348,7 +348,10 @@ namespace WareFlow.Game
             {
                 Debug.LogError($"WareFlow bench: -wareflowBenchTicks wants a number of ticks, not \"{t}\".");
                 Finish(false);
+                return;
             }
+            // effects switched off for the run (-wareflowBenchOff), to measure what each costs (BenchPasses)
+            if (!BenchPasses.ReadSwitches()) Finish(false);
         }
 
         void Update()
@@ -451,6 +454,7 @@ namespace WareFlow.Game
         {
             // through the setting, as the Settings screen changes it (the render pipeline and the ground's detail follow it)
             GameSettings.Set("graphics", PRESETS[preset]);
+            BenchPasses.AfterPreset();
         }
 
         void BeginCapture()
@@ -463,6 +467,7 @@ namespace WareFlow.Game
                 c.positive = c.read = 0;
                 c.sum = 0;
             }
+            BenchPasses.Begin();
         }
 
         /// <summary>One frame's numbers (nothing allocated here: the capture measures the game's allocations, not the bench's).</summary>
@@ -494,6 +499,7 @@ namespace WareFlow.Game
                 c.read++;
                 if (v > 0) c.positive++;
             }
+            BenchPasses.Record();
             frames++;
         }
 
@@ -509,7 +515,7 @@ namespace WareFlow.Game
             for (int i = 0; i < n; i++) sum += frameMs[i];
             int all = n + framesNotKept;
             var s = runner.Net.Active.state;
-            var p = GraphicsQuality.Of(PRESETS[preset]);
+            var p = GraphicsQuality.ForThisGpu(GraphicsQuality.Of(PRESETS[preset]));
             long total = memoryRecorder.Valid && memoryRecorder.LastValue > 0 ? memoryRecorder.LastValue : Profiler.GetTotalAllocatedMemoryLong();
             var row = new JObject
             {
@@ -556,7 +562,11 @@ namespace WareFlow.Game
             // the upscaler that actually ran (a choice this card cannot run plays as Auto) and its mode or resolution
             row["upscaler_running"] = UpscalerChoice.Running;
             row["upscaler_mode"] = UpscalerChoice.Label(UpscalerChoice.Running, GraphicsQuality.RenderScale);
+            row["off"] = BenchPasses.Off;
+            // the anti-aliasing that ran (GraphicsQuality.ForThisGpu; none under a temporal upscaler)
+            row["antialiasing"] = Camera.main != null ? Camera.main.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>()?.antialiasing.ToString() : "";
             rows.Add(row);
+            BenchPasses.End(PRESETS[preset], n, Base());
             Debug.Log($"WareFlow bench: {Building} {PRESETS[preset]} ({(row["upscaler_mode"].ToString() is string um && um.Length > 0 ? um : "no upscaler")}): {all} frames in {seconds:0.0} s, {row["fps"]} fps; frame time p50 {row["frame_ms_p50"]} ms, p95 {row["frame_ms_p95"]}, p99 {row["frame_ms_p99"]}, max {row["frame_ms_max"]}; " +
                 $"main thread {Text(row, "main_thread_ms")} ms, render thread {Text(row, "render_thread_ms")} ms, GPU {Text(row, "gpu_ms")} ms; {Text(row, "draw_calls")} draw calls, {Text(row, "setpass_calls")} set-pass calls, {Text(row, "triangles")} triangles; " +
                 $"GC {Text(row, "gc_alloc_bytes_per_frame")} B a frame (growth {Text(row, "gc_growth_bytes_per_frame")} B); {row["total_used_mb"]} MB in use.");
