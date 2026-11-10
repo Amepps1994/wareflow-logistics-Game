@@ -34,7 +34,7 @@ namespace WareFlow.Game
     /// the mix is the original's.
     /// </summary>
     [RequireComponent(typeof(GameRunner))]
-    public sealed class GameAudio : MonoBehaviour
+    public sealed partial class GameAudio : MonoBehaviour
     {
         struct SoundDef
         {
@@ -210,6 +210,8 @@ namespace WareFlow.Game
                 if (c != null && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
             }
             StartPending();
+            // the site's life: day and night, the hall, reversing alarms, air brakes and the rest (GameAudioLife)
+            StartLife();
         }
 
         void ReadSettings()
@@ -261,7 +263,8 @@ namespace WareFlow.Game
             // the simulation's one-off sounds of this frame, where they happened; behind the title screen only the world's
             // own (a door, a pallet landing), not the chimes and warnings of notices about a game no one is playing
             foreach (var e in runner.frameEffects)
-                if (e is SoundEffect se && (!runner.InTitle || (se.x != null && se.z != null))) Play(se.id, se.x, se.z);
+                if (e is SoundEffect se && (!runner.InTitle || (se.x != null && se.z != null)) && !LifeReplaces(se.id)) Play(se.id, se.x, se.z);
+            UpdateLife(s, dt);
         }
 
         /// <summary>
@@ -432,7 +435,8 @@ namespace WareFlow.Game
             {
                 l.gain += (l.target - l.gain) * kl;
                 if (Mathf.Abs(l.target - l.gain) < 1e-5f) l.gain = l.target;
-                if (l.started) l.src.volume = l.gain * bus;
+                // (the day's yard ambience turned down at night and inside: GameAudioLife)
+                if (l.started) l.src.volume = l.gain * bus * (l.ch == LoopChannel.ambience ? ambienceScale : 1);
             }
             float kf = K(VOICE_FOLLOW);
             foreach (var slot in slots)
@@ -526,6 +530,7 @@ namespace WareFlow.Game
                 sb.Append($"loop {ch}: {(l.started && l.src.isPlaying ? "playing" : "silent")} {l.gain:0.###} (level {levels[ch]:0.###})\n");
             }
             foreach (var s in slots) sb.Append($"voice {s.kind} {s.index}: {s.id ?? "-"} {s.gain:0.###} pan {s.pan:0.##} pitch {s.pitch:0.##}\n");
+            sb.Append(LifeDebug());
             return sb.ToString();
         }
     }

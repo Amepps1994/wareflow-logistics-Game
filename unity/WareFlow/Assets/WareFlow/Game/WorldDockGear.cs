@@ -27,6 +27,8 @@ namespace WareFlow.Game
             public readonly List<Transform> sides = new List<Transform>();
             public readonly List<Transform> flaps = new List<Transform>();
             public Transform head;
+            /// <summary>The deck's lift last frame: its pump is heard as it starts to lift (LifeEvent).</summary>
+            public double lastDeck;
         }
 
         readonly List<GearView> gear = new List<GearView>();
@@ -206,6 +208,9 @@ namespace WareFlow.Game
                     }
                 }
                 var pose = truck != null ? DockPose.Of(dock, truck, gap, Sim.Config.Vehicles.TRUCK_SPECS[truck.kind].width) : DockPose.Of(dock, null, null);
+                // the leveller's pump as the deck starts to lift (its sound ends with the lip's clank on the trailer's floor)
+                if (pose.deck > 0.01 && g.lastDeck <= 0.01) LifeEvent(LifeSound.leveller, g.x, g.wallZ);
+                g.lastDeck = pose.deck;
                 // the deck lifts by its front edge (it pivots at its back); the lip swings from hanging down to the trailer's floor
                 float deckAngle = -Mathf.Asin(Mathf.Clamp((float)pose.deck / DECK_D, -0.9f, 0.9f));
                 g.deck.localRotation = ThreeRot(deckAngle, g.dir < 0 ? Mathf.PI : 0, 0);
