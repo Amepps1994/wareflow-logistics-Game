@@ -66,6 +66,14 @@ Sources (2025-2026, vendor surveys and filings; treat as indicative):
 | Daily target | Config/Daily | A profit target asks for 18% of the booked value on the real books (45% on the classic) |
 | Tools | `wareflow-sim career ... --business` | The career run on the real books: debtors, limit, vacancies at each report; every month's P&L, client troubles and margins, key figures and fees by kind at the end |
 
+## Pictures
+
+`pictures/`: 01 New game with the Business choice; 02 the Company tab's accounts (a unit career switched over on day 1,
+early on day 3: running contracts still on their classic per-pallet terms, so no fixed charges yet); 03 cash and the bank
+with the week's forecast and the debtors; 04 an offer with its fixed charge and its client's credit (a C, 3 days' terms);
+05 the Staff tab's recruitment box; 06 Performance → Finances with the cash timing line; 07 a classic career's offer to
+switch; 08 the key figures.
+
 ## Calibration
 
 The career bot (`wareflow-sim career 336 <seed> 0.85 24 unit <cards> <policy> network --business`), 14 game days from

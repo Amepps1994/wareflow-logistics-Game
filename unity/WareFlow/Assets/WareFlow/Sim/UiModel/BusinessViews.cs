@@ -391,7 +391,7 @@ namespace WareFlow.Sim.UiModel
 
         /// <summary>
         /// The next seven days' cash: in, the invoices raised and today's work as the clients' terms bring them in, and the
-        /// running contracts' work still to come (each client's recent day's billing, to the end of its term), paid on its
+        /// running contracts' work still to come (each client's recent day's billing; a happy client renews, a warned one goes at the end of its term), paid on its
         /// terms (a client that has stopped paying is not counted, nor are contracts not signed yet); out, the payroll and the
         /// day's bills each midnight and a new month's rent, rates and insurance ahead. From the cash now.
         /// </summary>
@@ -412,9 +412,11 @@ namespace WareFlow.Sim.UiModel
                     if (c.status != ContractStatus.active || BusinessSystem.InTrouble(b, c.client)) continue;
                     double perDay = RecentDaily(b, s.siteId, c.client, today) ?? ContractSystem.DailyValue(c.terms);
                     int terms = TermsDays(c.client);
+                    // a client in good standing is expected to renew; one that has been warned, to go at the end of its term
+                    double until = c.warnedAt < 0 && !ContractSystem.BelowService(c) ? double.MaxValue : c.endsAt;
                     for (int w = today; w < today + 7; w++)
                     {
-                        double from = Math.Max(now, WarningSystem.TimeAt(w, 0)), to = Math.Min(c.endsAt, WarningSystem.TimeAt(w + 1, 0));
+                        double from = Math.Max(now, WarningSystem.TimeAt(w, 0)), to = Math.Min(until, WarningSystem.TimeAt(w + 1, 0));
                         if (to <= from) continue;
                         expected[w + terms] = expected.Get(w + terms) + perDay * (to - from) / DAY;
                     }
@@ -516,7 +518,7 @@ namespace WareFlow.Sim.UiModel
             v.forecastNote = lowDay == null ? null
                 : lowDay.pastLimit ? $"{lowDay.label} the cash is forecast to fall to {Format.FmtMoney(lowDay.balance)}, past the bank's limit: chase what is owed, put off purchases, or trim the crews."
                 : lowDay.overdrawn ? $"Lowest {Format.FmtMoney(lowDay.balance)} ({lowDay.label.ToLowerInvariant()}): overdrawn, at {Js.S(JsMath.Round(BANK.rate * 100))}% a year, but within the bank's limit."
-                : $"Lowest {Format.FmtMoney(lowDay.balance)} ({lowDay.label.ToLowerInvariant()}). In: the invoices raised, and the running contracts' work to come at what each client has been billed lately, paid on its terms; out: payroll, bills and rent.";
+                : $"Lowest {Format.FmtMoney(lowDay.balance)} ({lowDay.label.ToLowerInvariant()}). In: the invoices raised, and the running contracts' work to come at what each client has been billed lately, paid on its terms (renewed if it is happy); out: payroll, bills and rent.";
             v.margins = Margins(all, b, month);
             v.indices = $"Pay {Format.FmtPct((b.wageIndex - 1) * 100, 1)} and prices {Format.FmtPct((b.priceIndex - 1) * 100, 1)} up since the books began. The next review is in April.";
             v.bankNote = $"The bank allows an overdraft of {Format.FmtMoney(-CREDIT_LIMIT)} and advances {Js.S(JsMath.Round(BANK.advance * 100))}% of the invoices not yet overdue ({Format.FmtMoney(v.advanced)} now), at {Js.S(JsMath.Round(BANK.rate * 100))}% a year on what is overdrawn.";
