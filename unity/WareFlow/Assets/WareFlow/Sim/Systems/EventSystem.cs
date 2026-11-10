@@ -117,6 +117,8 @@ namespace WareFlow.Sim.Systems
                     return WarningSystem.Overtaken(s, ev);
                 case EventKind.staffNotice:
                     return MoraleSystem.Overtaken(s, ev);
+                case EventKind.rackDamage:
+                    return Racking.Overtaken(s, ev);
                 default:
                     return false;
             }
@@ -551,6 +553,9 @@ namespace WareFlow.Sim.Systems
                     break;
                 case EventKind.staffNotice:
                     MoraleSystem.Resolve(ctx, ev, optionId);
+                    break;
+                case EventKind.rackDamage:
+                    Racking.Resolve(ctx, ev, optionId, OptionCost(ev, optionId, 0));
                     break;
             }
             // a pallet left as it was keeps a link in the bell, so its Repack or Recount can be found later

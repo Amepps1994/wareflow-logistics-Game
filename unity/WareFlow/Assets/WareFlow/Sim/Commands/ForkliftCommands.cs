@@ -125,6 +125,7 @@ namespace WareFlow.Sim.Commands
             if (def == null || st == null) return Fail("Unknown location.");
             if (!string.IsNullOrEmpty(st.palletId)) return Fail("That position is occupied.");
             if (!string.IsNullOrEmpty(st.reservedBy)) return Fail("Another forklift is heading there.");
+            if (st.isOut == true) return Fail("That bay's racking is damaged: it is out of use until the contractor repairs it.");
             var task = !string.IsNullOrEmpty(f.taskId) ? s.tasks[f.taskId] : null;
             string pid = f.carried ?? task?.palletId;
             if (task == null || string.IsNullOrEmpty(pid)) return Fail($"{f.id} has no pallet. Right-click a pallet to pick one up first.");

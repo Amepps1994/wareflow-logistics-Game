@@ -40,7 +40,7 @@ namespace WareFlow.Sim
         public string label;
     }
 
-    public sealed class DayRecord
+    public sealed partial class DayRecord
     {
         public int day;
         public double revenue;
@@ -178,7 +178,7 @@ namespace WareFlow.Sim
     /// notice ahead of time (WarningSystem: sick calls before a shift, works at a dock door, a power limit), and a staff
     /// notice is an Expert handing theirs in (MoraleSystem). New kinds go at the end: saves name kinds by their words.
     /// </summary>
-    public enum EventKind { rushOrder, forkliftBreakdown, trafficDelay, dockFault, inventoryMismatch, earlyArrival, peakSurge, damagedPallet, sickCall, dockWorks, powerLimit, staffNotice }
+    public enum EventKind { rushOrder, forkliftBreakdown, trafficDelay, dockFault, inventoryMismatch, earlyArrival, peakSurge, damagedPallet, sickCall, dockWorks, powerLimit, staffNotice, rackDamage }
 
     public enum OptionTone { primary, neutral, danger }
 

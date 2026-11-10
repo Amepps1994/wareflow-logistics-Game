@@ -116,7 +116,7 @@ namespace WareFlow.Sim
         public double held;
     }
 
-    public sealed class Pallet
+    public sealed partial class Pallet
     {
         public string id;
         public string sku;
@@ -156,7 +156,7 @@ namespace WareFlow.Sim
     public enum SlotZone { general, cold, hazard }
 
     /// <summary>Dynamic occupancy for a storage location; geometry lives in the layout.</summary>
-    public sealed class SlotState
+    public sealed partial class SlotState
     {
         public string palletId;
         /// <summary>Task that has reserved this slot as its destination.</summary>
@@ -281,7 +281,7 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? replenished;
     }
 
-    public sealed class Shipment
+    public sealed partial class Shipment
     {
         public string id;
         public ShipmentType type;

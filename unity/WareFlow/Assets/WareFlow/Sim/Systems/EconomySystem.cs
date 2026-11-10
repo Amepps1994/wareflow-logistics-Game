@@ -126,6 +126,8 @@ namespace WareFlow.Sim.Systems
                         cold = s.metrics.coldBreachesToday ?? 0,
                     },
                 });
+                // the day's stock control and racking (round 5: StockSystem), and a fresh day for them
+                StockSystem.DayClosed(s, e.days[e.days.Count - 1]);
                 if (e.days.Count > 14) e.days.RemoveAt(0);
                 e.revenueToday = 0;
                 e.costsToday = 0;

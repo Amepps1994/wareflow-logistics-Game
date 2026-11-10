@@ -184,7 +184,7 @@ namespace WareFlow.Sim.Systems
             if (m.onTimeWindow.Count > ON_TIME_WINDOW) m.onTimeWindow.RemoveAt(0);
             m.completedToday++;
             // a perfect order: on time, in full and undamaged
-            if (onTime && inFull && sh.damagedShipped == 0) m.perfectToday = (m.perfectToday ?? 0) + 1;
+            if (onTime && inFull && sh.damagedShipped == 0 && !StockSystem.ShippedShort(sh)) m.perfectToday = (m.perfectToday ?? 0) + 1;
             if (!onTime)
             {
                 m.lateToday++;
@@ -361,13 +361,14 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>What a delivery's notice adds for the damaged pallets it took: the claims they brought.</summary>
         static string ClaimsNote(Shipment sh) =>
-            sh.penaltyCharged > 0 ? $", damage claims −${Format.FmtInt(sh.penaltyCharged)} ({Format.Plural(sh.damagedShipped, "damaged pallet")})" : "";
+            sh.penaltyCharged > 0 ? (sh.damagedShipped > 0 ? $", damage claims −${Format.FmtInt(sh.penaltyCharged)} ({Format.Plural(sh.damagedShipped, "damaged pallet")}{StockSystem.ShortNote(sh)})" : $", claims −${Format.FmtInt(sh.penaltyCharged)}{StockSystem.ShortNote(sh)}") : "";
 
         /// <summary>Damaged pallets shipped "as is" come back as claims, and cost reputation: what the claims come to.</summary>
         static double DamageClaims(SimContext ctx, Shipment sh)
         {
             if (sh.damagedShipped > 0) Helpers.AdjustReputation(ctx.s, -2 * sh.damagedShipped, ReputationCause.damaged);
-            return sh.damagedShipped * 220 * DIFFICULTY.Of(ctx.s.progress).penalties;
+            // and pallets short of their records the customer found so (round 5: StockSystem)
+            return sh.damagedShipped * 220 * DIFFICULTY.Of(ctx.s.progress).penalties + StockSystem.ShortClaims(ctx, sh);
         }
 
         static void Prune(SimContext ctx)

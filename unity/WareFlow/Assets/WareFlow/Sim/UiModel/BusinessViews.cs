@@ -32,6 +32,8 @@ namespace WareFlow.Sim.UiModel
         public double revenue;
         public double ebitda;
         public double profit;
+        /// <summary>The operating profit less corporation tax, once the books are taxed (round 5); null before.</summary>
+        public double? afterTax;
         public double? margin;
         public int pallets;
         public List<PnlLine> lines = new List<PnlLine>();
@@ -63,6 +65,8 @@ namespace WareFlow.Sim.UiModel
         public double payroll;
         public double bills;
         public double rent;
+        /// <summary>The quarter's corporation tax, on the first day of a quarter's month (round 5); 0 on other days.</summary>
+        public double tax;
         public double balance;
         /// <summary>Below zero (overdrawn) or below the bank's limit.</summary>
         public bool overdrawn;
@@ -124,7 +128,7 @@ namespace WareFlow.Sim.UiModel
     /// forecast, each client's margin and the key ratios, built from the books (BusinessState) and each site's day so far
     /// (BusinessSystem.DayLines). Pure: nothing in the game changes by building them.
     /// </summary>
-    public static class BusinessViews
+    public static partial class BusinessViews
     {
         const double DAY = DAY_SIM_SECONDS;
 
@@ -280,12 +284,15 @@ namespace WareFlow.Sim.UiModel
             double handling = G(BizLine.handling), fixedFees = G(BizLine.fixedFees), other = G(BizLine.otherRevenue);
             double revenue = handling + fixedFees + other;
             double credits = G(BizLine.credits) + G(BizLine.claims);
-            double netRevenue = revenue - credits;
+            // round 5: the clients' stock losses past the shrinkage allowance, off their invoices at the month's end
+            double shrinkage = G(BizLine.shrinkage);
+            double netRevenue = revenue - credits - shrinkage;
             Line(PnlRow.head, "Revenue", 0);
             Line(PnlRow.item, "Handling, per pallet in and out", handling, Tone.good);
             Line(PnlRow.item, "Fixed charges (space, systems, management)", fixedFees, Tone.good);
-            if (other != 0) Line(PnlRow.item, "Other (collections' handling)", other, Tone.good);
+            if (other != 0) Line(PnlRow.item, "Other (collections, returns grading)", other, Tone.good);
             Line(PnlRow.item, "Service credits and damage claims", -credits, credits != 0 ? Tone.bad : (Tone?)null, null, "Late work and damaged goods come off the client's invoice; credits on one invoice are capped at a quarter of its charges.");
+            if (shrinkage != 0) Line(PnlRow.item, "Stock losses over the allowance", -shrinkage, Tone.bad, null, "Each client's goods found missing at counts, past half a percent of the goods received for it in the month, charged off its invoice at their value.");
             Line(PnlRow.subtotal, "Net revenue", netRevenue, null);
             double floor = G(BizLine.floorWages), onCosts = G(BizLine.onCosts), agency = G(BizLine.agencyWages), recruit = G(BizLine.recruitment), leases = G(BizLine.leases), energy = G(BizLine.energy);
             double direct = floor + onCosts + agency + recruit + leases + energy;
@@ -317,7 +324,17 @@ namespace WareFlow.Sim.UiModel
             if (depreciation != 0) Line(PnlRow.item, "Depreciation", -depreciation, Tone.bad, null, "Upgrades, growth, conveyors, research and new sites, written off over a year.");
             if (interest != 0) Line(PnlRow.item, "Interest (overdraft)", -interest, Tone.bad);
             double profit = ebitda - depreciation - interest;
-            Line(PnlRow.total, "Operating profit", profit, profit >= 0 ? Tone.good : Tone.bad, Pct(profit, revenue));
+            // round 5: corporation tax below the operating profit (set aside as the month closes; an estimate while it runs)
+            bool assessed = d.ContainsKey(BizLine.tax);
+            bool taxed = assessed || (b.taxMonth != null && month > b.taxMonth.Value);
+            Line(taxed ? PnlRow.subtotal : PnlRow.total, "Operating profit", profit, profit >= 0 ? Tone.good : Tone.bad, Pct(profit, revenue));
+            if (taxed)
+            {
+                double tax = assessed ? G(BizLine.tax) : BusinessSystem.TaxEstimate(b, BusinessSystem.TaxableProfit(d));
+                Line(PnlRow.item, assessed ? "Corporation tax" : "Corporation tax (to set aside)", -tax, tax != 0 ? Tone.bad : (Tone?)null, null, TaxTip(b));
+                v.afterTax = profit - tax;
+                Line(PnlRow.total, "Profit after tax", profit - tax, profit - tax >= 0 ? Tone.good : Tone.bad, Pct(profit - tax, revenue));
+            }
             v.revenue = revenue;
             v.ebitda = ebitda;
             v.profit = profit;
@@ -457,7 +474,8 @@ namespace WareFlow.Sim.UiModel
                 f.payroll = JsMath.Round(f.payroll);
                 f.bills = JsMath.Round(f.bills);
                 f.rent = JsMath.Round(f.rent);
-                balance += f.cashIn - f.payroll - f.bills - f.rent;
+                f.tax = TaxOn(states, b, day);
+                balance += f.cashIn - f.payroll - f.bills - f.rent - f.tax;
                 f.balance = JsMath.Round(balance);
                 f.overdrawn = f.balance < 0;
                 f.pastLimit = f.balance < limit;
@@ -556,6 +574,8 @@ namespace WareFlow.Sim.UiModel
                 v.kpis.Add(new KpiRow { label = "Debtor days", value = $"{Format.ToFixed(dso, 1)} days", note = "What clients owe, in days of revenue: the cash tied up in your invoices." });
             }
             if (v.debtorsTotal > 0) v.kpis.Add(new KpiRow { label = "Overdue", value = Pct(v.overdueTotal, v.debtorsTotal), tone = v.overdueTotal > 0 ? Tone.warn : (Tone?)null });
+            // round 5: the stock records and corporation tax
+            StockKpis(v, states, b);
         }
 
         /// <summary>What switching a classic career to the real business brings, for the Finance tab's offer.</summary>

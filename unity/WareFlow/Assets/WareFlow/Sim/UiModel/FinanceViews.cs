@@ -109,7 +109,7 @@ namespace WareFlow.Sim.UiModel
         const string SALES_TIP = "Forklifts sold back: money in, kept out of the day's revenue and Net today.";
         const string LOAN_TIP = "The bank's rescue loan paid in, or the share of the takings that went to repay it at midnight: kept out of Net today.";
         const string CASH_TIP = "Net today with the rewards paid, the purchases made and any sale or rescue loan: what the day has done to the cash at this site.";
-        const string TIMING_TIP = "The real books: work is paid for on the client's terms, payroll and the day's bills go out at midnight and the rent a month ahead, so the cash moves apart from the day's profit. This is the gap: payments received less work invoiced and not yet paid, less what was paid ahead.";
+        const string TIMING_TIP = "The real books: work is paid for on the client's terms, payroll and the day's bills go out at midnight and the rent a month ahead, so the cash moves apart from the day's profit. This is the gap: payments received less work invoiced and not yet paid, less what was paid ahead, and the quarter's corporation tax when it goes out.";
 
         /// <summary>
         /// A revenue line booked for a reward paid straight into the cash, outside the day's revenue: "Goal: …"

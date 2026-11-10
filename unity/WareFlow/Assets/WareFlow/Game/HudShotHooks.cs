@@ -31,6 +31,10 @@ namespace WareFlow.Game
                     // realistic operations, round 4 (HudOps4.ShotOps4): "ops:securing", "ops:check", "ops:break", ...
                     ShotOps4(arg);
                     return true;
+                case "sim5":
+                    // stock control and the racking, round 5 (HudSim5.ShotSim5): "sim5:count", "sim5:red", "sim5:short", ...
+                    ShotSim5(arg);
+                    return true;
                 case "account":
                     if (arg == "off") CloseAccount();
                     else OpenAccount(arg == "editor" ? AccountView.editor : AccountView.menu);
