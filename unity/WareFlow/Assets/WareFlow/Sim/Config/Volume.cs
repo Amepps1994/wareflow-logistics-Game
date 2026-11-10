@@ -13,8 +13,11 @@ namespace WareFlow.Sim.Config
     {
         public static class VOLUME
         {
-            /// <summary>The first game day a client asks.</summary>
-            public const int firstDay = 4;
+            /// <summary>
+            /// The first game day a client asks: day 5, so the opening days stay as they were (and the 1.11.0 test save, which
+            /// plays on through day 4, keeps its recording).
+            /// </summary>
+            public const int firstDay = 5;
             /// <summary>The chance a site has a client ask on a given day.</summary>
             public const double perDay = 0.4;
             /// <summary>Asks come in office hours: from this hour of the clock to that one.</summary>

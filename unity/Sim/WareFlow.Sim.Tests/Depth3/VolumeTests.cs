@@ -11,16 +11,16 @@ using static WareFlow.Sim.Tests.Ported.Harness;
 namespace WareFlow.Sim.Tests.Depth3
 {
     /// <summary>
-    /// Clients who ask for more (Config.Volume, VolumeSystem): from day 4, now and then a well-served client asks to send
+    /// Clients who ask for more (Config.Volume, VolumeSystem): from day 5, now and then a well-served client asks to send
     /// more for the rest of its term; taken on, its flows grow at the same rates; a better rate is met or the work goes
     /// elsewhere; let pass or left unanswered, nothing changes. The system is stepped by hand here (its clock set, then
-    /// VolumeSystem.Run on a tick it acts on), as days of play would be needed to reach day 4 otherwise.
+    /// VolumeSystem.Run on a tick it acts on), as days of play would be needed to reach day 5 otherwise.
     /// </summary>
     public class VolumeTests
     {
         const double HOUR = 60 * SIM_SECONDS_PER_GAME_MINUTE;
 
-        /// <summary>A quiet classic game, its clients well served with three days of their terms left, and the first day from day 4 that brings an ask.</summary>
+        /// <summary>A quiet classic game, its clients well served with three days of their terms left, and the first day from day 5 that brings an ask.</summary>
         static (Ported.SimHarness h, int day) AskDay()
         {
             var h = Create();
@@ -79,8 +79,8 @@ namespace WareFlow.Sim.Tests.Depth3
             Assert.Equal(1, h.s.contracts.active.Values.Count(x => x.ask != null));
         }
 
-        [Fact(DisplayName = "no day before day 4 brings an ask; later days bring them now and then")]
-        public void NotBeforeDayFour()
+        [Fact(DisplayName = "no day before day 5 brings an ask; later days bring them now and then")]
+        public void NotBeforeDayFive()
         {
             var h = Create();
             for (int d = 1; d < VOLUME.firstDay; d++) Assert.False(VolumeSystem.AskDay(h.s, d));
