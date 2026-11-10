@@ -144,7 +144,7 @@ namespace WareFlow.Sim
         }
     }
 
-    public sealed class StaffMember
+    public sealed partial class StaffMember
     {
         public string id;
         public string name;
@@ -237,7 +237,7 @@ namespace WareFlow.Sim
         public Dictionary<ShiftId, Dictionary<FloorRole, int>> counts = new Dictionary<ShiftId, Dictionary<FloorRole, int>>();
     }
 
-    public sealed class Staffing
+    public sealed partial class Staffing
     {
         public StaffRoster roster = new StaffRoster();
         /// <summary>Desks filled in the site office, per office role (they work the day shift); missing in a save from before the office.</summary>

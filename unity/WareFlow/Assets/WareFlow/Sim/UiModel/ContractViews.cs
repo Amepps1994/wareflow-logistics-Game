@@ -39,6 +39,11 @@ namespace WareFlow.Sim.UiModel
         /// <summary>What the client remembers of the company (ContractSystem.StandingText), and whether it is to its credit; null with nothing to say.</summary>
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public string standing;
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)] public bool standingGood;
+        /// <summary>A career that keeps the real books (Config/Business): the client's credit rating and payment terms; null otherwise.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public string credit;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public Tone? creditTone;
+        /// <summary>A renewal put out to tender (the real business): what the rival quoted; null otherwise.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public string tender;
     }
 
     /// <summary>
@@ -162,11 +167,25 @@ namespace WareFlow.Sim.UiModel
             trucks = TrucksText(t.truckKinds),
             // an order's window runs to the exit gate: its truck must pull out of the dock the drive out of the yard sooner
             windows = $"unload within {Format.FmtDuration(t.unloadWindow)} · orders leave within {Format.FmtDuration(t.loadWindow - Format.GameMinutes(EXIT_ALLOWANCE))} · both +{Js.S(STANDARD.perPallet)} min a pallet over {Js.S(STANDARD.basePallets)}{(t.expressShare >= 0.05 ? $" · {Js.S(JsMath.Round(t.expressShare * 100))}% express" : "")}",
-            pay = $"${Js.S(t.rateIn)} in · ${Js.S(t.rateOut)} out per pallet",
+            pay = $"{FixedText(t)}${Js.S(t.rateIn)} in · ${Js.S(t.rateOut)} out per pallet",
             daily = Format.FmtMoney(ContractSystem.DailyValue(t)),
             // the share and the count it asks for over the shipments judged (8 of the last 10)
             sla = $"{Js.S(JsMath.Round(t.sla * 100))}% on time ({Js.S(JsMath.Round(t.sla * SLA.window))} of the last {SLA.window})",
         };
+
+        /// <summary>"$300 a day fixed + " for terms priced the real way (Config/Business PRICING); "" for a per-pallet contract.</summary>
+        static string FixedText(ContractTerms t) => t.fixedPerDay > 0 ? $"{Format.FmtMoney(t.fixedPerDay.Value)} a day fixed + " : "";
+
+        /// <summary>A client's credit and terms, for an offer in a career that keeps the real books; null otherwise.</summary>
+        static string CreditText(GameState s, string client, out Tone? tone)
+        {
+            tone = null;
+            if (!Business.On(s)) return null;
+            var r = Business.Rating(s, client);
+            int days = Business.TermsDays(client);
+            tone = r == CreditRating.A ? Tone.good : r == CreditRating.B ? Tone.neutral : Tone.warn;
+            return $"{r} rating, {Business.RatingWords(r)} · invoices due {Format.Plural(days, "day")} after the work{(r == CreditRating.C ? " · pays a twentieth more for the risk" : "")}";
+        }
 
         static List<string> ProductNames(List<string> skus) => skus.Map(k => Products.Product(k).name);
 
@@ -213,6 +232,9 @@ namespace WareFlow.Sim.UiModel
                 impactTone = weighed.tone,
                 standing = ContractSystem.StandingText(s.progress, o.client),
                 standingGood = ContractSystem.StandingPay(s.progress, o.client) > 1,
+                credit = CreditText(s, o.client, out var creditTone),
+                creditTone = creditTone,
+                tender = o.rivalCut != null ? $"Put out to tender: a rival quoted {Js.S(JsMath.Round(o.rivalCut.Value * 1000) / 10)}% less, so the renewal is priced to match. Decline and the contract ends with its term." : null,
             };
         }
 
@@ -241,7 +263,7 @@ namespace WareFlow.Sim.UiModel
                     choice = choice,
                     label = name,
                     sla = $"{Js.S(JsMath.Round(t.sla * 100))}% on time",
-                    pay = $"${Js.S(t.rateIn)} in · ${Js.S(t.rateOut)} out",
+                    pay = $"{FixedText(t)}${Js.S(t.rateIn)} in · ${Js.S(t.rateOut)} out",
                     daily = Format.FmtMoney(ContractSystem.DailyValue(t)),
                 });
             }

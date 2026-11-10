@@ -585,15 +585,17 @@ namespace WareFlow.Game
             foreach (var sim in net.sites.Values) today += sim.state.economy.revenueToday - sim.state.economy.costsToday - sim.state.economy.penaltiesToday;
             today = JsMath.Round(today);
             int sites = net.sites.Count;
-            string k = $"{cash}|{today}|{sites}";
+            // where the bank freezes the account: lower in a career that keeps the real books (invoice finance)
+            double limit = Helpers.CreditLimit(s);
+            string k = $"{cash}|{today}|{sites}|{limit}";
             if (k == cashKey) return;
             cashKey = k;
             // overdrawn: what is left of the credit line before the bank freezes the account
-            string credit = cash < 0 ? $"{Format.FmtMoney(cash - Balance.CREDIT_LIMIT)} of {Format.FmtMoney(-Balance.CREDIT_LIMIT)} credit left" : "";
+            string credit = cash < 0 ? $"{Format.FmtMoney(cash - limit)} of {Format.FmtMoney(-limit)} credit left" : "";
             cashValue.text = Format.FmtMoney(cash);
             // TopBar.module.css .cashNeg: the figure in dark red on the red wash
             cashValue.style.color = cash < 0 ? Theme.Red700 : Theme.Ink900;
-            cashSub.text = cash < 0 ? $"{Format.FmtMoney(cash - Balance.CREDIT_LIMIT, compact: true)} credit left" : "";
+            cashSub.text = cash < 0 ? $"{Format.FmtMoney(cash - limit, compact: true)} credit left" : "";
             BarUi.Show(cashSub, cash < 0);
             cashChip.style.backgroundColor = cash < 0 ? Theme.Red100 : Theme.Ink50;
             Theme.Border(cashChip, cash < 0 ? StyleTb.CashNegLine : Theme.Ink150);
@@ -1095,6 +1097,7 @@ namespace WareFlow.Game
                 case NotificationLink.staff: ShowTab(HudTab.staff); break;
                 case NotificationLink.performance: ShowTab(HudTab.performance); break;
                 case NotificationLink.company: ShowTab(HudTab.company); break;
+                case NotificationLink.finance: ShowTab(HudTab.company); break;
             }
             confirmCancel = null;
             if (panelScroll != null) panelScroll.scrollOffset = Vector2.zero;

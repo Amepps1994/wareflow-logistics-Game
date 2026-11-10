@@ -12,7 +12,8 @@ namespace WareFlow.Sim
     ///
     ///   1. contracts + schedule + weather + events (+ warned incidents, booked forklift services, forklift hire)   2. trucks + yard tractor
     ///   3. docks (+ delay bookkeeping, the conveyors)   4. slotting, forklift tasks + forklifts
-    ///   5. staff + safety + morale + office   6. inventory   7. shipments   8. economy   9. metrics (+ progression)
+    ///   5. staff + safety + morale + office   6. inventory   7. shipments   8. economy (+ the real business's books)
+    ///   9. metrics (+ progression)
     ///  10. the traffic meter (read only: the heat map's record)
     ///
     /// Vehicle positions from the previous tick are kept so the renderer can interpolate between ticks (`alpha`).
@@ -95,6 +96,7 @@ namespace WareFlow.Sim
             InventorySystem.Run(ctx);
             ShipmentSystem.Run(ctx);
             EconomySystem.Run(ctx);
+            BusinessSystem.Run(ctx);
             MetricsSystem.Run(ctx);
             ProgressionSystem.Run(ctx);
             TrafficMeter.Run(ctx);

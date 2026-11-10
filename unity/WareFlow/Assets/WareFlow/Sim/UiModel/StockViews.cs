@@ -134,7 +134,7 @@ namespace WareFlow.Sim.UiModel
                 string when = pending.eta > s.time ? $"arrives in about {Js.S(Math.Max(1, JsMath.Round(Format.GameMinutes(pending.eta - s.time))))} min" : "is at the site now";
                 return $"{pending.id} already brings it and {when}.";
             }
-            if (Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.reorderFee) is string broke) return $"Reordering it costs ${Js.S(ECONOMY.reorderFee)}. {broke}";
+            if (Blockers.CreditBlocker(s, ECONOMY.reorderFee) is string broke) return $"Reordering it costs ${Js.S(ECONOMY.reorderFee)}. {broke}";
             return null;
         }
     }

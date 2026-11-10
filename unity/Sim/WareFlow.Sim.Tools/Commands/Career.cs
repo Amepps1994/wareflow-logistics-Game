@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using WareFlow.Sim.Config;
+using WareFlow.Sim.UiModel;
 
 namespace WareFlow.Sim.Tools
 {
@@ -15,6 +17,8 @@ namespace WareFlow.Sim.Tools
     ///
     ///   career [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide|defaults]
     ///          [grow|save|expand|hybrid] [network] [--player=forecast] [--save=&lt;file&gt;] [--trace=&lt;d&gt;:&lt;h&gt;-&lt;d&gt;:&lt;h&gt;]
+    ///          [--business]   (the real business's books: each report adds the debtors and the bank's limit, and the end
+    ///                          prints every month's profit and loss account)
     /// </summary>
     public static class Career
     {
@@ -25,13 +29,14 @@ namespace WareFlow.Sim.Tools
             var rawArgv = a.all;
             string saveOut = rawArgv.FirstOrDefault(x => x.StartsWith("--save=", StringComparison.Ordinal))?.Substring(7);
             bool forecastPlayer = rawArgv.Contains("--player=forecast");
+            bool business = rawArgv.Contains("--business");
             // `--trace=1:23.5-2:3`: snapshots every ten game minutes from day 1 23:30 to day 2 03:00 (as day × 24 + hour)
             double[] traceWin = rawArgv.FirstOrDefault(x => x.StartsWith("--trace=", StringComparison.Ordinal))?.Substring(8).Split('-').Select(x =>
             {
                 var p = x.Split(':').Select(Args.Number).ToArray();
                 return p[0] * 24 + (p.Length > 1 ? p[1] : 0);
             }).ToArray();
-            var argv = rawArgv.Where(x => !x.StartsWith("--save=", StringComparison.Ordinal) && !x.StartsWith("--player=", StringComparison.Ordinal) && !x.StartsWith("--trace=", StringComparison.Ordinal)).ToArray();
+            var argv = rawArgv.Where(x => !x.StartsWith("--save=", StringComparison.Ordinal) && !x.StartsWith("--player=", StringComparison.Ordinal) && !x.StartsWith("--trace=", StringComparison.Ordinal) && x != "--business").ToArray();
             string Arg(int i) => i < argv.Length ? argv[i] : null;
             double hours = Args.NumberOrMissing(Arg(0), 48);
             int seed = (int)Args.NumberOr(Arg(1), 20481);
@@ -43,7 +48,7 @@ namespace WareFlow.Sim.Tools
             bool expand = Arg(6) == "expand" || hybrid;
             bool saveForSite = Arg(6) == "save" || expand;
 
-            var first = InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = seed, unit = start == "unit" });
+            var first = InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = seed, unit = start == "unit", business = business });
             // the site network, as the game runs a career (null: the first site's simulation on its own)
             var net = expand || Arg(7) == "network" ? new Network(new List<GameState> { first }) : null;
             var home = net != null ? net.Active : new Simulation(first);
@@ -98,6 +103,7 @@ namespace WareFlow.Sim.Tools
                     else home.DrainEffects();
                 }
                 player.HandleEvents();
+                if (business) WatchFees(St());
                 if (St().progress.level > levelAt.Count)
                 {
                     levelAt[St().progress.level] = St().time;
@@ -215,6 +221,7 @@ namespace WareFlow.Sim.Tools
                         .ToList()
                         .Sorted((x, y) => Math.Abs(y.Value) - Math.Abs(x.Value))
                         .Select(kv => $"{kv.Key} {(kv.Value > 0 ? "+" : "")}{Js.Fixed(kv.Value, 1)}"));
+                    if (business) Console.WriteLine(BusinessLine(Sims().Select(x => x.state).ToList(), St()));
                     Console.WriteLine($"{string.Join(" ", row)}  {(late.Length > 0 ? $"late today: {late}" : "")}  util fl {S(JsMath.Round(MetricsSystem.ForkliftUtilization(St()) * 100))}% dk {S(JsMath.Round(MetricsSystem.DockUtilization(St()) * 100))}%{(rep.Length > 0 ? $"  rep today: {rep}" : "")}");
                     foreach (var l in log) Console.WriteLine(l);
                     log.Clear();
@@ -271,6 +278,7 @@ namespace WareFlow.Sim.Tools
                 Console.WriteLine(Stretches(majorAt, "new choices besides offers (cards, levels, upgrades or a size in reach)"));
             }
             Console.WriteLine($"final: cash ${S(JsMath.Round(St().economy.cash))}, reputation {Js.Fixed(St().reputation, 1)}, on-time {Js.Fixed(MetricsSystem.OnTimeRate(St()) * 100, 1)}%");
+            if (business) BusinessReport(Sims().Select(x => x.state).ToList(), St());
             {
                 var t = Totals();
                 var e = home.state.economy;
@@ -310,6 +318,64 @@ namespace WareFlow.Sim.Tools
             }
             Console.WriteLine($"done in {Js.Fixed(t0.Elapsed.TotalSeconds, 0)}s real");
             return 0;
+        }
+
+        /// <summary>One-off fees by kind over the run (the ledger's fee lines as they arrive), for the --business report.</summary>
+        static readonly Dictionary<string, double> fees = new Dictionary<string, double>();
+        static LedgerEntry lastSeen;
+
+        static void WatchFees(GameState s)
+        {
+            var l = s.economy.ledger;
+            int i = l.Count - 1;
+            while (i >= 0 && !ReferenceEquals(l[i], lastSeen)) i--;
+            for (int k = i + 1; k < l.Count; k++)
+            {
+                var x = l[k];
+                if (x.kind != LedgerKind.fee && x.kind != LedgerKind.cost) continue;
+                string key = $"{x.kind} {x.label.Split(':')[0].Split(' ')[0]}";
+                fees[key] = fees.Get(key) - x.amount;
+            }
+            if (l.Count > 0) lastSeen = l[l.Count - 1];
+        }
+
+        /// <summary>The real books at a report: debtors (overdue), the bank's limit, vacancies and people leaving.</summary>
+        static string BusinessLine(List<GameState> states, GameState lead)
+        {
+            var b = lead.progress.business;
+            double owed = 0, overdue = BusinessViews.Overdue(b, lead.time);
+            foreach (var x in b.invoices) if (BusinessViews.Owing(x)) owed += Math.Max(0, x.Net);
+            int vacancies = 0, leaving = 0, agency = 0;
+            foreach (var s in states)
+            {
+                vacancies += s.staffing.vacancies?.Count ?? 0;
+                foreach (var m in s.staff.ValuesInPlace)
+                {
+                    if (m.leavesAt != null) leaving++;
+                    if (m.agency == true && !m.dismissed) agency++;
+                }
+            }
+            return $"  books: debtors ${S(JsMath.Round(owed))} (overdue ${S(JsMath.Round(overdue))}), bank limit ${S(JsMath.Round(Helpers.CreditLimit(lead)))}, vacancies {vacancies}, agency {agency}, resigned {leaving}, pay x{Js.Fixed(b.wageIndex, 3)} prices x{Js.Fixed(b.priceIndex, 3)}";
+        }
+
+        /// <summary>Every month's profit and loss account, and the clients' troubles.</summary>
+        static void BusinessReport(List<GameState> states, GameState lead)
+        {
+            var b = lead.progress.business;
+            int now = League.MonthOf(lead.day);
+            foreach (var m in b.months)
+            {
+                var v = BusinessViews.Month(states, b, m.month, m.month == now);
+                Console.WriteLine($"month {v.title} ({v.progress}): revenue ${S(JsMath.Round(v.revenue))}, EBITDA ${S(JsMath.Round(v.ebitda))}, operating profit ${S(JsMath.Round(v.profit))} ({(v.margin != null ? S(v.margin.Value) + "%" : "-")}), pallets {v.pallets}");
+                foreach (var l in v.lines)
+                    if (l.row != PnlRow.head && l.amount != 0) Console.WriteLine($"    {l.label.PadRight(46)} {l.value.PadLeft(10)}{(l.share != null ? "  " + l.share : "")}");
+            }
+            if (b.clients != null)
+                foreach (var kv in b.clients) Console.WriteLine($"client trouble: {kv.Key} trouble at {(kv.Value.troubleAt != null ? Format.ClockString(kv.Value.troubleAt.Value) + " d" + Format.DayOf(kv.Value.troubleAt.Value) : "-")}, failed {(kv.Value.failedAt != null ? "d" + Format.DayOf(kv.Value.failedAt.Value) : "-")}, owed ${S(kv.Value.owed ?? 0)}");
+            var acc = BusinessViews.Accounts(states, lead.progress, lead);
+            foreach (var r in acc.margins) Console.WriteLine($"client margin: {r.client.PadRight(24)} billed ${S(r.billed)} credits ${S(r.credits)} costs ${S(r.costs)} margin ${S(r.margin)} ({(r.share != null ? S(r.share.Value) + "%" : "-")}) pallets {r.pallets}");
+            foreach (var k in acc.kpis) Console.WriteLine($"kpi: {k.label}: {k.value}");
+            foreach (var kv in fees.OrderByDescending(kv => kv.Value)) Console.WriteLine($"ledger {kv.Key}: ${S(JsMath.Round(kv.Value))}");
         }
     }
 }

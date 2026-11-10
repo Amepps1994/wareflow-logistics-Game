@@ -178,7 +178,7 @@ namespace WareFlow.Sim
     // -----------------------------------------------------------------------------------------------------------------
 
     /// <summary>What a client contract asks for and pays. Fixed for a term; a renewal can change it.</summary>
-    public sealed class ContractTerms
+    public sealed partial class ContractTerms
     {
         /// <summary>Deliveries (inbound trucks) and orders (outbound trucks) per day, on average.</summary>
         public double inPerDay;
@@ -269,7 +269,7 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string answer;
     }
 
-    public sealed class ContractOffer
+    public sealed partial class ContractOffer
     {
         /// <summary>OF-12…</summary>
         public string id;

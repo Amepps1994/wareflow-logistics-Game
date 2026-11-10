@@ -229,7 +229,7 @@ namespace WareFlow.Game
             var truck = p.loc is PalletOnTruck pt ? s.trucks[pt.truckId] : null;
             if (p.damaged && (!(p.loc is PalletOnTruck) || (truck != null && Helpers.IsDockedStatus(truck))))
             {
-                string broke = Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RepackCost(s));
+                string broke = Blockers.CreditBlocker(s, EventSystem.RepackCost(s));
                 o.Add(new Order
                 {
                     id = "repack",
@@ -244,7 +244,7 @@ namespace WareFlow.Game
             {
                 var task = Has(p.taskId) ? s.tasks[p.taskId] : null;
                 bool booked = task != null && task.type == TaskType.recount;
-                string broke = booked ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RecountCost(s));
+                string broke = booked ? null : Blockers.CreditBlocker(s, EventSystem.RecountCost(s));
                 // standing in the racks a forklift counts it; picked for an order or on the move, the records are fixed at once
                 bool scan = task == null && p.loc is PalletInSlot ps && GetLayout(s).slots[ps.slotId]?.kind == SlotKind.rack;
                 o.Add(new Order
@@ -283,7 +283,7 @@ namespace WareFlow.Game
             {
                 bool repairing = Helpers.DockRepairing(s, d);
                 // past the credit line the command refuses it: the button says why instead of offering it
-                string broke = repairing ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.DockRepairCost(s));
+                string broke = repairing ? null : Blockers.CreditBlocker(s, EventSystem.DockRepairCost(s));
                 o.Add(new Order
                 {
                     id = "repair",
@@ -338,7 +338,7 @@ namespace WareFlow.Game
                 return o;
             }
             int others = s.docks.CountWhere(x => x != d && x.conveyor == null);
-            string broke = Blockers.CreditBlocker(Helpers.CreditLeft(s), Conveyors.CONVEYOR.fitCost);
+            string broke = Blockers.CreditBlocker(s, Conveyors.CONVEYOR.fitCost);
             o.Add(new Order
             {
                 id = "conveyor:fit",

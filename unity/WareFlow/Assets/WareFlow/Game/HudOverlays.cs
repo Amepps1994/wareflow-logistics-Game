@@ -1234,6 +1234,7 @@ namespace WareFlow.Game
             [NotificationLink.staff] = "Open staff",
             [NotificationLink.performance] = "Open performance",
             [NotificationLink.company] = "Open company",
+            [NotificationLink.finance] = "Open the accounts",
         };
 
         /// <summary>
@@ -1331,6 +1332,8 @@ namespace WareFlow.Game
                 case NotificationLink.staff: ShowTab(HudTab.staff); break;
                 case NotificationLink.performance: ShowTab(HudTab.performance); break;
                 case NotificationLink.company: ShowTab(HudTab.company); break;
+                // the real business's accounts open the Company tab, where they are kept (HudFinance)
+                case NotificationLink.finance: ShowTab(HudTab.company); break;
             }
         }
 

@@ -35,8 +35,11 @@ namespace WareFlow.Sim.Systems
             double dt = ctx.dt;
             var e = s.economy;
             int forklifts = s.forklifts.Count;
+            // the real books (Config/Business) run the building and the forklifts as rent, rates, bills and leases of their
+            // own (BusinessSystem): only the chargers' electricity is left to book here
+            bool real = Business.On(s);
             // a bigger building costs more to run; accountants in the office negotiate some of it away
-            double perSecond = (forklifts * ECONOMY.forkliftPerHour + Warehouse.FacilityPerHour(s, ECONOMY.facilityPerHour)) / GAME_HOUR;
+            double perSecond = real ? 0 : (forklifts * ECONOMY.forkliftPerHour + Warehouse.FacilityPerHour(s, ECONOMY.facilityPerHour)) / GAME_HOUR;
             double cut = OfficeEffects.Of(s).costCut;
             if (cut > 0 && s.office != null) s.office.costSavedToday += perSecond * cut * dt;
             e.costAccumulator += perSecond * (1 - cut) * dt;
@@ -48,13 +51,19 @@ namespace WareFlow.Sim.Systems
                 e.cash -= amount;
                 e.costsToday += amount;
                 e.costsTotal += amount;
+                string label = real ? "Electricity: forklift charging" : "Facility, equipment & energy";
+                if (real)
+                {
+                    var lines = BusinessSystem.Biz(s).lines;
+                    lines[BizLine.energy] = lines.Get(BizLine.energy) + amount;
+                }
                 var last = e.ledger.Last();
-                if (last != null && last.kind == LedgerKind.cost && last.label == "Facility, equipment & energy" && s.time - last.t < 60)
+                if (last != null && last.kind == LedgerKind.cost && last.label == label && s.time - last.t < 60)
                 {
                     last.amount -= amount;
                     last.t = s.time;
                 }
-                else Helpers.AddLedger(ctx, LedgerKind.cost, -amount, "Facility, equipment & energy");
+                else Helpers.AddLedger(ctx, LedgerKind.cost, -amount, label);
             }
 
             if (s.tick % 30 == 3)
@@ -96,6 +105,8 @@ namespace WareFlow.Sim.Systems
             int day = Format.DayOf(s.time);
             if (day > s.day)
             {
+                // the real books close the day first (invoices, payroll, bills, a month's rent ahead): into the day's record
+                if (Business.On(s)) BusinessSystem.CloseDay(ctx, s.day, day);
                 e.days.Add(new DayRecord
                 {
                     day = s.day,
@@ -176,7 +187,7 @@ namespace WareFlow.Sim.Systems
                 Helpers.Record(ctx, NotificationSeverity.info, $"Day {day} begins", "Daily counters have been reset.");
             }
 
-            if (!s.gameOver && e.cash < CREDIT_LIMIT)
+            if (!s.gameOver && e.cash < Helpers.CreditLimit(s))
             {
                 // the player's opt-in rescue: once a career, the bank lends enough to carry on
                 if (s.rescueLoanOn && s.progress.loan == null)
@@ -209,7 +220,7 @@ namespace WareFlow.Sim.Systems
                 ctx,
                 NotificationSeverity.critical,
                 "The bank's rescue loan",
-                $"Cash fell below the {Format.FmtMoney(CREDIT_LIMIT)} credit line, so the bank has lent {Format.FmtMoney(amount)} to keep WareFlow going. {Format.FmtMoney(total)} is owed back, {Js.S(JsMath.Round(LOAN.repayShare * 100))}% of each day's takings until it is repaid. This is the only rescue a career gets: below the line again, it ends.",
+                $"Cash fell below the {Format.FmtMoney(Helpers.CreditLimit(s))} credit line, so the bank has lent {Format.FmtMoney(amount)} to keep WareFlow going. {Format.FmtMoney(total)} is owed back, {Js.S(JsMath.Round(LOAN.repayShare * 100))}% of each day's takings until it is repaid. This is the only rescue a career gets: below the line again, it ends.",
                 null,
                 true,
                 NotificationLink.performance);

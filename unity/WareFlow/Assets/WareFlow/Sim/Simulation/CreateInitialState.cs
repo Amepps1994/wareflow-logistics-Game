@@ -21,6 +21,8 @@ namespace WareFlow.Sim
         public bool unit;
         /// <summary>How hard the career plays (DIFFICULTY); null or Standard: as it always was.</summary>
         public Difficulty? difficulty;
+        /// <summary>Keep the real books (Config/Business): invoices on terms, rent and bills, recruitment; false: the classic economy.</summary>
+        public bool business;
     }
 
     public sealed class SiteOpening
@@ -601,6 +603,12 @@ namespace WareFlow.Sim
             }
             // the day shift's crew at their posts: FL-01 and FL-02 keep their operators
             StaffSystem.CrewAtPosts(s, L, true);
+            // the real books open last, on the site as built: its opening clients priced the real way, the month paid ahead
+            if (opts.business)
+            {
+                BusinessSystem.Begin(s.progress, seed, s.day);
+                BusinessSystem.OpenSite(ctx, true);
+            }
             return s;
         }
 
@@ -711,6 +719,8 @@ namespace WareFlow.Sim
             s.staffing = StaffSystem.EmptyStaffing(L.docks.Count);
             WithSorters(s);
             StaffSystem.CrewAtPosts(s, L);
+            // a career that keeps the real books opens the site's: its opening clients priced the real way, the month paid ahead
+            if (Business.On(s)) BusinessSystem.OpenSite(ctx, true);
             return s;
         }
 

@@ -10,8 +10,10 @@ namespace WareFlow.Sim
     /// <summary>
     /// 'fee' is a one-off spend by decision (training, repairs, cancellation and reorder fees): it counts in the day's costs
     /// and in the fees as well. 'loan' is the rescue loan paid in and its repayments: money moved, neither revenue nor a cost.
+    /// The real business (Config/Business) adds 'receipt', a client paying an invoice, and 'payment', money out for what was
+    /// booked as a cost already or is paid ahead (payroll at midnight, the day's bills, a month's rent): money moved too.
     /// </summary>
-    public enum LedgerKind { revenue, cost, fee, penalty, purchase, loan }
+    public enum LedgerKind { revenue, cost, fee, penalty, purchase, loan, receipt, payment }
 
     /// <summary>How hard a career plays (Config.DIFFICULTY), chosen at New game.</summary>
     public enum Difficulty { relaxed, standard, demanding }
@@ -52,7 +54,7 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? xp;
     }
 
-    public sealed class Economy
+    public sealed partial class Economy
     {
         public double cash;
         public double revenueToday;
@@ -232,8 +234,8 @@ namespace WareFlow.Sim
 
     public enum NotificationSeverity { info, success, warning, critical }
 
-    /// <summary>Where a notification's button goes: the Contracts tab, or the goals list.</summary>
-    public enum NotificationLink { contracts, goals, upgrades, staff, performance, company }
+    /// <summary>Where a notification's button goes: the Contracts tab, the goals list, ... or the Finance tab (the real business).</summary>
+    public enum NotificationLink { contracts, goals, upgrades, staff, performance, company, finance }
 
     public sealed class GameNotification
     {

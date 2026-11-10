@@ -173,7 +173,7 @@ namespace WareFlow.Game
             var box = Ui.CardBox();
             var head = Ui.Row(8);
             var title = StylePa.Text("Hire a forklift", Theme.FsMeta, Theme.Ink900, 700, false);
-            bool affordable = cash - Sim.Config.Balance.CREDIT_LIMIT >= v.perDay;
+            bool affordable = cash - Helpers.CreditLimit(s) >= v.perDay;
             bool can = v.block == null && affordable;
             var b = StylePa.Btn($"Hire · {Format.FmtMoney(v.perDay)}/day", () => Order(() => cmd.HireForklift()), can ? StylePa.Kind.Secondary : StylePa.Kind.Ghost, can, v.block ?? (affordable ? null : "Past the credit line"));
             Ui.Kids(head, Ui.Grow(title), b);

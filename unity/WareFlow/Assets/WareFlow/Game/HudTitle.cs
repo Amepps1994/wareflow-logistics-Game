@@ -23,6 +23,9 @@ namespace WareFlow.Game
         (bool tutorial, string importPath)? replacing;
         /// <summary>New game's difficulty (DIFFICULTY) and its seed as typed (blank: a new one), for New game and Quick start alike.</summary>
         Difficulty newDifficulty = Difficulty.standard;
+
+        /// <summary>New game's books: the real business (Config/Business), the default from round 4, or the classic ones.</summary>
+        bool newBusiness = true;
         string newSeedText = "";
 
         /// <summary>The seed typed at New game: a whole number, or null for a new one.</summary>
@@ -375,6 +378,25 @@ namespace WareFlow.Game
                 diffBlurb.style.marginTop = 3;
                 diffBlurb.style.marginLeft = 78;
                 setup.Add(diffBlurb);
+                // the books: a real business's (invoices on terms, rent, payroll, recruitment) or the classic game's
+                var bizRow = Ui.Row(8);
+                bizRow.style.alignItems = Align.Center;
+                bizRow.style.marginTop = 8;
+                var bizLabel = Ui.T("Business", Theme.FsMeta, Theme.Ink500, false, false);
+                bizLabel.style.width = 70;
+                bizLabel.style.flexShrink = 0;
+                Ui.Kids(bizRow, bizLabel, Ui.Segmented(newBusiness, new[] { (true, "Real business"), (false, "Classic") }, v =>
+                {
+                    newBusiness = v;
+                    Refresh();
+                }));
+                setup.Add(bizRow);
+                var bizBlurb = Ui.T(newBusiness
+                    ? "Real books: clients pay their invoices on terms and some pay late, rent and payroll go out on time, pay rises every April, people resign and are recruited. The Company tab keeps the accounts."
+                    : "The classic game: every delivery is paid in cash at once, and the running costs are a single line.", Theme.FsCaption, Theme.Ink500);
+                bizBlurb.style.marginTop = 3;
+                bizBlurb.style.marginLeft = 78;
+                setup.Add(bizBlurb);
                 var seedRow = Ui.Row(8);
                 seedRow.style.alignItems = Align.Center;
                 seedRow.style.marginTop = 8;
@@ -551,7 +573,7 @@ namespace WareFlow.Game
                 return;
             }
             titleReplay = false;
-            runner.StartNew(tutorial, slot, NewSeed(), newDifficulty);
+            runner.StartNew(tutorial, slot, NewSeed(), newDifficulty, newBusiness);
             Refresh();
         }
 
@@ -562,7 +584,7 @@ namespace WareFlow.Game
             if (r.importPath != null) ImportInto(r.importPath, slot);
             else
             {
-                runner.StartNew(r.tutorial, slot, NewSeed(), newDifficulty);
+                runner.StartNew(r.tutorial, slot, NewSeed(), newDifficulty, newBusiness);
                 Refresh();
             }
         }

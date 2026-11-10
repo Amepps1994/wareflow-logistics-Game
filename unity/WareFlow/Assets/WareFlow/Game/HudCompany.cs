@@ -32,10 +32,14 @@ namespace WareFlow.Game
             var net = runner.Net;
             var ch = ElementsViews.Challenge(net.States, net.progress, s);
             if (ch != null) ChallengeSection(c, ch);
+            // the company's accounts, in a career that keeps the real books (HudFinance)
+            AccountsSections(c, s);
             // the league's table first (short, and it moves every day), then the programme, then the cabinet
             var league = LeagueSection(c, net, s);
             ResearchSection(c, s);
             if (league != null) TrophySection(c, league);
+            // a classic career's offer to keep real books (HudFinance)
+            RealBusinessOfferSection(c, s);
         }
 
         // ------------------------------------------------------------------------------------------------- challenge
