@@ -211,7 +211,14 @@ namespace WareFlow.Game
             var led = HallLed;
             Shader.SetGlobalVector(ID_HALL_CEIL, new Vector4(led.r * 0.12f, led.g * 0.12f, led.b * 0.12f, HALL_BOUNCE));
             Shader.SetGlobalVector(ID_HALL_WALL, new Vector4(led.r * 0.32f, led.g * 0.32f, led.b * 0.32f, HALL_LAMP_RADIANCE));
+            // the sunbeams: by day only (with the sun well up), on the presets that draw them
+            float beams = GraphicsQuality.Shafts ? HALL_DUST * Mathf.Clamp01((d.sunDir.y - 0.08f) * 6) * (1 - d.night) : 0;
+            Shader.SetGlobalVector(ID_HALL_SHAFTS, new Vector4(beams, 0, 0, 0));
         }
+
+        /// <summary>How much of the sun the hall's dusty air scatters back towards the camera, per metre of sunbeam.</summary>
+        const float HALL_DUST = 0.01f;
+        static readonly int ID_HALL_SHAFTS = Shader.PropertyToID("_WfShafts");
 
         void ReleaseHallLight()
         {
