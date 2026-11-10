@@ -193,6 +193,8 @@ namespace WareFlow.Game
         void ClearVehicles()
         {
             truckViews.Clear();
+            signalViews.Clear();
+            drivers.Clear();
             forkliftViews.Clear();
             tractorView = null;
         }
@@ -210,8 +212,10 @@ namespace WareFlow.Game
             SyncTruckModels(s, alpha, dt);
             SyncTractor(s, alpha, dt);
             BeginSpots();
+            BeginRedZones();
             SyncForkliftModels(s, alpha, dt);
             EndSpots();
+            EndRedZones();
             SyncGateArms(s);
         }
 
@@ -289,6 +293,8 @@ namespace WareFlow.Game
                 bool beam = BeamsOn && t.motion != null && !t.motion.reverse;
                 if (v.beam.gameObject.activeSelf != beam) v.beam.gameObject.SetActive(beam);
                 v.SetLamps(TruckLampsOn(t));
+                // brake lights, indicators and the body on its springs (WorldVehicleSignals)
+                SyncSignals(v, t, s.time);
             }
             List<string> gone = null;
             foreach (var kv in truckViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);
@@ -298,6 +304,7 @@ namespace WareFlow.Game
                     Drop(truckViews[id].root);
                     foreach (var sh in truckViews[id].shades) Drop(sh);
                     truckViews.Remove(id);
+                    signalViews.Remove(id);
                 }
         }
 
@@ -312,9 +319,17 @@ namespace WareFlow.Game
             v.root.SetParent(dynamicRoot, false);
             v.body = new GameObject("body").transform;
             v.body.SetParent(v.root, false);
-            v.lamps = ShellWithLamps(v.body, m.body, m.bodyLit);
+            if (m.trailer != null)
+            {
+                v.trailer = new GameObject("trailer").transform;
+                v.trailer.SetParent(v.root, false);
+            }
+            // the shells ride on their springs (WorldVehicleSignals); the wheels stay on the ground
+            var sg = MakeSignals(v.body, v.trailer, t.kind);
+            signalViews[t.id] = sg;
+            v.lamps = ShellWithLamps(sg.sprung, m.body, m.bodyLit);
             AddWheels(v.body, m.wheels, v.wheels);
-            v.beam = Beam(v.body, TruckBeam(t.kind));
+            v.beam = Beam(sg.sprung, TruckBeam(t.kind));
             var spec = Sim.Config.Vehicles.TRUCK_SPECS[t.kind];
             float rearX;
             if (m.trailer != null)
@@ -328,14 +343,12 @@ namespace WareFlow.Game
                 v.shades.Add(GroundShade((float)spec.length, (float)spec.width));
                 rearX = (float)-(spec.links[0] + spec.rearOverhang) - 0.05f;
             }
-            Transform carrier = v.body;
+            Transform carrier = sg.sprung;
             if (m.trailer != null)
             {
-                v.trailer = new GameObject("trailer").transform;
-                v.trailer.SetParent(v.root, false);
-                v.trailerLamps = ShellWithLamps(v.trailer, m.trailer, m.trailerLit);
+                v.trailerLamps = ShellWithLamps(sg.trailerSprung, m.trailer, m.trailerLit);
                 AddWheels(v.trailer, m.trailerWheels, v.trailerWheels);
-                carrier = v.trailer;
+                carrier = sg.trailerSprung;
             }
             // the roller shutter, hung from the top of the rear opening (it rolls up by scaling towards there)
             var hang = new GameObject("shutter").transform;
@@ -347,6 +360,8 @@ namespace WareFlow.Game
             v.reverse = ReverseLight(carrier, rearX, m.trailer != null ? 1.55f : 1.3f, (float)spec.width);
             // the carrier's livery on the box's sides (WorldLivery)
             AddLivery(carrier, t.kind, c, dirt);
+            // brake lights and indicators on the shells (WorldVehicleSignals)
+            AddSignalLamps(sg, t.kind);
             return v;
         }
 
@@ -459,6 +474,8 @@ namespace WareFlow.Game
                     float along = mxs * Math.Cos(hd) + mzs * Math.Sin(hd) >= 0 ? SPOT_AHEAD : SPOT_BEHIND;
                     Spot(x + Mathf.Cos(fh) * along, z + Mathf.Sin(fh) * along, fh);
                 }
+                // the red zone lights either side while it is in use (WorldVehicleSignals)
+                if (atWork && f.status != ForkliftStatus.broken) RedZone(x, z, fh);
                 v.carriage.localPosition = new Vector3(-VehicleModels.MAST_X, fork - VehicleModels.MAST_Y, 0);
                 // the inner mast at half the carriage's lift, so the carriage always rides on its rails
                 v.inner.localPosition = new Vector3(0, VehicleModels.InnerLift(fork), 0);
