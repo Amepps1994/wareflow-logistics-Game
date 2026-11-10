@@ -191,7 +191,9 @@ namespace WareFlow.Game
         /// <summary>
         /// When the screen-space reflections run for the Graphics setting now (see <see cref="Preset.reflections"/>). On
         /// integrated graphics High runs none: in the rain they cost the Intel GPU about 2 ms a frame (the bench's 22:00 is in rain:
-        /// High 67 fps with them, 78 without, 2.2.0 98), most of what High lost there; Ultra still reflects.
+        /// High 67 fps with them, 78 without, 2.2.0 98), most of what High lost there; Ultra still reflects. (Round 5 tried
+        /// High reflecting at all times on dedicated cards, for the hall's sealed floor: on the dry floor it showed nothing a
+        /// picture could tell apart, so High still reflects only in the wet.)
         /// </summary>
         public static int Reflections
         {

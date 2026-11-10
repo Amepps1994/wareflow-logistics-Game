@@ -36,8 +36,10 @@ namespace WareFlow.Game
     ///  - B and A: the hall's lamp light and its daylight through the rooflights (WorldHallLight's light field), now on
     ///    every preset, so integrated graphics draw the hall's pools of light too.
     ///
-    /// Each frame something moved, the static field is copied and the things that move are drawn over it (one instanced
-    /// draw, SiteField.shader's Blobs pass): a 768 texel map over the site and its margin, about 20 cm a texel.
+    /// Whenever something has moved (at most 40 times a second), the static field is copied and the things that move are
+    /// drawn over it (one instanced draw, SiteField.shader's Blobs pass): a 768 texel map over the site and its margin,
+    /// about 20 cm a texel. It replaces the decals it stands for (none of them is drawn while it is on), so the GPU blends
+    /// less over the floor and the yard than before, for a texture read a pixel.
     /// </summary>
     public sealed partial class WorldView
     {
@@ -68,7 +70,9 @@ namespace WareFlow.Game
         float fieldSize;
         /// <summary>The last frame's things (how many and a checksum of where they stand): the field is drawn again only when they change.</summary>
         int fieldDrawnCount = -1;
-        float fieldDrawnSum = float.NaN;
+        float fieldDrawnSum = float.NaN, fieldDrawnAt = float.NegativeInfinity;
+        /// <summary>How many times a second, at most, the things that move are drawn into the field again.</summary>
+        const float FIELD_RATE = 40;
         /// <summary>The ground-level contact shadows now drawn into the field (their decals switched off).</summary>
         readonly List<MeshRenderer> fieldContacts = new List<MeshRenderer>();
         /// <summary>The yard's lamps whose light the field carries (each pool and the lamp's height over it).</summary>
@@ -143,13 +147,18 @@ namespace WareFlow.Game
                 fieldDirty = false;
                 fieldFresh = true;
             }
-            float sum = GatherFieldBlobs();
-            if (fieldFresh || blobCount != fieldDrawnCount || sum != fieldDrawnSum)
+            // (at most FIELD_RATE times a second: a forklift moves a few centimetres between, well inside its shade's soft edge)
+            if (fieldFresh || Time.unscaledTime - fieldDrawnAt >= 1f / FIELD_RATE)
             {
-                DrawFieldMovers();
-                fieldDrawnCount = blobCount;
-                fieldDrawnSum = sum;
-                fieldFresh = false;
+                float sum = GatherFieldBlobs();
+                if (fieldFresh || blobCount != fieldDrawnCount || sum != fieldDrawnSum)
+                {
+                    DrawFieldMovers();
+                    fieldDrawnCount = blobCount;
+                    fieldDrawnSum = sum;
+                    fieldFresh = false;
+                    fieldDrawnAt = Time.unscaledTime;
+                }
             }
             // x on; y the share of the sun it takes too (Low has no shadow map); z the yard's lamps lit through it; w the hall floor's height
             bool noShadowMap = !GraphicsQuality.Of(GameSettings.Graphics).shadows;
