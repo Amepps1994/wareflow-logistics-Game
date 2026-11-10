@@ -128,6 +128,10 @@ namespace WareFlow.Sim.Systems
             EventKind.inventoryMismatch, EventKind.earlyArrival, EventKind.peakSurge, EventKind.damagedPallet,
         };
 
+        /// <summary>What the research programme does to a card's weight in the draw (ResearchSystem): 1 for every card until a project changes it.</summary>
+        static double ResearchWeight(GameState s, EventKind k) =>
+            k == EventKind.damagedPallet ? ResearchSystem.DamagedWeight(s) : k == EventKind.forkliftBreakdown ? ResearchSystem.BreakdownWeight(s) : k == EventKind.rushOrder ? ResearchSystem.RushWeight(s) : 1;
+
         static double Weight(EventKind k)
         {
             switch (k)
@@ -164,7 +168,7 @@ namespace WareFlow.Sim.Systems
             for (int attempt = 0; attempt < 4; attempt++)
             {
                 // grouped storage keeps each product together, so stock goes missing (or uncounted) less often
-                var kind = Rng.WeightedPick(s, kinds, k => Weight(k) * (k == EventKind.inventoryMismatch ? mismatch * (s.slotting?.strategy == SlottingStrategy.grouped ? 0.4 : 1) : 1));
+                var kind = Rng.WeightedPick(s, kinds, k => Weight(k) * (k == EventKind.inventoryMismatch ? mismatch * (s.slotting?.strategy == SlottingStrategy.grouped ? 0.4 : 1) : 1) * ResearchWeight(s, k));
                 var ev = BuildEvent(ctx, kind);
                 if (caught) return null;
                 if (ev != null)

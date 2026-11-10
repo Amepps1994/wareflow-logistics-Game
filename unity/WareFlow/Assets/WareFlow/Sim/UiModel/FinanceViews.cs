@@ -115,6 +115,8 @@ namespace WareFlow.Sim.UiModel
             if (x == null || x.kind != LedgerKind.revenue || string.IsNullOrEmpty(x.label)) return false;
             string l = x.label;
             if (l.StartsWith("Goal: ", StringComparison.Ordinal) || l.StartsWith("Milestone: ", StringComparison.Ordinal) || l == "Mission: first shift") return true;
+            // the trade league's prizes and awards (Network.CheckLeague)
+            if (l.StartsWith(LeagueSystem.PRIZE, StringComparison.Ordinal)) return true;
             if (l.StartsWith("Peak season bonus (grade ", StringComparison.Ordinal) && l.EndsWith(")", StringComparison.Ordinal)) return true;
             const string head = "Day ", tail = " target";
             if (l.Length <= head.Length + tail.Length || !l.StartsWith(head, StringComparison.Ordinal) || !l.EndsWith(tail, StringComparison.Ordinal)) return false;
