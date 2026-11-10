@@ -33,7 +33,7 @@ namespace WareFlow.Game
             (HudTab.performance, "Performance", "Money, on-time record and where time went"),
             (HudTab.goals, "Goals", "Career goals and their rewards"),
             (HudTab.schedule, "Dock schedule", "Booked arrivals you can move to quieter quarter-hours"),
-            (HudTab.company, "Company", "The research programme, the trade league against rival firms, and your trophies"),
+            (HudTab.company, "Company", "The company's accounts (a real business), the research programme, the trade league against rival firms, and your trophies"),
         };
 
         readonly Dictionary<HudTab, (Button button, Label badge)> tabButtons = new Dictionary<HudTab, (Button, Label)>();
