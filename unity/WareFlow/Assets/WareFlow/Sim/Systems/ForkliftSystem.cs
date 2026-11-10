@@ -1134,6 +1134,8 @@ namespace WareFlow.Sim.Systems
             f.carried = null;
             f.movesToday++;
             s.metrics.moveStamps.Add(s.time);
+            // a crew on the pallet bonus earns it (PolicySystem)
+            PolicySystem.PalletMoved(ctx);
             var wp = Helpers.PalletWorldPos(s, L, p);
             // a pallet landing on a rack's wire deck rings differently from one set down on the floor or in a trailer
             bool onRack = !string.IsNullOrEmpty(task.destSlot) && L.slots[task.destSlot]?.kind == SlotKind.rack;

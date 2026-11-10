@@ -119,7 +119,8 @@ namespace WareFlow.Sim.Systems
             bool trained = HasSafetyTraining(s);
             foreach (var m in StaffSystem.Members(s))
             {
-                if (!Afoot(m.status) || s.time - (m.nearMissAt ?? -1e9) < SAFETY.cooldown) continue;
+                // (shorter while a crew on the pallet bonus is rushing: PolicySystem)
+                if (!Afoot(m.status) || s.time - (m.nearMissAt ?? -1e9) < PolicySystem.NearMissCooldown(s)) continue;
                 // someone who saw the forklift coming and stopped in good time is doing the right thing: the close call is
                 // a forklift already within arm's reach as they pull up short, or one passing them close while they move
                 bool stoppedShort = !string.IsNullOrEmpty(m.yieldTo) && (m.yieldSince ?? -1) >= s.time - ctx.dt;

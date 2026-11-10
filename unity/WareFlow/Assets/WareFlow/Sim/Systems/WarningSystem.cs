@@ -114,7 +114,8 @@ namespace WareFlow.Sim.Systems
         static EventKind? PickKind(GameState s, int day)
         {
             var kinds = new List<(EventKind kind, double weight)>();
-            if (StaffSystem.Members(s).Any(m => StaffRoles.IsFloor(m.role) && !m.dismissed)) kinds.Add((EventKind.sickCall, WARN.sickWeight));
+            // (more sick calls at a site paying below the market, fewer above it: Config.Pay)
+            if (StaffSystem.Members(s).Any(m => StaffRoles.IsFloor(m.role) && !m.dismissed)) kinds.Add((EventKind.sickCall, WARN.sickWeight * Pay.Of(s).sick));
             if (s.docks.Count >= 2) kinds.Add((EventKind.dockWorks, WARN.worksWeight));
             if (s.chargers.Count > 0) kinds.Add((EventKind.powerLimit, WARN.powerWeight));
             double total = 0;

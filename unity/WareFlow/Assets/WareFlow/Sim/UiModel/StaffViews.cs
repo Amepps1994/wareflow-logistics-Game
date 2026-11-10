@@ -406,7 +406,7 @@ namespace WareFlow.Sim.UiModel
             }
             double minutes = Format.GameMinutes(next.at - s.time);
             double rate = 0;
-            foreach (var m in here) rate += MemberWage(m);
+            foreach (var m in here) rate += Pay.Wage(s, m);
             var roster = new List<RosterRow>();
             foreach (var d in SHIFTS)
                 roster.Add(new RosterRow
@@ -510,7 +510,7 @@ namespace WareFlow.Sim.UiModel
             v.roleLabel = ROLE_LABEL[m.role];
             v.shiftLabel = $"{SHIFT_BY_ID[m.shift].label} shift";
             v.hours = ShiftHours(m.shift);
-            v.wage = JsMath.Round(MemberWage(m) * 100) / 100;
+            v.wage = JsMath.Round(Pay.Wage(s, m) * 100) / 100;
             v.onSiteFor = mins < 0 ? "—" : Format.FmtDuration(mins);
             v.dismissed = m.dismissed ? $"Taken off the roster: {(mins < 0 ? "at home" : "goes home at the end of this visit")}. Enlarging the shift again within a day brings them back before anyone new is hired." : null;
             v.officeText = Config.Office.IsOfficeRole(m.role) ? Config.Office.OFFICE_ROLE_DEFS[StaffRoles.AsOffice(m.role)].does : null;

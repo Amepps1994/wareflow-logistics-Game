@@ -540,6 +540,7 @@ namespace WareFlow.Game
             }
 
             Roster(c, v);
+            PaySection(c, s);
             OfficeSection(c, v);
             TrainingSection(c, v);
         }

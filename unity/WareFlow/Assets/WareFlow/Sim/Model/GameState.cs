@@ -100,5 +100,7 @@ namespace WareFlow.Sim
         public MaintenanceRecord maintenance = new MaintenanceRecord();
         /// <summary>Incidents the site is warned of ahead of time (systems/WarningSystem); missing while none is coming.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public WarningBook warnings;
+        /// <summary>How the player runs the site: pay, the pallet bonus, energy and charging (Model/Policy); missing while all are as built.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public SitePolicy policy;
     }
 }
