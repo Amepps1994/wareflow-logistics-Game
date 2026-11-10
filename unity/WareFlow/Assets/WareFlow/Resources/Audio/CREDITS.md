@@ -172,6 +172,24 @@ Loop: the roads beyond the site, louder by the interstate on the Regional site. 
 
 <!-- end of traffic sounds -->
 
+<!-- world 5 sounds: made by scripts/build-audio-world5.py -->
+
+## gulls.mp3 (CC0 1.0)
+
+Loop: gulls calling over the site by day. High-passed at 420 Hz and low-passed at 7 kHz (the harbour's water and boats taken out), cut from the recording's quieter middle into a seamless 22 s loop.
+
+- "Gulls on the Harbor (BigSoundBank #2573)" by Joseph Sardin (BigSoundBank), CC0 1.0: https://bigsoundbank.com/gulls-on-the-harbor-s2573.html.
+  Downloaded from https://bigsoundbank.com/UPLOAD/ogg/2573.ogg (SHA-256 356913aa0ffcbaa5860436981b4193aa73c168730f2b1b29c53735d1f60e7073).
+
+## break-chatter.mp3 (CC0 1.0)
+
+Loop: people talking over their tea in the break area, heard indistinctly. Band-limited to 160 Hz to 2.2 kHz (so no word is made out) and cut into a seamless 18 s loop.
+
+- "Small Restaurant Conversations (BigSoundBank #3542)" by Joseph Sardin & Axeline T. (BigSoundBank), CC0 1.0: https://bigsoundbank.com/small-restaurant-conversations-s3542.html.
+  Downloaded from https://bigsoundbank.com/UPLOAD/ogg/3542.ogg (SHA-256 1cbe88a39f25646fa75b129beb75b1013ee295cc199b6794e71892469cf2863f).
+
+<!-- end of world 5 sounds -->
+
 ## Made by the game
 
 The rain on the yard, the rain drumming on the warehouse roof heard from inside, and the conveyors' rollers are not

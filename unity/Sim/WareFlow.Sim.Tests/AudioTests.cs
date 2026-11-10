@@ -329,6 +329,35 @@ namespace WareFlow.Sim.Tests
         }
 
         [Fact]
+        public void WorldPassFiveLoopsAreCutAsTheGamePlaysThemAndCredited()
+        {
+            // scripts/build-audio-world5.py makes the gulls and the break area's talk (world pass 5)
+            string py = null;
+            for (var d = new DirectoryInfo(AudioDir()); d != null; d = d.Parent)
+            {
+                var p = Path.Combine(d.FullName, "scripts", "build-audio-world5.py");
+                if (File.Exists(p))
+                {
+                    py = File.ReadAllText(p);
+                    break;
+                }
+            }
+            foreach (var f in Samples.WORLD5_FILES)
+            {
+                Assert.Contains(f, Samples.SampleFiles());
+                Assert.Contains(Credits.SOUND_CREDITS, c => c.file == f);
+            }
+            foreach (var f in Samples.WORLD5_LOOP_SECONDS.Keys) Assert.Contains(f, Samples.WORLD5_FILES);
+            if (py == null) return;
+            var m = Regex.Match(py, @"^LOOP = \{([^}]*)\}", RegexOptions.Multiline);
+            Assert.True(m.Success, "LOOP not found in scripts/build-audio-world5.py");
+            var built = new Dictionary<string, double>();
+            foreach (Match g in Regex.Matches(m.Groups[1].Value, @"'(\w+)': ([\d.]+)")) built[g.Groups[1].Value] = double.Parse(g.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(built["gulls"], Samples.WORLD5_LOOP_SECONDS["gulls"]);
+            Assert.Equal(built["chatter"], Samples.WORLD5_LOOP_SECONDS["break-chatter"]);
+        }
+
+        [Fact]
         public void LoopLengthsMatchWhatTheAudioBuildCuts()
         {
             // the original's scripts/build-audio.py, beside unity/ in the repository

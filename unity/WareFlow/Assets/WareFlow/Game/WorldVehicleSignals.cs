@@ -24,7 +24,7 @@ namespace WareFlow.Game
     public sealed partial class WorldView
     {
         /// <summary>Sounds the world's life makes (GameAudioLife plays them where they happen).</summary>
-        public enum LifeSound { airBrake, parkBrake, cabDoor, horn, leveller, chock }
+        public enum LifeSound { airBrake, parkBrake, cabDoor, horn, leveller, chock, scanBeep, levellerCross, pullAway, wings, barrier }
 
         /// <summary>This frame's life sounds, where they happened on the plan (GameAudio takes them each frame).</summary>
         public readonly List<(LifeSound id, double x, double z)> lifeEvents = new List<(LifeSound, double, double)>();
@@ -34,6 +34,7 @@ namespace WareFlow.Game
             // nobody is listening (no audio component): keep the list from growing
             if (lifeEvents.Count > 64) lifeEvents.Clear();
             lifeEvents.Add((id, x, z));
+            lifeCounts[(int)id]++;
         }
 
         sealed class TruckSignals

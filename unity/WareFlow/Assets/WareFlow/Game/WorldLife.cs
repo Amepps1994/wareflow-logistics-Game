@@ -321,6 +321,12 @@ namespace WareFlow.Game
                     }
                     else
                     {
+                        // the clatter of their wings as they go up together (GameAudioWorld5)
+                        if (f.birds.Count > 0)
+                        {
+                            var from = f.state == FlockState.perched ? f.birds[f.birds.Count / 2].perch : f.birds[f.birds.Count / 2].ground;
+                            LifeEvent(LifeSound.wings, from.x, -from.z);
+                        }
                         f.toGround = f.state == FlockState.perched;
                         f.state = FlockState.flying;
                         f.span = 16 + (float)f.rnd.NextDouble() * 12;

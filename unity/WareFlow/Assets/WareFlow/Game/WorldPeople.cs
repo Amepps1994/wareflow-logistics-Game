@@ -108,6 +108,8 @@ namespace WareFlow.Game
             public int seed;
             /// <summary>A forklift driver's eased look (WorldPeopleLife.DriverLook): head and chest yaw, head pitch, lean (degrees).</summary>
             public float lookYaw, lookPitch, chestYaw, lean;
+            /// <summary>A checker scanning a pallet at the door (their scanner beeps as each scan starts: GameAudioWorld5).</summary>
+            public bool scanning;
         }
 
         readonly Dictionary<string, PersonView> personViews = new Dictionary<string, PersonView>();
@@ -586,6 +588,10 @@ namespace WareFlow.Game
                 v.root.localPosition = new Vector3(x, y + bob, -z);
                 v.root.localRotation = Quaternion.Euler(0, (h + turn) * Mathf.Rad2Deg, 0);
                 var pose = work?.pose;
+                // a checker's scanner beeps as they scan each pallet at the door (the sort bench's scans are the simulation's own)
+                bool scanning = pose == WorkPose.scan && m.role == StaffRole.checker;
+                if (scanning && !v.scanning) LifeEvent(LifeSound.scanBeep, x, z);
+                v.scanning = scanning;
                 float nod = pose == WorkPose.scan && !calm ? Mathf.Sin((float)(s.time * SCAN_RATE) + NumberOf(m.id)) * SCAN_NOD : 0;
                 Pose(v, walking, seated, driver, desk, bench, pose, phase, nod, stride);
                 // the life in them (WorldPeopleLife): a driver's eyes on the way they go and on the forks; breathing, the
