@@ -269,7 +269,8 @@ namespace WareFlow.Sim.Systems
                     f.battery = Math.Min(100, f.battery + add);
                     double gained = f.battery - before;
                     if (c != null) c.energyToday += gained * 0.24;
-                    s.economy.costAccumulator += gained * ECONOMY.energyPerPercent;
+                    // (at the hour's price on a time-of-use contract: PolicySystem)
+                    s.economy.costAccumulator += PolicySystem.ChargeCost(s, gained);
                     if (f.battery >= target)
                     {
                         if (c != null) c.sessionsToday++;

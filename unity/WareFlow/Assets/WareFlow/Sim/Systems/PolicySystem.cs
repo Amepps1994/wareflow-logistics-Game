@@ -27,7 +27,91 @@ namespace WareFlow.Sim.Systems
             var p = s.policy;
             if (p == null) return;
             if (p.bonus != null && p.bonus.Count == 0) p.bonus = null;
-            if (p.pay == null && p.bonus == null && p.bonusToday == null && p.bonusDay == null && p.tariff == null && p.charging == null && p.energyDeltaToday == null && p.energyDay == null) s.policy = null;
+            if (p.pay == null && p.bonus == null && p.bonusToday == null && p.bonusDay == null && p.tariff == null && p.charging == null && p.energyDeltaToday == null && p.energyDay == null && p.tariffDay == null) s.policy = null;
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Energy and charging (Config.Energy)
+        // -------------------------------------------------------------------------------------------------------------
+
+        static bool Between(double h, double from, double to) => from <= to ? h >= from && h < to : h >= from || h < to;
+
+        /// <summary>The price of the chargers' power now against the flat rate (1 on the flat rate).</summary>
+        public static double EnergyRate(GameState s)
+        {
+            if (s.policy?.tariff != EnergyTariff.timeOfUse) return 1;
+            double h = Format.HourOf(s.time);
+            if (Between(h, Energy.ENERGY.nightFrom, Energy.ENERGY.nightTo)) return Energy.ENERGY.night;
+            if (Between(h, Energy.ENERGY.peakFrom, Energy.ENERGY.peakTo)) return Energy.ENERGY.peak;
+            return 1;
+        }
+
+        /// <summary>
+        /// What charging `percent` of a battery costs now (the flat rate times EnergyRate); off the flat rate the difference
+        /// is kept for the day (SitePolicy.energyDeltaToday), for the Upgrades tab.
+        /// </summary>
+        public static double ChargeCost(GameState s, double percent)
+        {
+            double flat = percent * ECONOMY.energyPerPercent;
+            double rate = EnergyRate(s);
+            if (rate == 1 || s.policy == null) return flat;
+            var p = s.policy;
+            int day = Format.DayOf(s.time);
+            if (p.energyDay != day)
+            {
+                p.energyDay = day;
+                p.energyDeltaToday = 0;
+            }
+            p.energyDeltaToday = (p.energyDeltaToday ?? 0) + flat * (rate - 1);
+            return flat * rate;
+        }
+
+        /// <summary>What the chargers' power cost today against the flat rate (+ dearer, − cheaper; 0 on the flat rate).</summary>
+        public static double EnergyDeltaToday(GameState s) => s.policy?.energyDay == Format.DayOf(s.time) ? s.policy.energyDeltaToday ?? 0 : 0;
+
+        /// <summary>
+        /// Below what charge a free forklift goes to a charger, by the charging rule: the setting's threshold as needed; topped
+        /// up overnight to ENERGY.topUpTo; and kept off the chargers through the evening peak unless below ENERGY.peakFloor.
+        /// </summary>
+        public static double RuleThreshold(GameState s, double threshold)
+        {
+            var rule = s.policy?.charging;
+            if (rule == null || rule == ChargeRule.asNeeded) return threshold;
+            double h = Format.HourOf(s.time);
+            if (Between(h, Energy.ENERGY.topUpFromHour, Energy.ENERGY.topUpToHour)) return Math.Max(threshold, Energy.ENERGY.topUpTo);
+            if (rule == ChargeRule.avoidPeak && Between(h, Energy.ENERGY.peakFrom, Energy.ENERGY.peakTo)) return Math.Min(threshold, Energy.ENERGY.peakFloor);
+            return threshold;
+        }
+
+        /// <summary>Change the energy contract: once a game day.</summary>
+        public static ServiceResult SetTariff(SimContext ctx, EnergyTariff tariff)
+        {
+            var s = ctx.s;
+            var now = s.policy?.tariff ?? EnergyTariff.flat;
+            if (now == tariff) return Fail($"The site is already on {(tariff == EnergyTariff.flat ? "the flat rate" : "time-of-use rates")}.");
+            int day = Format.DayOf(s.time);
+            if (s.policy?.tariffDay == day) return Fail("The energy contract was changed today already: the supplier allows one change a day.");
+            var p = Policy(s);
+            p.tariff = tariff == EnergyTariff.flat ? (EnergyTariff?)null : tariff;
+            p.tariffDay = day;
+            Tidy(s);
+            return Ok(tariff == EnergyTariff.flat
+                ? "Back on the flat rate: charging costs the same at any hour."
+                : $"On time-of-use rates: charging costs {Js.S(JsMath.Round(Energy.ENERGY.night * 100))}% of the flat rate overnight and {Js.S(JsMath.Round(Energy.ENERGY.peak * 100))}% at the evening peak ({Js.S(Energy.ENERGY.peakFrom)}:00–{Js.S(Energy.ENERGY.peakTo)}:00).");
+        }
+
+        /// <summary>Change the charging rule (at any time).</summary>
+        public static ServiceResult SetCharging(SimContext ctx, ChargeRule rule)
+        {
+            var s = ctx.s;
+            if ((s.policy?.charging ?? ChargeRule.asNeeded) == rule) return Fail("That is the charging rule already.");
+            Policy(s).charging = rule == ChargeRule.asNeeded ? (ChargeRule?)null : rule;
+            Tidy(s);
+            return Ok(rule == ChargeRule.asNeeded
+                ? "Forklifts charge as needed again."
+                : rule == ChargeRule.nightTopUp
+                    ? $"Forklifts top up overnight: below {Js.S(Energy.ENERGY.topUpTo)}% from {Js.S(Energy.ENERGY.topUpFromHour)}:00 to 0{Js.S(Energy.ENERGY.topUpToHour)}:00 a free one goes to charge."
+                    : $"Forklifts top up overnight and stay off the chargers from {Js.S(Energy.ENERGY.peakFrom)}:00 to {Js.S(Energy.ENERGY.peakTo)}:00 unless below {Js.S(Energy.ENERGY.peakFloor)}%.");
         }
 
         // -------------------------------------------------------------------------------------------------------------

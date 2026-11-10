@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using WareFlow.Sim.Config;
 using WareFlow.Sim.Systems;
 using static WareFlow.Sim.Config.Staff;
+using E = WareFlow.Sim.Config.Energy.ENERGY;
 
 namespace WareFlow.Sim.UiModel
 {
@@ -102,9 +103,42 @@ namespace WareFlow.Sim.UiModel
         public string betterHint;
     }
 
+    /// <summary>Upgrades → Warehouse → Energy and charging (Config.Energy).</summary>
+    public sealed class EnergyView
+    {
+        public EnergyTariff tariff;
+        public ChargeRule rule;
+        /// <summary>The price of power now, as a share of the flat rate, in words ("night rate, 55%").</summary>
+        public string now;
+        /// <summary>The chargers' power today at the flat rate, and what the contract made of it (+ dearer, − cheaper).</summary>
+        public double flatToday;
+        public double deltaToday;
+        /// <summary>Why the contract cannot change now (once a day), or null.</summary>
+        public string tariffBlock;
+        public string tariffText;
+        public string ruleText;
+    }
+
     /// <summary>The views of how the player runs a site (gameplay depth, round 3). Read-only.</summary>
     public static class PolicyViews
     {
+        public static EnergyView Energy(GameState s)
+        {
+            var v = new EnergyView { tariff = s.policy?.tariff ?? EnergyTariff.flat, rule = s.policy?.charging ?? ChargeRule.asNeeded };
+            double rate = PolicySystem.EnergyRate(s);
+            v.now = v.tariff == EnergyTariff.flat ? "flat rate" : rate < 1 ? $"night rate now, {Js.S(JsMath.Round(rate * 100))}%" : rate > 1 ? $"peak rate now, {Js.S(JsMath.Round(rate * 100))}%" : "day rate now, 100%";
+            double units = 0;
+            foreach (var c in s.chargers.ValuesInPlace) units += c.energyToday;
+            // the chargers count 0.24 of a unit a percent charged (ForkliftSystem), and a percent costs ECONOMY.energyPerPercent
+            v.flatToday = JsMath.Round(units / 0.24 * ECONOMY.energyPerPercent);
+            v.deltaToday = JsMath.Round(PolicySystem.EnergyDeltaToday(s));
+            v.tariffBlock = s.policy?.tariffDay == Format.DayOf(s.time) ? "Changed today already: one change a day." : null;
+            string pct(double x) => $"{Js.S(JsMath.Round(x * 100))}%";
+            v.tariffText = $"Time-of-use: {pct(E.night)} of the flat rate from {Js.S(E.nightFrom)}:00 to 0{Js.S(E.nightTo)}:00, {pct(E.peak)} from {Js.S(E.peakFrom)}:00 to {Js.S(E.peakTo)}:00, the flat rate in between. It pays when the batteries are charged overnight and kept off the chargers at the evening peak; on as-needed charging it can cost more than the flat rate.";
+            v.ruleText = $"As needed: below the threshold in Settings ({Js.S(s.settings.chargeThreshold)}%). Night top-up: as well, below {Js.S(E.topUpTo)}% from {Js.S(E.topUpFromHour)}:00 to 0{Js.S(E.topUpToHour)}:00 while the work is light. Avoid the peak: that, and from {Js.S(E.peakFrom)}:00 to {Js.S(E.peakTo)}:00 only below {Js.S(E.peakFloor)}%, so the evening rush runs on what the night left in the batteries.";
+            return v;
+        }
+
         /// <summary>The open ask on a contract, or null.</summary>
         public static VolumeAskView Ask(GameState s, string contractId)
         {

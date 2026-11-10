@@ -36,5 +36,7 @@ namespace WareFlow.Sim
         /// <summary>What the chargers' electricity cost today against the flat rate (+ dearer, − cheaper), and the day; missing on the flat rate.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? energyDeltaToday;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? energyDay;
+        /// <summary>The game day the energy contract was last changed (it can change once a day); missing until it is.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? tariffDay;
     }
 }

@@ -820,6 +820,7 @@ namespace WareFlow.Game
                     if (def.category == cat) UpgradeCard(body, s, def, cash);
                 // gameplay depth, round 3 (HudDepth3): forklifts on hire beside buying one
                 if (cat == UpgradeCategory.fleet) HireCard(body, s, cash);
+                if (cat == UpgradeCategory.warehouse) EnergyCard(body, s);
             }
         }
 

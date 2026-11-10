@@ -16,6 +16,12 @@ namespace WareFlow.Sim.Commands
         /// <summary>Turn the pallet bonus on or off for one shift's crew.</summary>
         public CommandResult SetBonus(ShiftId shift, bool on) => Of(PolicySystem.SetBonus(Ctx(), shift, on));
 
+        /// <summary>Change the site's energy contract: the flat rate or time-of-use (once a game day).</summary>
+        public CommandResult SetTariff(EnergyTariff tariff) => Of(PolicySystem.SetTariff(Ctx(), tariff));
+
+        /// <summary>Change when forklifts go to charge: as needed, topped up overnight, or that and kept off the chargers at the evening peak.</summary>
+        public CommandResult SetChargeRule(ChargeRule rule) => Of(PolicySystem.SetCharging(Ctx(), rule));
+
         /// <summary>Send someone on a course to learn a second strength (Config.Courses): not past the credit line.</summary>
         public CommandResult SendOnCourse(string staffId, StaffTraitId teaches)
         {

@@ -110,6 +110,37 @@ namespace WareFlow.Game
             parent.Add(box);
         }
 
+        /// <summary>Upgrades → Warehouse: the energy contract and the charging rule, with what the chargers' power cost today.</summary>
+        void EnergyCard(VisualElement parent, GameState s)
+        {
+            var cmd = runner.Commands;
+            var v = PolicyViews.Energy(s);
+            var box = Ui.CardBox();
+            var head = Ui.Row(8);
+            Ui.Kids(head, Ui.Grow(StylePa.Text("Energy and charging", Theme.FsMeta, Theme.Ink900, 700, false)), StylePa.Text(v.now, Theme.FsCaption, Theme.Ink500, 600, false));
+            box.Add(head);
+            var tariff = Ui.Segmented(v.tariff, new[] { (EnergyTariff.flat, "Flat rate"), (EnergyTariff.timeOfUse, "Time-of-use") }, t => Ping(cmd.SetTariff(t)));
+            tariff.style.marginTop = 6;
+            if (v.tariffBlock != null) tariff.tooltip = v.tariffBlock;
+            box.Add(tariff);
+            var tt = StylePa.Text(v.tariffText, Theme.FsCaption, Theme.Ink500);
+            tt.style.marginTop = 4;
+            box.Add(tt);
+            var rule = Ui.Segmented(v.rule, new[] { (ChargeRule.asNeeded, "As needed"), (ChargeRule.nightTopUp, "Night top-up"), (ChargeRule.avoidPeak, "Avoid the peak") }, r => Ping(cmd.SetChargeRule(r)));
+            rule.style.marginTop = 8;
+            box.Add(rule);
+            var rt = StylePa.Text(v.ruleText, Theme.FsCaption, Theme.Ink500);
+            rt.style.marginTop = 4;
+            box.Add(rt);
+            string today = v.tariff == EnergyTariff.flat
+                ? $"Charging today: {Format.FmtMoney(v.flatToday)} at the flat rate."
+                : $"Charging today: {Format.FmtMoney(v.flatToday + v.deltaToday)}, {(v.deltaToday <= 0 ? $"{Format.FmtMoney(-v.deltaToday)} less" : $"{Format.FmtMoney(v.deltaToday)} more")} than the flat rate.";
+            var td = StylePa.Text(today, Theme.FsCaption, v.deltaToday > 0 ? Theme.Amber700 : Theme.Ink800, 600);
+            td.style.marginTop = 6;
+            box.Add(td);
+            parent.Add(box);
+        }
+
         /// <summary>A client's open ask for more on its card (Contracts tab): what it brings, the busiest hour with it, and the three answers.</summary>
         void VolumeAskBox(VisualElement box, string contractId)
         {

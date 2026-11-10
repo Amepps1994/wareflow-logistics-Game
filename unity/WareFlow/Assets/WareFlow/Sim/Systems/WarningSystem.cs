@@ -77,7 +77,8 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         public static double ChargeThreshold(GameState s)
         {
-            double th = s.settings.chargeThreshold;
+            // (the charging rule moves it by the hour: topped up overnight, kept off the chargers at the evening peak)
+            double th = PolicySystem.RuleThreshold(s, s.settings.chargeThreshold);
             if (s.warnings == null) return th;
             foreach (var w in s.warnings.list)
                 if (w.kind == EventKind.powerLimit && w.phase == WarnPhase.warned && w.choice == "topup" && s.time < w.at) return Math.Max(th, WARN.topUpTo);
