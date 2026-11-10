@@ -28,12 +28,13 @@ namespace WareFlow.Sim.Data
             P("MAIL-B", "Mail sacks", "Mail", Freight.mail, 24, 7, 35, StorageType.general, 48, LoadStyle.mailbags, 1),
             P("PCL-M", "Parcels", "Parcels", Freight.parcels, 40, 3, 45, StorageType.general, 80, LoadStyle.parcels, 1),
             // round 5: the specialist clients' main lines, which only come to a site holding their accreditation
-            // (Config/Accreditation; never in a site's opening stock, so nothing before them moves)
+            // (Config/Accreditation; never in a site's opening stock, so nothing before them moves). Lithium batteries are class 9
+            // dangerous goods: kept in the general racks (in life, a fire-separated bay of them), not the small hazard cage
             P("AUT-P", "Car parts", "Automotive", Freight.goods, 30, 6, 85, StorageType.general, 60, LoadStyle.crates, 1),
             P("CNF-S", "Confectionery", "Confectionery", Freight.goods, 72, 0.5, 6, StorageType.general, 140, LoadStyle.cartons, 2),
             P("PHN-X", "Smartphones", "Mobile phones", Freight.goods, 40, 0.4, 520, StorageType.fragile, 60, LoadStyle.fragile, 2),
             P("VAC-F", "Frozen vaccines", "Pharmaceuticals", Freight.goods, 48, 0.6, 310, StorageType.cold, 60, LoadStyle.frozen, 3),
-            P("BAT-L", "Lithium batteries", "Batteries", Freight.goods, 30, 8, 140, StorageType.hazard, 45, LoadStyle.crates, 4),
+            P("BAT-L", "Lithium batteries", "Batteries", Freight.goods, 30, 8, 140, StorageType.general, 45, LoadStyle.crates, 4),
         };
 
         public static readonly Dictionary<string, Product> PRODUCT_BY_SKU = Index();

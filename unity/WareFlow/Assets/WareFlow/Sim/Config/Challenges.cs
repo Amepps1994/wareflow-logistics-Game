@@ -11,6 +11,8 @@ namespace WareFlow.Sim.Config
         onTime,
         /// <summary>Operating profit since the challenge began, every site together: revenue less running costs, wages, fees and penalties (ChallengeSystem.Measure).</summary>
         profit,
+        /// <summary>The best grade an audit of the challenge's scheme earns in it (round 5): D 1, C 2, B 3, A 4, AA 5; 0 before, or for a fail.</summary>
+        grade,
     }
 
     public sealed class ChallengeDef
@@ -39,6 +41,13 @@ namespace WareFlow.Sim.Config
         public double[] stars;
         /// <summary>Stars earned across every challenge that it takes to open this one.</summary>
         public int unlock;
+        /// <summary>
+        /// Round 5: certificates the site already holds (Config/Accreditation ids), an audit of this scheme booked for the
+        /// morning after the start, and a specialist client already signed (Systems/ChallengeFeatures.Prepare).
+        /// </summary>
+        public string[] certs = new string[0];
+        public string audit;
+        public string sign;
     }
 
     /// <summary>
@@ -48,7 +57,9 @@ namespace WareFlow.Sim.Config
     /// targets, achievements or league results (they belong to ordinary careers), and the research programme is open in
     /// it as everywhere. The thresholds were set from the headless players' results (`wareflow-sim challenge`, seeds
     /// 20481, 7 and 99, 2026-11-10): one star, as a rule, for the autopilot left to itself; two for the career check's
-    /// player; three asks for more than that player's best run (see briefs/elements-3/README.md for the figures).
+    /// player; three asks for more than that player's best run (see briefs/elements-3/README.md for the figures). The
+    /// three of round 5 were set the same way (seeds 20481, 7, 99 and 1; briefs/features-5/README.md); Audit day is
+    /// scored on the grade its audit earns, on the first day of peak season.
     /// </summary>
     public static class Challenges
     {
@@ -75,6 +86,15 @@ namespace WareFlow.Sim.Config
                 briefing = "It is the day before peak season at Riverside Hub: the carriers are booking extra trucks and every pallet pays more. Get as many shipments out on time as you can in the first days of the rush.",
                 measure = ChallengeMeasure.onTime, stars = new double[] { 150, 280, 390 }, unlock = 2,
             },
+            // round 5: the accreditations (Config/Accreditation)
+            new ChallengeDef
+            {
+                id = "audit-day", title = "Audit day", site = "riverside", day = 12, cash = 30000, reputation = 76, level = 2, days = 2,
+                certs = new[] { "iso9001" }, audit = "brcgs",
+                blurb = "A food safety audit in the middle of peak season.",
+                briefing = "Riverside Hub wants food clients, and the BRCGS auditor arrives tomorrow at 08:00 for eight hours, with peak season starting today and the carriers booking extra trucks. Today is yours to get ready: keep people clear of the forklifts, keep the racks from overflowing and keep the work on time while the auditor watches. Stars for passing at grade D, B and AA.",
+                measure = ChallengeMeasure.grade, stars = new double[] { 1, 3, 5 }, unlock = 3,
+            },
             new ChallengeDef
             {
                 id = "cold-start", title = "Cold start", site = "eastport", cash = 25000, reputation = 75, level = 3, days = 4,
@@ -91,10 +111,26 @@ namespace WareFlow.Sim.Config
             },
             new ChallengeDef
             {
+                id = "pharma", title = "The pharma contract", site = "eastport", cash = 25000, reputation = 78, level = 3, days = 4,
+                certs = new[] { "iso9001", "gdp" }, sign = "Meridian Pharma",
+                blurb = "Frozen vaccines that must never sit out of the freezer.",
+                briefing = "Eastport has just earned its GDP certificate, and Meridian Pharma has signed: frozen vaccines at 30% over the usual rates, as long as no pallet sits out of the freezer past its limit. Build the business around them and make a profit in four days.",
+                measure = ChallengeMeasure.profit, stars = new double[] { 25000, 50000, 85000 }, unlock = 7,
+            },
+            new ChallengeDef
+            {
                 id = "the-big-one", title = "The big one", site = "regional", cash = 40000, reputation = 82, level = 4, days = 3,
                 blurb = "The Regional Distribution Center at full tilt.",
                 briefing = "The company has taken over the Regional Distribution Center: six docks, a big fleet and major clients waiting. Show the trade what it can do, with as many shipments on time as three days allow.",
                 measure = ChallengeMeasure.onTime, stars = new double[] { 90, 200, 260 }, unlock = 9,
+            },
+            new ChallengeDef
+            {
+                id = "dangerous-goods", title = "Dangerous goods", site = "regional", cash = 40000, reputation = 82, level = 4, days = 3,
+                upgrades = new[] { UpgradeId.safetyTraining }, certs = new[] { "adr" }, sign = "Voltcell Energy",
+                blurb = "Lithium batteries, a hazard cage and no accidents.",
+                briefing = "The Regional Distribution Center holds its ADR approval and Voltcell Energy has moved its lithium batteries in. Move as much as you can on time in three days, safely: an accident with dangerous goods on site costs far more than a late load.",
+                measure = ChallengeMeasure.onTime, stars = new double[] { 90, 200, 275 }, unlock = 12,
             },
         };
 
@@ -120,13 +156,25 @@ namespace WareFlow.Sim.Config
 
         /// <summary>What the challenge asks for, as a target: "reputation 80", "300 shipments on time", "$24,000 profit".</summary>
         public static string Target(ChallengeDef d, double t) =>
+            d.measure == ChallengeMeasure.grade ? $"grade {GradeName(t)}" :
             d.measure == ChallengeMeasure.reputation ? $"reputation {Js.S(t)}" : d.measure == ChallengeMeasure.onTime ? $"{Format.FmtInt(t)} shipments on time" : $"{Format.FmtMoney(t)} profit";
+
+        /// <summary>The grade measure's figure as its grade: 5 "AA", 4 "A", 3 "B", 2 "C", 1 "D" (round 5).</summary>
+        public static string GradeName(double v)
+        {
+            int n = (int)System.Math.Round(v);
+            return n >= 5 ? "AA" : n == 4 ? "A" : n == 3 ? "B" : n == 2 ? "C" : n == 1 ? "D" : "none";
+        }
+
+        /// <summary>A grade ("AA" … "D") as the grade measure's figure; 0 for none or a fail.</summary>
+        public static double GradeValue(string grade) => grade == "AA" ? 5 : grade == "A" ? 4 : grade == "B" ? 3 : grade == "C" ? 2 : grade == "D" ? 1 : 0;
 
         /// <summary>The three stars' targets together: "reputation 60, 70 and 80", "220, 300 and 380 shipments on time", "$6,000, $14,000 and $24,000 profit".</summary>
         public static string StarsText(ChallengeDef d)
         {
-            string F(double t) => d.measure == ChallengeMeasure.profit ? Format.FmtMoney(t) : d.measure == ChallengeMeasure.onTime ? Format.FmtInt(t) : Js.S(t);
+            string F(double t) => d.measure == ChallengeMeasure.grade ? GradeName(t) : d.measure == ChallengeMeasure.profit ? Format.FmtMoney(t) : d.measure == ChallengeMeasure.onTime ? Format.FmtInt(t) : Js.S(t);
             string list = $"{F(d.stars[0])}, {F(d.stars[1])} and {F(d.stars[2])}";
+            if (d.measure == ChallengeMeasure.grade) return $"grade {list}";
             return d.measure == ChallengeMeasure.reputation ? $"reputation {list}" : d.measure == ChallengeMeasure.onTime ? $"{list} shipments on time" : $"{list} profit";
         }
 
@@ -135,6 +183,7 @@ namespace WareFlow.Sim.Config
 
         /// <summary>A value of the challenge's measure in words: "reputation 72", "214 shipments on time", "$9,850 profit".</summary>
         public static string Value(ChallengeDef d, double v) =>
+            d.measure == ChallengeMeasure.grade ? (v < 1 ? "no grade yet" : $"grade {GradeName(v)}") :
             d.measure == ChallengeMeasure.reputation ? $"reputation {Js.S(System.Math.Floor(v))}" : d.measure == ChallengeMeasure.onTime ? $"{Format.FmtInt(v)} shipments on time" : $"{Format.FmtMoney(v)} profit";
     }
 }

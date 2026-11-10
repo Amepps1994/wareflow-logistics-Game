@@ -67,6 +67,8 @@ namespace WareFlow.Sim.Systems
                 stars = 0,
                 over = false,
             };
+            // round 5: certificates held, an audit booked, a specialist client signed (ChallengeFeatures)
+            ChallengeFeatures.Prepare(s, d);
             // the briefing in the bell, as the first notice of the career (the Company tab and the Overview keep it in view)
             var ctx = SimContext.Make(s, new List<SimEffect>(), TICK);
             Helpers.Notify(ctx, NotificationSeverity.info, $"Challenge: {d.title}", $"{d.briefing} Stars at {Challenges.StarsText(d)}, by day {Format.DayOf(progress.challenge.endsAt)} at {Format.ClockString(progress.challenge.endsAt)}.", null, false, NotificationLink.company);
@@ -85,6 +87,8 @@ namespace WareFlow.Sim.Systems
             {
                 case ChallengeMeasure.reputation:
                     return states[0].reputation;
+                case ChallengeMeasure.grade:
+                    return ChallengeFeatures.Grade(d, run, states);
                 case ChallengeMeasure.profit:
                 {
                     double net = 0;
