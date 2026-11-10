@@ -188,7 +188,7 @@ namespace WareFlow.Sim.Tests.Elements
             var v = ElementsViews.Challenge(n.States, n.progress, n.Active.state);
             Assert.Equal("The turnaround", v.title);
             Assert.Equal(3, v.targets.Count);
-            Assert.Equal("★ reputation 60", v.targets[0].text);
+            Assert.Equal("★ reputation 85", v.targets[0].text);
             Assert.StartsWith("3 days 0 h left", v.left);
             Assert.Equal("reputation 45", v.now);
             Assert.Null(ElementsViews.Challenge(n.States, new Progress(), n.Active.state));

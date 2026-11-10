@@ -46,8 +46,9 @@ namespace WareFlow.Sim.Config
     /// against a clock, as the challenge modes of other management games do. Each is played in its own save, away from
     /// the career slots; the stars a computer has earned open the harder ones. A challenge career earns no goals, daily
     /// targets, achievements or league results (they belong to ordinary careers), and the research programme is open in
-    /// it as everywhere. The thresholds were set from the headless player's results (`wareflow-sim challenge`): one star
-    /// for a career that runs itself, three for a very good one.
+    /// it as everywhere. The thresholds were set from the headless players' results (`wareflow-sim challenge`, seeds
+    /// 20481, 7 and 99, 2026-11-10): one star, as a rule, for the autopilot left to itself; two for the career check's
+    /// player; three asks for more than that player's best run (see briefs/elements-3/README.md for the figures).
     /// </summary>
     public static class Challenges
     {
@@ -58,42 +59,42 @@ namespace WareFlow.Sim.Config
                 id = "turnaround", title = "The turnaround", site = "southfield", cash = 6000, reputation = 45, level = 1, days = 3,
                 blurb = "Win back a depot's good name in three days.",
                 briefing = "Southfield's last manager left in a hurry: clients are angry, the bank is nervous and the company's reputation is down to 45. Win it back with work done on time, and stay out of the red.",
-                measure = ChallengeMeasure.reputation, stars = new double[] { 60, 70, 80 }, unlock = 0,
+                measure = ChallengeMeasure.reputation, stars = new double[] { 85, 91, 95 }, unlock = 0,
             },
             new ChallengeDef
             {
                 id = "make-it-pay", title = "Make it pay", site = "southfield", cash = 12000, reputation = 72, level = 1, days = 3,
                 blurb = "Turn the small hub into a money-maker.",
-                briefing = "The owners want to see a profit from Southfield's small parcel hub before they put more money in. Sign clients the docks can serve, keep the costs down and bank as much as you can in three days.",
-                measure = ChallengeMeasure.profit, stars = new double[] { 6000, 14000, 24000 }, unlock = 0,
+                briefing = "The owners want to see a profit from Southfield's small parcel hub before they put more money in. Sign clients the docks can serve and keep the costs down: the stars go on the operating profit (revenue less wages, running costs and penalties) at its best in three days.",
+                measure = ChallengeMeasure.profit, stars = new double[] { 2000, 4500, 7500 }, unlock = 0,
             },
             new ChallengeDef
             {
                 id = "peak-rush", title = "Peak rush", site = "riverside", day = 12, cash = 30000, reputation = 76, level = 2, days = 4,
                 blurb = "Riverside on the eve of peak season.",
                 briefing = "It is the day before peak season at Riverside Hub: the carriers are booking extra trucks and every pallet pays more. Get as many shipments out on time as you can in the first days of the rush.",
-                measure = ChallengeMeasure.onTime, stars = new double[] { 220, 300, 380 }, unlock = 2,
+                measure = ChallengeMeasure.onTime, stars = new double[] { 150, 280, 390 }, unlock = 2,
             },
             new ChallengeDef
             {
                 id = "cold-start", title = "Cold start", site = "eastport", cash = 25000, reputation = 75, level = 3, days = 4,
                 blurb = "A cold-chain distribution centre, from its first morning.",
                 briefing = "Eastport Cold Chain opens today with its cold room and two clients. Grow it into a business: sign the right clients, keep the frozen loads moving and make a profit in four days.",
-                measure = ChallengeMeasure.profit, stars = new double[] { 15000, 35000, 60000 }, unlock = 4,
+                measure = ChallengeMeasure.profit, stars = new double[] { 20000, 50000, 80000 }, unlock = 4,
             },
             new ChallengeDef
             {
                 id = "shoestring", title = "On a shoestring", site = "southfield", cash = 2500, reputation = 62, level = 1, days = 4, difficulty = Difficulty.demanding,
                 blurb = "Demanding clients, an empty account.",
                 briefing = "Southfield on demanding terms, with $2,500 in the bank and no help coming. Every penalty bites and the credit line is close: keep the trucks moving and build up the cash.",
-                measure = ChallengeMeasure.profit, stars = new double[] { 8000, 16000, 26000 }, unlock = 6,
+                measure = ChallengeMeasure.profit, stars = new double[] { 2000, 6000, 11000 }, unlock = 6,
             },
             new ChallengeDef
             {
                 id = "the-big-one", title = "The big one", site = "regional", cash = 40000, reputation = 82, level = 4, days = 3,
                 blurb = "The Regional Distribution Center at full tilt.",
                 briefing = "The company has taken over the Regional Distribution Center: six docks, a big fleet and major clients waiting. Show the trade what it can do, with as many shipments on time as three days allow.",
-                measure = ChallengeMeasure.onTime, stars = new double[] { 260, 380, 500 }, unlock = 9,
+                measure = ChallengeMeasure.onTime, stars = new double[] { 90, 200, 260 }, unlock = 9,
             },
         };
 
