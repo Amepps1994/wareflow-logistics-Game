@@ -19,9 +19,11 @@ namespace WareFlow.Sim.Tests
         /// <summary>
         /// The cases compared with the C# game's own recording (soundscape-cs.json: the TypeScript fixture's listener views and
         /// ticks, with what the C# game hears there), where the game plays differently on purpose: classic-77, whose trucks
-        /// and forklifts are elsewhere by its later checkpoints under the reputation rule of 2.3 (SimTests.REPUTATION_RULE_CASES).
+        /// and forklifts are elsewhere by its later checkpoints under the reputation rule of 2.3 (SimTests.REPUTATION_RULE_CASES);
+        /// classic, unit and unit-5, whose trucks are held at their doors a little longer from the first one to dock under the
+        /// realistic operations pass of round 4 (the dock routine), and whose floor plays out differently from then.
         /// </summary>
-        static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-77" };
+        static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-77", "classic", "unit", "unit-5" };
         const string CS_FIXTURE = "soundscape-cs.json";
 
         public static IEnumerable<object[]> Scenarios()

@@ -169,7 +169,9 @@ namespace WareFlow.Sim.Tests.Ported
             }), $"docked ({t.status})");
             Ok(!seen.Contains(TruckStatus.queued), $"went {string.Join(" → ", seen)}");
             var sh = h.s.shipments[t.shipmentId];
-            Num(sh.delays.TryGetValue(DelayCause.dock, out var lost) ? lost : 0, 0, "no dock shortage was booked while doors stood free");
+            // (one half-second sample at most: the doors are all taken for a moment while TRK-2206 is let go from Dock 1 before it
+            // pulls away, round 4's dock routine)
+            Ok((sh.delays.TryGetValue(DelayCause.dock, out var lost) ? lost : 0) <= 0.5 + 1e-9, $"no dock shortage was booked while doors stood free ({Js.S(lost)} s)");
         }
 
         [Fact(DisplayName = "with the racks and staging full, a free door goes to a waiting outbound truck before another inbound one")]
@@ -239,7 +241,8 @@ namespace WareFlow.Sim.Tests.Ported
             h.cmd.SetAutopilot(false);
             var inb = h.s.trucks["TRK-2481"];
             var outb = h.s.trucks["TRK-2489"]; // outbound, waiting in staging from the start
-            Ok(h.Run(120, () => AtRestOutside(inb)));
+            // (and Dock 1 clear: TRK-2206 is let go from it before it pulls away, round 4's dock routine)
+            Ok(h.Run(120, () => AtRestOutside(inb) && string.IsNullOrEmpty(h.s.docks["D1"].truckId)));
             FillRacks(h);
             var L = h.L();
             int left = inb.cargo.Count - 1;
@@ -521,7 +524,8 @@ namespace WareFlow.Sim.Tests.Ported
             var none = Products.PRODUCTS.FindFirst(p => p.storage != StorageType.cold && InRacks(p.sku) == 0);
             string shortId = Outbound(h, none.sku, 3, 2, 240);
             var shortT = s.trucks[s.shipments[shortId].truckId];
-            Ok(h.Run(30 * SIM_SECONDS_PER_GAME_MINUTE, () => shortT.assignedDock == "D1" && shortT.status == TruckStatus.waiting && shortT.waitCause == DelayCause.stock), $"at the door waiting for stock ({shortT.status}: {shortT.note})");
+            // (35 minutes: it is locked onto the door first, round 4's dock routine)
+            Ok(h.Run(35 * SIM_SECONDS_PER_GAME_MINUTE, () => shortT.assignedDock == "D1" && shortT.status == TruckStatus.waiting && shortT.waitCause == DelayCause.stock), $"at the door waiting for stock ({shortT.status}: {shortT.note})");
             // an order for a product in stock: picked ahead of its truck, which then finds the door taken
             var stocked = Products.PRODUCTS.FindFirst(p => InRacks(p.sku) >= 2);
             string readyId = Outbound(h, stocked.sku, 2, 25);

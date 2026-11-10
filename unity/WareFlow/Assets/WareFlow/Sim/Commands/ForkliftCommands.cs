@@ -26,9 +26,18 @@ namespace WareFlow.Sim.Commands
         {
             if (Maintenance.InService(s, f)) return $"{f.id} is in service until {Format.ClockString(f.serviceUntil.Value)}.";
             if (f.brokenUntil > s.time) return $"{f.id} is broken down.";
-            if (!StaffSystem.Crewed(s, f)) return $"{f.id} has no operator aboard. Crew it in the Staff tab.";
+            if (!StaffSystem.Crewed(s, f)) return NoOperator(s, f);
             if (f.battery <= FORKLIFT.criticalBattery) return $"{f.id}'s battery is flat; send it to charge.";
             return null;
+        }
+
+        /// <summary>Why a forklift with nobody aboard takes no order: its operator's rest break, or no operator at all.</summary>
+        static string NoOperator(GameState s, Forklift f)
+        {
+            var away = StaffSystem.OnBreakFrom(s, f);
+            return away != null
+                ? $"{f.id} is parked while {away.name.Split(' ')[0]} has their rest break, back at {Format.ClockString(away.restUntil.Value)}."
+                : $"{f.id} has no operator aboard. Crew it in the Staff tab.";
         }
 
         /// <summary>Clear whatever the forklift was doing (only when it carries nothing).</summary>
@@ -227,7 +236,7 @@ namespace WareFlow.Sim.Commands
             if (f == null) return Fail("Not available.");
             if (f.brokenUntil > s.time) return Fail(ReadyForOrders(s, f));
             if (!string.IsNullOrEmpty(f.chargerId) && f.steps.Any(x => x is StepCharge)) return Ok($"{f.id} is already charging.");
-            if (!StaffSystem.Crewed(s, f)) return Fail($"{f.id} has no operator aboard. Crew it in the Staff tab.");
+            if (!StaffSystem.Crewed(s, f)) return Fail(NoOperator(s, f));
             // the chosen charger is checked before anything is interrupted: a refused order changes nothing
             if (!string.IsNullOrEmpty(chargerId))
             {

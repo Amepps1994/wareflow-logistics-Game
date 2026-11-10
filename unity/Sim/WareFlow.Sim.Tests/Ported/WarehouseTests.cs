@@ -154,9 +154,10 @@ namespace WareFlow.Sim.Tests.Ported
                 Quiet(h.s);
                 h.s.building = new BuildingState { size = size, expansions = size - 1 };
                 InitialState.SyncLayoutState(h.s);
-                double before = h.s.economy.costsTotal + h.s.economy.costAccumulator;
+                // (what it costs to run: not one-off fees such as an injury claim, which a near miss can bring in any building)
+                double before = h.s.economy.costsTotal + h.s.economy.costAccumulator - h.s.economy.feesTotal;
                 h.Run(Format.SimSecondsFromGameMinutes(60));
-                return h.s.economy.costsTotal + h.s.economy.costAccumulator - before;
+                return h.s.economy.costsTotal + h.s.economy.costAccumulator - h.s.economy.feesTotal - before;
             }
             double small = Play(1);
             double mid = Play(2);

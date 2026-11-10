@@ -138,6 +138,12 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? sorted;
         /// <summary>Repacked at the hub's repack bench after arriving damaged: sound again, no claim on delivery (staffSystem).</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? repacked;
+        /// <summary>
+        /// Frozen goods out of the cold chain (systems/ColdChain): the sim time it left its reefer or freezer rack, missing
+        /// while it is in one (or on its outbound truck); and whether it has been out too long (its claim is paid once).
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? warmSince;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? thawed;
     }
 
     /// <summary>

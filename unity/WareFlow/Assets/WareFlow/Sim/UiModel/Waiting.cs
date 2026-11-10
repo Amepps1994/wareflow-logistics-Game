@@ -137,8 +137,15 @@ namespace WareFlow.Sim.UiModel
                     cause = null,
                 };
             }
+            // parked while its operator has their rest break (StaffBreaks): they take it back when it ends
+            var resting = StaffSystem.OnBreakFrom(s, f);
+            if (resting != null)
+                return new WaitReason { kind = WaitKind.crew, tone = Tone.info, title = "Operator on a rest break", detail = $"{resting.name} parked it for their break and takes it back at {Format.ClockString(resting.restUntil.Value)}; a spare operator of the shift may take it over meanwhile.", action = "", cause = null };
             if (!StaffSystem.Crewed(s, f))
                 return new WaitReason { kind = WaitKind.crew, tone = Tone.warn, title = "Nobody aboard", detail = "Without an operator on this shift it stays parked and takes no work.", action = "Add a forklift operator for this shift in the Staff tab.", cause = null };
+            // its operator's walk-round before the shift's first job (PreUseCheck)
+            if (PreUseCheck.Checking(s, f) && string.IsNullOrEmpty(f.taskId))
+                return new WaitReason { kind = WaitKind.held, tone = Tone.info, title = "Pre-use check", detail = $"Its operator is checking the forks, chains, tyres, hydraulics, brakes, horn, lights and battery before the shift's first job, until {Format.ClockString(f.checkUntil.Value)}.", action = "", cause = null };
             if (f.chargeAfterJobSet && string.IsNullOrEmpty(f.taskId) && string.IsNullOrEmpty(f.chargerId))
             {
                 int total = s.chargers.Count;
@@ -284,7 +291,7 @@ namespace WareFlow.Sim.UiModel
         }
 
         /// <summary>Why a forklift takes no new job, in the order TaskSystem.ForkliftAvailable checks it (none: it would take one).</summary>
-        enum Unavailable { none, service, broken, busy, held, chargeOrdered, crew, shiftEnd, flat, charging, low, manoeuvre }
+        enum Unavailable { none, service, broken, busy, held, chargeOrdered, crew, shiftEnd, check, flat, charging, low, manoeuvre }
 
         /// <summary>The battery a forklift on a charger goes back to work at (TaskSystem.ForkliftAvailable).</summary>
         static double BackToWorkAt(Forklift f) => Math.Min(f.chargeTarget != 0 ? f.chargeTarget : FORKLIFT.chargeTarget, 90);
@@ -298,6 +305,7 @@ namespace WareFlow.Sim.UiModel
             if (f.manual) return Unavailable.held;
             if (f.chargeAfterJobSet) return Unavailable.chargeOrdered;
             if (!StaffSystem.CanWork(s, f)) return StaffSystem.Crewed(s, f) ? Unavailable.shiftEnd : Unavailable.crew;
+            if (PreUseCheck.Checking(s, f)) return Unavailable.check;
             if (f.battery <= FORKLIFT.criticalBattery) return Unavailable.flat;
             if (f.chargerId != null && f.battery < BackToWorkAt(f)) return Unavailable.charging;
             if (f.chargerId == null && f.battery < WarningSystem.ChargeThreshold(s) && s.chargers.Some(c => c.forkliftId == null)) return Unavailable.low;
@@ -315,8 +323,13 @@ namespace WareFlow.Sim.UiModel
                 case Unavailable.busy: return $"{f.id} is on other work";
                 case Unavailable.held: return $"{f.id} is holding position for your orders";
                 case Unavailable.chargeOrdered: return $"{f.id} charges first, as you ordered";
-                case Unavailable.crew: return $"{f.id} has nobody aboard";
+                case Unavailable.crew:
+                {
+                    var away = StaffSystem.OnBreakFrom(s, f);
+                    return away != null ? $"{f.id} is parked while {away.name.Split(' ')[0]} has their rest break (back at {Format.ClockString(away.restUntil.Value)})" : $"{f.id} has nobody aboard";
+                }
                 case Unavailable.shiftEnd: return $"{f.id}'s operator is handing over at the end of the shift";
+                case Unavailable.check: return $"{f.id}'s operator is doing its pre-use check until {Format.ClockString(f.checkUntil ?? s.time)}";
                 case Unavailable.flat: return $"{f.id}'s battery is flat ({pct})";
                 case Unavailable.charging: return $"{f.id} is charging ({pct}) and takes work again from {Js.S(BackToWorkAt(f))}%";
                 case Unavailable.low: return $"{f.id} is low on battery ({pct}) and charges first";
@@ -347,6 +360,8 @@ namespace WareFlow.Sim.UiModel
                 case TaskType.move:
                 case TaskType.recount:
                     if (!(p != null && p.loc is PalletInSlot ps && L.slots[ps.slotId] != null)) return false;
+                    // (a frozen order is picked to the door: ColdChain)
+                    if (ColdChain.HoldPick(s, k, p)) return false;
                     break;
                 default:
                     return false;

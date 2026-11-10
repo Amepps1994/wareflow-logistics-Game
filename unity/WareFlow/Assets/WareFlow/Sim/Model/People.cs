@@ -215,6 +215,12 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? raise;
         /// <summary>A second strength learnt on a course (Config.Courses), on top of their own trait; missing until they take one.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public StaffTraitId? course;
+        /// <summary>
+        /// Their rest break (Config.Operations BREAKS): the sim time their last one started (one a shift), and the time it
+        /// ends while they are on it. Missing until their first.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? restedAt;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? restUntil;
     }
 
     /// <summary>Why someone is away from their shift (StaffMember.off): off sick, a rest day, or away on a course (Config.Courses).</summary>

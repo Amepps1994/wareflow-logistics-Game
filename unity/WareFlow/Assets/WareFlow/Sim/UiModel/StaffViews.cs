@@ -230,8 +230,10 @@ namespace WareFlow.Sim.UiModel
             r.name = m.name;
             r.role = m.role;
             r.shift = m.shift;
-            r.status = STAFF_STATUS_LABEL[m.status];
-            r.tone = STAFF_STATUS_TONE[m.status];
+            // (someone on their rest break says so: StaffBreaks)
+            bool resting = StaffSystem.OnBreak(s, m) && m.status != StaffStatus.offsite && m.status != StaffStatus.leaving;
+            r.status = resting ? "On break" : STAFF_STATUS_LABEL[m.status];
+            r.tone = resting ? Tone.neutral : STAFF_STATUS_TONE[m.status];
             r.activity = StaffSystem.StaffActivity(s, m);
             r.vest = VestColor(m.role);
             r.level = level;
