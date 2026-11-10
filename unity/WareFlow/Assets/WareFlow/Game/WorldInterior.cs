@@ -11,8 +11,8 @@ using static WareFlow.Sim.Layout.Walkways;
 namespace WareFlow.Game
 {
     /// <summary>
-    /// The warehouse's interior (the racks and interior equipment of the original `render/layers/warehouse.ts`): teal
-    /// rack frames with their lacing, beams, decks, end protectors and location labels; the cold room's racks and shell;
+    /// The warehouse's interior (the racks and interior equipment of the original `render/layers/warehouse.ts`): the
+    /// racks and the cold room's racks (built in WorldRacking), the cold room's shell;
     /// the chargers, the hazard cage, the sort benches or the packing benches and stretch wrapper, the automated sorter,
     /// the dispatch office and the break area with what the breakroom upgrades add.
     /// </summary>
@@ -53,90 +53,8 @@ namespace WareFlow.Game
                 contact.Edge(ix1, iz0, ix1, iz1, -1, 0, 1.6f, 0.22f, cy);
             }
             int detail = GraphicsQuality.Detail;
-            // the frames, beams and decks vary a little in tone, as steel painted in different batches does; the labels,
-            // notices and yellow protectors keep their colours exactly (vary: -1)
-            var rack = new GeoBuilder { vary = 0.035f };
-            var exact = Opt(vary: -1);
-            var bays = INTERIOR.rackBays;
-            float bayLen = F(INTERIOR.bayLength);
-            float zFront = F(bays[0]) + bayLen / 2;
-            float zBack = F(bays[bays.Length - 1]) - bayLen / 2;
-            float topY = fy + F(INTERIOR.rackLevels[INTERIOR.rackLevels.Length - 1]) + 1.45f;
-            // (the hub's holding rows are cages on the floor: painted positions, no frames)
-            var faces = RackFacesOf(false, L.rackFaces);
-            for (int f = 0; f < (L.hub ? 0 : L.rackFaces); f++)
-            {
-                var face = faces[f];
-                float fx = F(face.x);
-                float depth = F(INTERIOR.rackDepth);
-                var xs = new[] { fx - depth / 2 + 0.05f, fx + depth / 2 - 0.05f };
-                for (int k = 0; k <= bays.Length; k++)
-                {
-                    float z = zFront - k * bayLen;
-                    // the uprights stand a little proud of the top beams, each on a footplate, braced across the depth
-                    foreach (float x in xs)
-                    {
-                        rack.Block(0.08f, topY - fy + 0.04f, 0.08f, x, fy, z, rackUpright);
-                        rack.Block(0.16f, 0.027f, 0.14f, x, fy, z, rackUpright);
-                    }
-                    rack.Box(0.05f, 0.05f, depth - 0.1f, fx, fy + 0.6f, z, rackUpright, Opt(ry: Mathf.PI / 2));
-                    float span = xs[1] - xs[0];
-                    float y0 = fy + 0.25f;
-                    float rise = (topY - 0.25f - y0) / 3;
-                    for (int st = 0; st < 3; st++)
-                    {
-                        float ya = y0 + st * rise;
-                        bool left = st % 2 == 0;
-                        float len = Mathf.Sqrt(span * span + rise * rise);
-                        rack.Box(len - 0.02f, 0.03f, 0.03f, fx, ya + rise / 2, z, rackUpright, Opt(rz: (left ? 1 : -1) * Mathf.Atan2(rise, span)));
-                    }
-                }
-                for (int l = 1; l < INTERIOR.rackLevels.Length; l++)
-                {
-                    float ly = F(INTERIOR.rackLevels[l]);
-                    foreach (float x in xs) rack.Box(0.07f, 0.14f, zFront - zBack, x, fy + ly - 0.08f, (zFront + zBack) / 2, rackBeam);
-                    rack.Box(depth - 0.12f, 0.03f, zFront - zBack - 0.04f, fx, fy + ly - 0.02f, (zFront + zBack) / 2, rackDeck);
-                }
-                foreach (float x in xs) rack.Box(0.07f, 0.12f, zFront - zBack, x, topY - 0.06f, (zFront + zBack) / 2, rackBeam);
-                // yellow rack-end protectors where the aisle meets the cross aisle
-                foreach (float x in xs) rack.Cyl(0.07f, 0.07f, 0.7f, Seg(8, detail), x, fy + 0.35f, zFront + 0.5f, "#f2c230", exact);
-                rack.Box(depth - 0.1f, 0.06f, 0.06f, fx, fy + 0.62f, zFront + 0.5f, "#f2c230", exact);
-                // a location label on the aisle side of each bay's beams, and the rack's load notice on its end frame
-                float ax = fx - face.side * (depth / 2 - 0.05f) - face.side * 0.0375f;
-                for (int l = 1; l < INTERIOR.rackLevels.Length; l++)
-                {
-                    float ly = F(INTERIOR.rackLevels[l]);
-                    for (int k = 0; k < bays.Length; k++)
-                    {
-                        float z = zFront - (k + 0.5f) * bayLen;
-                        rack.Box(0.004f, 0.075f, 0.2f, ax - face.side * 0.002f, fy + ly - 0.08f, z, "#f4f6fa", exact);
-                        rack.Box(0.004f, 0.022f, 0.13f, ax - face.side * 0.005f, fy + ly - 0.085f, z, "#2b2f3a", exact);
-                    }
-                }
-                rack.Box(0.38f, 0.3f, 0.004f, fx, fy + 1.15f, zFront + 0.044f, "#f2c230", exact);
-                rack.Box(0.3f, 0.05f, 0.004f, fx, fy + 1.2f, zFront + 0.047f, "#2b2f3a", exact);
-                rack.Box(0.22f, 0.03f, 0.004f, fx, fy + 1.1f, zFront + 0.047f, "#2b2f3a", exact);
-                contact.Around(fx - depth / 2, zBack, fx + depth / 2, zFront, 0.9f, 0.2f, fy + 0.03f, 0.14f);
-            }
-            // cold room racks
-            if (L.cold != null)
-            {
-                float cz2 = F(L.cold.slotZ);
-                var xsC = L.cold.bayXs;
-                float xa = F(xsC[0]) - 0.8f;
-                float xb = F(xsC[xsC.Length - 1]) + 0.8f;
-                for (int k = 0; k <= xsC.Length; k++)
-                {
-                    float x = xa + k * 1.6f;
-                    foreach (float z in new[] { cz2 - 0.6f, cz2 + 0.6f }) rack.Block(0.08f, 3.0f, 0.08f, x, fy, z, rackUpright);
-                }
-                foreach (float z in new[] { cz2 - 0.6f, cz2 + 0.6f })
-                {
-                    rack.Box(xb - xa, 0.14f, 0.07f, (xa + xb) / 2, fy + 1.64f, z, rackBeam);
-                    rack.Box(xb - xa, 0.12f, 0.07f, (xa + xb) / 2, fy + 2.96f, z, rackBeam);
-                }
-            }
-            if (!rack.Empty) OwnedChild(staticRoot, "racks", rack.Build("racks"), SteelMaterial());
+            // the racks and the cold room's racks (WorldRacking), with their contact shadows
+            BuildRacking(L, contact);
             if (!contact.Empty) contact.Build(staticRoot, "Floor contact shadows");
 
             var eq = new GeoBuilder();
@@ -400,7 +318,8 @@ namespace WareFlow.Game
                 lamps.Add(new PoolSpot(6.5f - 1, -18.4f, 3.2f, ly));
             }
             lamps.Add(new PoolSpot(F(BREAK_TABLE.x + BreakDx(L)), F(BREAK_TABLE.z), 2.6f, ly));
-            LightPools(staticRoot, lamps, "High-bay lamplight");
+            // (the high-bay lamps hang a metre or so under the roof)
+            LightPools(staticRoot, lamps, "High-bay lamplight", (float)b.height - 1.2f - ly, indoor: true);
             HighBayFixtures(lamps);
         }
 
@@ -418,11 +337,26 @@ namespace WareFlow.Game
             var g = new GeoBuilder();
             var housing = Opt(ao: 0.8f, glow: 0.3f);
             var lens = Opt(glow: 1);
+            // a round LED high-bay: its driver box on top, a finned heat sink, a shallow reflector rim round a frosted lens,
+            // hung from a hook on a cable (the fins only at the finer details)
+            var metal = Opt(ao: 0.8f, glow: 0.3f);
+            metal.surface = Surface.Metal;
+            var sink = new List<Vector2> { new Vector2(0, -0.1f), new Vector2(0.19f, -0.1f), new Vector2(0.2f, -0.07f), new Vector2(0.15f, -0.04f), new Vector2(0.14f, 0.06f), new Vector2(0.06f, 0.08f), new Vector2(0.06f, 0.14f), new Vector2(0, 0.14f) };
             foreach (var p in lamps)
             {
-                g.Cyl(0.22f, 0.32f, 0.2f, seg, p.x, y, p.z, "#d4d8dc", housing);
-                g.Cyl(0.27f, 0.27f, 0.02f, seg, p.x, y - 0.11f, p.z, "#fff3dc", lens);
-                if (detail >= 1) g.Box(0.025f, 0.55f, 0.025f, p.x, y + 0.37f, p.z, "#7d858e");
+                g.Lathe(sink, Mathf.Min(seg, 8), p.x, y, p.z, "#c9cdd2", metal, 40);
+                g.Cyl(0.17f, 0.17f, 0.012f, seg, p.x, y - 0.106f, p.z, "#fff3dc", lens);
+                if (detail >= 2)
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float a = k * Mathf.PI / 4;
+                        g.Box(0.05f, 0.09f, 0.006f, p.x + Mathf.Cos(a) * 0.165f, y + 0.01f, p.z + Mathf.Sin(a) * 0.165f, "#b9bec4", Opt(ry: -a, ao: 0.85f));
+                    }
+                if (detail >= 1)
+                {
+                    g.Box(0.012f, 0.62f, 0.012f, p.x, y + 0.45f, p.z, "#5d646d");
+                    g.Cyl(0.025f, 0.025f, 0.02f, 6, p.x, y + 0.155f, p.z, "#7d858e", Opt(rx: Mathf.PI / 2));
+                }
             }
             if (g.Empty) return;
             var t = OwnedChild(staticRoot, "High-bay lamps", g.Build("high-bay lamps"), VertexMaterial());

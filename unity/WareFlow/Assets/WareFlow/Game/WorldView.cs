@@ -94,7 +94,7 @@ namespace WareFlow.Game
             // the doors with a conveyor and those kept for outbound have their word on the floor
             var outbound = new List<string>();
             foreach (var d in s.docks.ValuesInPlace) if (d.mode == DockMode.outbound) outbound.Add(d.id);
-            return $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}:{string.Join(",", Conveyors.ConveyorDocks(s.docks))}:{string.Join(",", outbound)}:d{GraphicsQuality.Detail}";
+            return $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}:{string.Join(",", Conveyors.ConveyorDocks(s.docks))}:{string.Join(",", outbound)}:d{GraphicsQuality.WorldKey}";
         }
 
         // what the static key was last made from: Sync checks it every frame, and makes the key again only when one changes
@@ -106,7 +106,7 @@ namespace WareFlow.Game
         string StaticKeyNow(GameState s, SiteLayout L)
         {
             int sorting = s.upgrades.Get(UpgradeId.automatedSorting), breakroom = s.upgrades.Get(UpgradeId.breakroom);
-            int detail = GraphicsQuality.Detail;
+            int detail = GraphicsQuality.WorldKey;
             bool same = keyText != null && L.signature == keySignature && sorting == keySorting && breakroom == keyBreakroom && detail == keyDetail;
             int i = 0;
             if (same)
@@ -163,9 +163,16 @@ namespace WareFlow.Game
             var light = Daylight.At(GameSettings.DayNight ? (float)Format.HourOf(sim.state.time) : 13.5f);
             Daylight.WithWeather(ref light, look, camDistance, out float fogNear, out float fogFar);
             Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
+            // the clouds' shadows drifting over the site (still while the game is paused or Reduced motion is on)
+            bool still = (runner != null && runner.speed == 0) || GameSettings.Calm;
+            CloudShadows.Apply(look, light, still ? 0 : Time.unscaledDeltaTime);
             SetNight(light.night);
+            // the lamps' halos in rain, fog and snow after dark (WorldHalos)
+            UpdateHalos(cam);
             // the night's bloom (PostStack); the shadows are fitted to the camera after it moves (CameraRig.LateUpdate)
             PostStack.Night = light.night;
+            // the surface detail's textures drawn again if the GPU lost them
+            SurfaceTextures.Tick();
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>

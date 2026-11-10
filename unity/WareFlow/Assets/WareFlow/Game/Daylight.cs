@@ -65,21 +65,27 @@ namespace WareFlow.Game
         // across the view rather than away from it. At the clock's normal speed (an hour in six minutes) the swing is about
         // 0.15° a second. The golden hour is longer (a key at 17:42) and warmer, from the left, with long shadows across the
         // picture. The night keys are the original's.
+        //
+        // The balance of sun and sky by day is a clear day's: on open ground the sun gives about two to two and a half
+        // times the light of the whole sky, so a shadow reads clearly darker and cooler (the sky's blue alone) and a wall
+        // turned from the sun is lit by the sky and the ground's bounce. (2.2.0 had the sky's light stronger than the
+        // sun's on the ground, which left midday flat and shadows faint.) Cloud gives the light back to the sky
+        // (WithWeather), so an overcast day is soft and even, as it is.
         static readonly Key[] KEYS =
         {
             Night(0, 1.65f, 58),
             Night(4.8f, 0.55f, 30),
             // dawn: a low pink sun from the east (the view's right), a little mist lying in the yard
-            K(5.9f, "#ffb59a", 1.15f, 0.2f, 9, "#c9c4e6", "#77789c", 1.32f, "#cbc6e2", 0.45f, 1.04f, 0.05f, 0.22f, 0.16f),
-            K(7.2f, "#ffe6c8", 2.3f, 0.55f, 26, "#edf0f5", "#b3b1aa", 1.5f, "#e6e8ea", 0, 1.04f, 0.08f, 0.08f, 0.05f),
+            K(5.9f, "#ffb59a", 1.7f, 0.2f, 9, "#c9c4e6", "#77789c", 1.05f, "#cbc6e2", 0.45f, 1.04f, 0.05f, 0.22f, 0.16f),
+            K(7.2f, "#ffe6c8", 3.1f, 0.55f, 26, "#e4ebf5", "#b3b1aa", 0.88f, "#e6e8ea", 0, 1.05f, 0.08f, 0.08f, 0.05f),
             // late morning: three-quarter light from behind the view's right
-            K(10.4f, "#fff6ea", 2.4f, 0.95f, 50, "#f0f4f8", "#b6b3aa", 1.45f, "#eceeed", 0, 1.05f, 0.11f, 0.02f),
+            K(10.4f, "#fff6ea", 3.4f, 0.95f, 50, "#dde8f5", "#b6b3aa", 0.78f, "#eceeed", 0, 1.07f, 0.1f, 0.02f),
             // early afternoon: past the camera's back, three-quarter light from behind the left
-            K(12.9f, "#fffaf3", 2.4f, 2.5f, 57, "#f2f5f8", "#b6b3aa", 1.45f, "#eef0ee", 0, 1.06f, 0.12f, 0),
-            K(16.5f, "#fff2df", 2.4f, 2.85f, 38, "#f1f3f6", "#b8b3a8", 1.45f, "#ecece8", 0, 1.05f, 0.1f, 0.05f),
+            K(12.9f, "#fffaf3", 3.4f, 2.5f, 57, "#dfe9f5", "#b6b3aa", 0.78f, "#eef0ee", 0, 1.08f, 0.1f, 0),
+            K(16.5f, "#fff2df", 3.4f, 2.85f, 38, "#e1e8f3", "#b8b3a8", 0.8f, "#ecece8", 0, 1.07f, 0.09f, 0.05f),
             // golden hour: longer and warmer than the original's, from the left
-            K(17.7f, "#ffd7a0", 2.7f, 2.98f, 25, "#ebe9ef", "#b2a99c", 1.35f, "#f0e3d0", 0, 1.08f, 0.1f, 0.2f),
-            K(18.8f, "#ffa84e", 3.2f, 3.1f, 13, "#dcdcea", "#a99c8f", 1.12f, "#f2d8b8", 0.15f, 1.12f, 0.09f, 0.3f),
+            K(17.7f, "#ffd7a0", 3.8f, 2.98f, 25, "#dfe1ec", "#b2a99c", 0.78f, "#f0e3d0", 0, 1.08f, 0.08f, 0.2f),
+            K(18.8f, "#ffa84e", 4.3f, 3.1f, 13, "#d4d6e8", "#a99c8f", 0.72f, "#f2d8b8", 0.15f, 1.12f, 0.08f, 0.3f),
             // the blue hour
             K(20.1f, "#ff9a7a", 0.7f, 3.25f, 3, "#8f93bd", "#4a4f74", 1.28f, "#5d6491", 0.75f, 1, 0.05f, -0.26f),
             Night(21.2f, 2.75f, 30),
@@ -109,8 +115,9 @@ namespace WareFlow.Game
             float day = 1 - d.night;
             if (cloud > 0)
             {
-                d.sunIntensity *= 1 - 0.6f * cloud;
-                d.hemiIntensity *= 1 + 0.1f * cloud * day;
+                // the sun's light goes to the sky: under full cloud the whole sky glows evenly and the sun barely shows
+                d.sunIntensity *= 1 - 0.72f * cloud;
+                d.hemiIntensity *= 1 + 1.5f * cloud * day;
                 var grey = Color.Lerp(CLOUD_SKY, NIGHT_CLOUD, d.night);
                 d.sky = Color.Lerp(d.sky, grey, cloud * 0.85f);
                 var greyH = Color.Lerp(CLOUD_HORIZON, NIGHT_CLOUD, d.night);
@@ -181,11 +188,11 @@ namespace WareFlow.Game
         /// <summary>How strongly the original's soft room environment lit everything by day and at night, and its light as an even grey.</summary>
         const float ENV_DAY = 0.5f, ENV_NIGHT = 0.12f, ENV_RADIANCE = 0.8f;
         /// <summary>
-        /// By day the even grey is trimmed by this much (it lit every face alike, which flattened midday); the sun is a
-        /// little stronger in the keys to make up for it on lit faces, so only what faces away from the sun reads darker.
-        /// Night keeps the original's.
+        /// By day the even grey is trimmed to this share (it lit every face alike, which flattened midday): a little
+        /// light from everywhere for the inside corners the sky and the ground both miss; the sun is stronger in the
+        /// keys, so a clear day has a clear day's contrast. Night keeps the original's.
         /// </summary>
-        const float EVEN_TRIM = 0.85f;
+        const float EVEN_TRIM = 0.3f;
         /// <summary>Shadow strength by day (the original's 0.75, a touch more for modelling) and at night.</summary>
         const float DAY_SHADOW = 1f, NIGHT_SHADOW = 0.45f;
         /// <summary>
@@ -206,6 +213,7 @@ namespace WareFlow.Game
         static readonly Color WARM = new Color(1f, 0.88f, 0.68f), COOL = new Color(0.8f, 0.92f, 1f);
 
         static readonly int GRADE = Shader.PropertyToID("_WfGrade"), GRADE_TINT = Shader.PropertyToID("_WfGradeTint"), HAZE = Shader.PropertyToID("_WfHaze");
+        static readonly int GRADE_SHADE = Shader.PropertyToID("_WfGradeShade"), FOG_SUN = Shader.PropertyToID("_WfFogSun"), TO_SUN = Shader.PropertyToID("_WfToSun");
         static readonly int AMBIENT_ON = Shader.PropertyToID("_WfAmbientOn");
         static readonly int[] SH_IDS =
         {
@@ -259,6 +267,7 @@ namespace WareFlow.Game
                 towards = toLight,
             });
             SetGrade(d);
+            SetFogSun(d, sun, toLight);
             SetHaze(d);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
@@ -354,15 +363,44 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------ the grade and the haze
 
-        /// <summary>The hour's grade to VertexLit: saturation and contrast, and the warmth as a white balance at the brightness of white.</summary>
+        /// <summary>
+        /// How far the shade's white balance leans cool when the hour is warm, for each unit of warmth: at the golden hour
+        /// (warmth 0.3) the shade keeps about a fifth of the cool balance while the sunlit parts take the warm one.
+        /// </summary>
+        const float SHADE_COOL = 0.65f;
+
+        /// <summary>
+        /// The hour's grade to VertexLit: saturation and contrast, and the warmth as a white balance at the brightness of
+        /// white, split between what the sun lights and the shade: a warm hour warms the sunlit parts, while the shade, lit
+        /// by the blue sky alone, leans cool (a cool hour cools both alike).
+        /// </summary>
         static void SetGrade(in DaylightState d)
         {
             float sat = d.saturation > 0 ? d.saturation : 1;
             float w = Mathf.Clamp(d.warmth, -1, 1);
             var t = Color.Lerp(Color.white, w >= 0 ? WARM : COOL, Mathf.Abs(w));
             float luma = 0.2126f * t.r + 0.7152f * t.g + 0.0722f * t.b;
+            var shade = w > 0 ? Color.Lerp(Color.white, COOL, w * SHADE_COOL) : t;
+            float shadeLuma = 0.2126f * shade.r + 0.7152f * shade.g + 0.0722f * shade.b;
             Shader.SetGlobalVector(GRADE, new Vector4(sat, Mathf.Clamp(d.contrast, -1, 1), 0, 1));
             Shader.SetGlobalVector(GRADE_TINT, new Vector4(t.r / luma, t.g / luma, t.b / luma, 0));
+            // (the split only while it shows: below a warmth of 0.03 the shade's balance is the lit parts' to within a per cent)
+            Shader.SetGlobalVector(GRADE_SHADE, new Vector4(shade.r / shadeLuma, shade.g / shadeLuma, shade.b / shadeLuma, w > 0.03f ? 1 : 0));
+        }
+
+        /// <summary>
+        /// The light the air scatters towards the camera round the sun, as a share of the sun's light on the ground at a
+        /// low sun (less as it climbs: the path through the air is shorter), and how tightly it gathers (a cosine power).
+        /// </summary>
+        const float FOG_SUN_SHARE = 0.16f, FOG_SUN_POWER = 6;
+
+        /// <summary>The far fog's sun side to VertexLit (WfFogColour): the sun's or the moon's colour, strongest low in the sky.</summary>
+        static void SetFogSun(in DaylightState d, Color sunLinear, Vector3 toLight)
+        {
+            float low = 1 - Mathf.Clamp01(toLight.y);
+            var glow = sunLinear * (FOG_SUN_SHARE * (0.25f + 0.75f * low * low));
+            Shader.SetGlobalVector(FOG_SUN, new Vector4(glow.r, glow.g, glow.b, FOG_SUN_POWER));
+            Shader.SetGlobalVector(TO_SUN, new Vector4(toLight.x, toLight.y, toLight.z, 0));
         }
 
         /// <summary>The ground haze to both shaders: strength, falloff with height, where it starts and how fast it thickens (off when there is none).</summary>

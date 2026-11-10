@@ -103,8 +103,7 @@ namespace WareFlow.Game
             var b = new GeoBuilder();
             if (kind == "sack")
             {
-                b.RBox(1, 1, 1, 0.38f, 0, 0.5f, 0, "#f4f4f4");
-                b.Cyl(0.11f, 0.15f, 0.14f, 8, 0, 1.03f, 0, "#8d96a8");
+                CargoModels.Sack(b, 1, 0.92f, 1, 0, 0, 0, "#f4f4f4", "#8d96a8");
             }
             else
             {
@@ -390,11 +389,43 @@ namespace WareFlow.Game
                 float len = (float)Math.Sqrt(dz * dz + dy * dy);
                 float tilt = (float)(Math.Atan2(-dy, Math.Abs(dz)) * side);
                 float mx = F(from.x), my = F((from.y + foot.y) / 2), mz = F((from.z + foot.z) / 2);
-                g.Box(0.62f, 0.05f, len, mx, my, mz, "#aeb6c4", new GeoBuilder.PartOpts { rx = tilt });
-                foreach (int sd in new[] { -1, 1 }) g.Box(0.04f, 0.2f, len, mx + sd * 0.31f, my + 0.08f, mz, "#7d879a", new GeoBuilder.PartOpts { rx = tilt });
+                GravityChute(g, mx, my, mz, len, tilt);
             }
             OwnedChild(lineRoot, "line", g.Build("conveyor line"), SteelMaterial());
             if (!lamps.Empty) OwnedChild(lineRoot, "lamps", lamps.Build("conveyor lamps"), GlowMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        const string CHUTE_STEEL = "#c3c9d1", CHUTE_FRAME = "#8e98a8";
+
+        /// <summary>
+        /// A gravity chute from the sorter down into a sort lane, `len` long through its middle (mx, my, mz), tilted by `tilt`
+        /// about x (GeoBuilder's rx, which lays a part along z): a stainless pan, side walls flared outwards with their top
+        /// edges rolled over, and two angles across its underside.
+        /// </summary>
+        static void GravityChute(GeoBuilder g, float mx, float my, float mz, float len, float tilt)
+        {
+            const float half = 0.3f, wall = 0.2f, flare = 0.22f, sheet = 0.012f;
+            var m = new Vector3(mx, my, mz);
+            // the chute's own frame in the plan's: along its fall, out of its pan, across it
+            var along = new Vector3(0, -Mathf.Sin(tilt), Mathf.Cos(tilt));
+            var up = new Vector3(0, Mathf.Cos(tilt), Mathf.Sin(tilt));
+            var across = Vector3.right;
+            var steel = new GeoBuilder.PartOpts { rx = tilt, gloss = 0.55f, surface = Surface.Metal };
+            g.Box(half * 2, sheet, len, mx, my, mz, CHUTE_STEEL, steel);
+            foreach (int s in new[] { -1, 1 })
+            {
+                var w = steel;
+                w.rz = -s * flare;
+                var c = m + across * (s * (half + wall / 2 * Mathf.Sin(flare))) + up * (sheet / 2 + wall / 2 * Mathf.Cos(flare));
+                g.Box(sheet, wall, len - 0.02f, c.x, c.y, c.z, CHUTE_STEEL, w);
+                var lip = m + across * (s * (half + wall * Mathf.Sin(flare))) + up * (sheet / 2 + wall * Mathf.Cos(flare));
+                g.Cyl(0.012f, 0.012f, len - 0.02f, 6, lip.x, lip.y, lip.z, CHUTE_STEEL, new GeoBuilder.PartOpts { rx = tilt + Mathf.PI / 2, gloss = 0.6f, surface = Surface.Metal });
+            }
+            foreach (float k in new[] { -0.3f, 0.3f })
+            {
+                var c = m - up * 0.024f + along * (k * len);
+                g.Box(half * 2 + 0.05f, 0.035f, 0.03f, c.x, c.y, c.z, CHUTE_FRAME, new GeoBuilder.PartOpts { rx = tilt, surface = Surface.Metal });
+            }
         }
 
         /// <summary>One segment of line: bed, rails and rollers along each stretch, and its supports.</summary>

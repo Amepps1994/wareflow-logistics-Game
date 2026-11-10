@@ -23,8 +23,28 @@ namespace WareFlow.Sim.Tests
             return (all[0], all[1]);
         }
 
-        static string Expected(GameState s, int busy, string down) =>
-            $"{s.trucks.CountWhere(Helpers.IsOnSite)} trucks on site · {busy}/{s.forklifts.Count} forklifts busy{down} · {s.progress.shipmentsCompleted} shipments done";
+        static string Expected(GameState s, int busy, string down)
+        {
+            int onSite = s.trucks.CountWhere(Helpers.IsOnSite);
+            int done = s.progress.shipmentsCompleted;
+            return $"{onSite} truck{(onSite == 1 ? "" : "s")} on site · {busy}/{s.forklifts.Count} forklifts busy{down} · {done} shipment{(done == 1 ? "" : "s")} done";
+        }
+
+        [Fact(DisplayName = "one truck on site and one shipment done read in the singular")]
+        public void OneTruckOnSiteAndOneShipmentDoneReadInTheSingular()
+        {
+            var h = Create();
+            var s = h.s;
+            Quiet(s);
+            int onSite = s.trucks.CountWhere(Helpers.IsOnSite);
+            s.progress.shipmentsCompleted = 1;
+            string text = StatusLine.Text(s, false);
+            Assert.Contains("1 shipment done", text);
+            Assert.DoesNotContain("1 shipments", text);
+            Assert.StartsWith(onSite == 1 ? "1 truck on site" : $"{onSite} trucks on site", text);
+            s.progress.shipmentsCompleted = 2;
+            Assert.Contains("2 shipments done", StatusLine.Text(s, false));
+        }
 
         [Fact(DisplayName = "a broken forklift is counted as down in the status line, not as busy")]
         public void ABrokenForkliftIsCountedAsDownInTheStatusLineNotAsBusy()

@@ -5,12 +5,19 @@ using static WareFlow.Game.P;
 
 namespace WareFlow.Game
 {
-    /// <summary>A wheel of a vehicle: its hub in the vehicle's frame (x along it, z across, the original's frame), radius, width, and whether it steers.</summary>
+    /// <summary>
+    /// A wheel of a vehicle: its hub in the vehicle's frame (x along it, z across, the original's frame), radius, width,
+    /// whether it steers, whether it is a pair of tyres side by side (a drive axle's twins), and its style (WheelStyle).
+    /// </summary>
     public struct WheelSpec
     {
         public float x, z, r, w;
-        public bool steer;
+        public bool steer, dual;
+        public WheelStyle style;
     }
+
+    /// <summary>How a wheel is made: a truck's steel disc (ten nuts, vent holes), a van's (six nuts under a cap), a forklift's lugged tyre on a small rim.</summary>
+    public enum WheelStyle { truck, van, forklift }
 
     /// <summary>The load space of a kind of truck, in the frame of the part that carries it.</summary>
     public struct LoadSpace
@@ -177,25 +184,151 @@ namespace WareFlow.Game
 
         static readonly Dictionary<string, Mesh> wheelCache = new Dictionary<string, Mesh>();
 
-        /// <summary>A wheel at the origin, its axle along z: the matte tyre, a bright steel rim a touch proud of its sidewall, a hub cap, a tread block.</summary>
-        public static Mesh Wheel(float r, float w)
+        /// <summary>The levels of detail of a wheel (LOD 0 close up, 2 far out) and the screen height (a share of the screen) at which each gives way to the next.</summary>
+        public const int WHEEL_LODS = 3;
+        public static readonly float[] WHEEL_LOD_AT = { 0.05f, 0.012f, 0 };
+
+        /// <summary>
+        /// A wheel at the origin, its axle along z, the face with the rim's dish towards +z (side > 0) or -z, at a level of
+        /// detail: a lathe-turned tyre (bead, sidewall, rounded shoulders, a tread with its grooves, and lugs on a drive
+        /// axle's or a forklift's), a dished rim with its lips and hub, the wheel nuts and the vent holes, and for a drive
+        /// axle a second tyre inside the first. Cached by everything that makes it.
+        /// </summary>
+        public static Mesh Wheel(WheelSpec spec, int side, int lod)
         {
-            string key = $"{r}:{w}";
-            if (wheelCache.TryGetValue(key, out var hit)) return hit;
+            side = side < 0 ? -1 : 1;
+            lod = Mathf.Clamp(lod, 0, WHEEL_LODS - 1);
+            string key = $"{spec.r}:{spec.w}:{spec.dual}:{spec.style}:{side}:{lod}";
+            if (wheelCache.TryGetValue(key, out var hit) && hit != null) return hit;
             var b = new GeoBuilder();
-            b.Cyl(r, r, w, 16, 0, 0, 0, tyre, O(rx: PI / 2, gloss: RUBBER));
-            b.Cyl(r * 0.62f, r * 0.62f, w + OFF, 12, 0, 0, 0, rim, O(rx: PI / 2, gloss: CHROME));
-            b.Cyl(r * 0.3f, r * 0.3f, w + OFF * 2, 10, 0, 0, 0, hub, O(rx: PI / 2, gloss: CHROME));
-            b.Box(r * 0.5f, 0.03f, w * 0.6f, 0, r - 0.008f, 0, Shade(tyre, 1.35), O(gloss: RUBBER));
-            var m = b.Build($"wheel {key}");
+            if (spec.dual)
+            {
+                float tw = spec.w / 2 - 0.015f;
+                TyreAndRim(b, spec.r, tw, side * (tw / 2 + 0.015f), side, lod, spec.style, true, true);
+                TyreAndRim(b, spec.r, tw, -side * (tw / 2 + 0.015f), side, lod, spec.style, false, true);
+            }
+            else TyreAndRim(b, spec.r, spec.w, 0, side, lod, spec.style, true, spec.style == WheelStyle.forklift);
+            var m = b.Build($"wheel {key}", true);
             wheelCache[key] = m;
             return m;
         }
 
-        static void Axle(List<WheelSpec> into, float x, float track, float r = WHEEL_R, bool dual = false, bool steer = false)
+        static Vector2 V(float r, float y) => new Vector2(r, y);
+
+        /// <summary>
+        /// One tyre on its rim, centred at zc along the axle, `face` the side its outer face looks to (+1 +z, -1 -z): its
+        /// profile turned round the axle (GeoBuilder.Lathe, which turns round y: a quarter turn about x lays it along z).
+        /// `outer`: the wheel's own face (the dish, nuts and holes); an inner twin shows only its tyre and the rim's back.
+        /// </summary>
+        static void TyreAndRim(GeoBuilder b, float r, float w, float zc, int face, int lod, WheelStyle style, bool outer, bool lugs)
         {
-            float w = dual ? 0.5f : 0.36f;
-            foreach (int side in new[] { -1, 1 }) into.Add(new WheelSpec { x = x, z = side * track, r = r, w = w, steer = steer });
+            float hw = w / 2;
+            int seg = lod == 0 ? 28 : lod == 1 ? 16 : 10;
+            float rb = style == WheelStyle.truck ? r * 0.58f : style == WheelStyle.van ? r * 0.5f : r * 0.52f;
+            var turn = O(rx: face * PI / 2, gloss: RUBBER);
+            turn.surface = Surface.Rubber;
+            // the tyre, run round as a lathe wants it: out along its back, over the tread, in down its face
+            var tp = new List<Vector2> { V(rb * 1.02f, -hw * 0.8f) };
+            if (lod < 2)
+            {
+                tp.Add(V(r * 0.8f, -hw * 0.98f));
+                tp.Add(V(r * 0.935f, -hw * 0.93f));
+            }
+            tp.Add(V(r, -hw * 0.68f));
+            if (lod == 0 && style != WheelStyle.forklift)
+                foreach (float g in new[] { -0.3f, 0.3f })
+                {
+                    float depth = Mathf.Min(0.014f, r * 0.03f);
+                    tp.Add(V(r, (g - 0.07f) * hw));
+                    tp.Add(V(r - depth, (g - 0.05f) * hw));
+                    tp.Add(V(r - depth, (g + 0.05f) * hw));
+                    tp.Add(V(r, (g + 0.07f) * hw));
+                }
+            tp.Add(V(r, hw * 0.68f));
+            if (lod < 2)
+            {
+                tp.Add(V(r * 0.935f, hw * 0.93f));
+                tp.Add(V(r * 0.8f, hw * 0.98f));
+            }
+            tp.Add(V(rb * 1.02f, hw * 0.8f));
+            b.Lathe(tp, seg, 0, 0, zc, tyre, turn, 40);
+            // lugs across the tread of a drive axle's tyres and a forklift's, staggered either side of the middle
+            if (lugs && lod == 0)
+            {
+                int n = style == WheelStyle.forklift ? 16 : 26;
+                float lh = style == WheelStyle.forklift ? 0.022f : 0.014f;
+                for (int k = 0; k < n; k++)
+                {
+                    float a = (k + 0.5f) * 2 * PI / n;
+                    foreach (int s2 in new[] { -1, 1 })
+                    {
+                        var lo = O(rz: a + s2 * 0.06f, gloss: RUBBER);
+                        lo.surface = Surface.Rubber;
+                        b.Box(lh * 2, Mathf.Min(0.07f, r * 0.15f), hw * 0.4f, (r - lh * 0.5f) * Mathf.Cos(a + s2 * 0.06f), (r - lh * 0.5f) * Mathf.Sin(a + s2 * 0.06f), zc + s2 * hw * 0.42f, Shade(tyre, 1.08), lo);
+                    }
+                }
+            }
+            var steel = O(rx: face * PI / 2, gloss: CHROME);
+            steel.surface = Surface.Metal;
+            string rimC = style == WheelStyle.forklift ? "#c7ccd4" : rim;
+            if (lod == 2)
+            {
+                // far out: the rim's face and hub as two discs
+                b.Cyl(rb * 1.04f, rb * 1.04f, w * 0.82f, seg, 0, 0, zc, rimC, steel);
+                if (outer) b.Cyl(rb * 0.36f, rb * 0.36f, w * 0.86f, 8, 0, 0, zc, hub, steel);
+                return;
+            }
+            // the rim: its back flange, the barrel, the outer lip, then the dish falling in to the hub face and the hub
+            var rp = new List<Vector2>
+            {
+                V(0, -hw * 0.45f), V(rb * 0.95f, -hw * 0.45f), V(rb * 1.07f, -hw * 0.62f), V(rb * 1.07f, -hw * 0.5f), V(rb * 0.97f, -hw * 0.4f),
+                V(rb * 0.97f, hw * 0.5f), V(rb * 1.07f, hw * 0.62f), V(rb * 1.07f, hw * 0.72f), V(rb * 0.99f, hw * 0.72f),
+            };
+            if (!outer) rp.Add(V(0, hw * 0.6f));
+            else if (style == WheelStyle.van)
+            {
+                // a van's plastic trim over the nuts: a shallow dome
+                rp.Add(V(rb * 0.92f, hw * 0.6f));
+                rp.Add(V(rb * 0.86f, hw * 0.72f));
+                rp.Add(V(rb * 0.6f, hw * 0.8f));
+                rp.Add(V(0, hw * 0.84f));
+            }
+            else
+            {
+                rp.Add(V(rb * 0.9f, hw * 0.52f));
+                rp.Add(V(rb * 0.6f, hw * 0.36f));
+                rp.Add(V(rb * 0.44f, hw * 0.38f));
+                rp.Add(V(rb * 0.41f, hw * 0.52f));
+                rp.Add(V(rb * 0.26f, hw * 0.56f));
+                rp.Add(V(rb * 0.2f, hw * 0.72f));
+                rp.Add(V(0, hw * 0.75f));
+            }
+            b.Lathe(rp, seg, 0, 0, zc, rimC, steel, 35);
+            if (!outer || style == WheelStyle.van || lod > 0) return;
+            // the wheel nuts round the hub and the vent holes in the dish
+            int nuts = style == WheelStyle.truck ? 10 : 5;
+            float nr = rb * 0.33f, nutZ = zc + face * hw * 0.46f;
+            for (int k = 0; k < nuts; k++)
+            {
+                float a = k * 2 * PI / nuts;
+                b.Cyl(rb * 0.055f, rb * 0.055f, hw * 0.16f, 6, nr * Mathf.Cos(a), nr * Mathf.Sin(a), nutZ, "#e3e7ee", steel);
+            }
+            if (style == WheelStyle.truck)
+            {
+                var dark = O(rx: face * PI / 2);
+                dark.surface = Surface.None;
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = (k + 0.5f) * 2 * PI / 8;
+                    b.Cyl(rb * 0.085f, rb * 0.085f, 0.006f, 8, rb * 0.74f * Mathf.Cos(a), rb * 0.74f * Mathf.Sin(a), zc + face * hw * 0.445f, "#1a1d24", dark);
+                }
+            }
+        }
+
+        static void Axle(List<WheelSpec> into, float x, float track, float r = WHEEL_R, bool dual = false, bool steer = false, WheelStyle style = WheelStyle.truck, float width = 0)
+        {
+            float w = width > 0 ? width : dual ? 0.56f : 0.36f;
+            foreach (int side in new[] { -1, 1 }) into.Add(new WheelSpec { x = x, z = side * track, r = r, w = w, steer = steer, dual = dual, style = style });
         }
 
         static void Mudflap(GeoBuilder b, float x, float track, float r, float wide)
@@ -206,63 +339,126 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // Trucks
 
-        /// <summary>The cab shared by all kinds; x0 is the front bumper, the cab spans back to x1. Its lamps go into `lamps`.</summary>
-        static void Cab(GeoBuilder b, LampSet lamps, float x0, float x1, float width, float h0, float h1, string color, bool tall, string badge, float wheelR)
+        /// <summary>
+        /// The cab shared by all kinds; x0 is the front bumper, the cab spans back to x1. Its lamps go into `lamps`. The shell
+        /// is lofted (GeoBuilder.Loft) from slices: rounded corners seen from above, the windscreen raked back, the roof
+        /// crowned and drawn in at its edges; a van's cab (`bonnet` > 0) has a short bonnet ahead of a steeper screen. Every
+        /// part on the front (windscreen and its rubber, wipers, sun visor, roof lamps, grille, badge) follows the rake.
+        /// </summary>
+        static void Cab(GeoBuilder b, LampSet lamps, float x0, float x1, float width, float h0, float h1, string color, bool tall, string badge, float wheelR, float bonnet = 0)
         {
             float len = x0 - x1;
-            float cx = (x0 + x1) / 2;
             float hw = width / 2;
             float ch = h1 - h0;
             string seam = Shade(color, 0.72);
-            b.RBox(len, ch, width, 0.28f, cx, (h0 + h1) / 2, 0, color, O(ao: 0.86f));
             float wsY = h1 - ch * 0.3f;
             float wsH = ch * 0.46f;
-            b.Box(0.05f, wsH + 0.08f, width * 0.93f, x0 + 0.006f, wsY, 0, truckDark, O(rz: 0.08f));
-            b.Box(0.05f, wsH, width * 0.88f, x0 + 0.022f, wsY, 0, cabGlass, O(rz: 0.08f, gloss: GLASS));
-            foreach (int s in new[] { -1, 1 }) b.Box(0.03f, 0.03f, width * 0.34f, x0 + 0.06f, wsY - wsH / 2 + 0.06f, s * width * 0.2f, truckDark, O(rz: 0.08f));
-            if (tall || ch >= 2) for (int k = -2; k <= 2; k++) lamps.Box(0.04f, 0.05f, 0.1f, x0 - 0.1f, h1 - 0.03f, k * 0.38f, amber, MARKER);
-            if (!tall) b.Box(0.26f, 0.05f, width * 0.9f, x0 + 0.07f, h1 - 0.07f, 0, truckDark, O(rz: -0.22f));
-            float dx0 = x0 - len * 0.1f;
-            float dx1 = x1 + len * 0.1f;
-            float wx0 = x0 - len * 0.14f;
-            float wx1 = x1 + len * 0.45f;
-            float stepX = x1 + (tall ? 0.6f : 0.4f);
+            // where the screen starts (its foot), how far it leans back (a van's further), and the bonnet's top
+            float bonnetY = h0 + ch * 0.42f;
+            float yb = bonnet > 0 ? bonnetY : wsY - wsH / 2;
+            float rake = bonnet > 0 ? 0.62f : 0.14f;
+            float rk = Mathf.Tan(rake);
+            float FrontX(float y) => bonnet > 0 && y >= bonnetY - 0.001f ? x0 - bonnet - Mathf.Max(0, y - yb) * rk : bonnet > 0 ? x0 : x0 - Mathf.Max(0, y - yb) * rk;
+            if (bonnet > 0)
+            {
+                // the screen of a van runs from the bonnet's back up to the roof
+                wsY = (yb + h1 - 0.12f) / 2;
+                wsH = h1 - 0.12f - yb - 0.06f;
+            }
+            float slope = bonnet > 0 ? 1 / Mathf.Cos(rake) : 1;
+            var secs = new List<GeoBuilder.LoftSection>();
+            void Sec(float y, float frontIn, float backIn, float sideIn, float r)
+            {
+                float fx = FrontX(y) - frontIn, bx = x1 + backIn;
+                secs.Add(new GeoBuilder.LoftSection(y, (fx + bx) / 2, fx - bx, width - 2 * sideIn, r));
+            }
+            Sec(h0, 0.03f, 0.02f, 0.012f, 0.1f);
+            Sec(h0 + 0.07f, 0, 0, 0, 0.16f);
+            if (bonnet > 0)
+            {
+                // the bonnet: rounded down at its nose, nearly flat on top, meeting the screen in a crease
+                Sec(bonnetY - 0.1f, 0, 0, 0.01f, 0.2f);
+                Sec(bonnetY - 0.035f, 0.05f, 0, 0.025f, 0.2f);
+                Sec(bonnetY, 0, 0, 0.035f, 0.22f);
+            }
+            else Sec(yb, 0, 0, 0, 0.2f);
+            Sec(h1 - 0.15f, 0, 0, 0.02f, 0.22f);
+            Sec(h1 - 0.05f, 0.04f, 0.02f, 0.05f, 0.2f);
+            Sec(h1, 0.13f, 0.08f, 0.13f, 0.16f);
+            b.Loft(secs, fine ? 4 : 2, 0, 0, 0, color, O(ao: 0.86f));
+            // the windscreen in its black rubber, leaning with the front
+            float sx = FrontX(wsY);
+            b.Box(0.05f, wsH * slope + 0.08f, width * 0.9f, sx + 0.006f, wsY, 0, truckDark, O(rz: rake));
+            b.Box(0.05f, wsH * slope, width * 0.85f, sx + 0.022f, wsY, 0, cabGlass, O(rz: rake, gloss: GLASS));
+            // the wipers parked along its foot
+            float wy = yb + 0.06f;
+            foreach (int s in new[] { -1, 1 }) b.Box(0.03f, 0.03f, width * 0.34f, FrontX(wy) + 0.04f + (bonnet > 0 ? 0.03f : 0), wy, s * width * 0.2f, truckDark, O(rz: rake));
+            // amber marker lamps along the roof's front edge
+            if (tall || ch >= 2) for (int k = -2; k <= 2; k++) lamps.Box(0.04f, 0.05f, 0.1f, FrontX(h1) - 0.17f, h1 + 0.005f, k * 0.38f, amber, MARKER);
+            // the sun visor over the screen
+            if (!tall && bonnet <= 0) b.Box(0.26f, 0.05f, width * 0.88f, FrontX(h1 - 0.07f) + 0.04f, h1 - 0.06f, 0, truckDark, O(rz: -0.22f));
+            float dx0 = FrontX(h0 + ch * 0.5f) - 0.34f;
+            float dx1 = x1 + len * (bonnet > 0 ? 0.3f : 0.1f);
+            float wx0 = FrontX(wsY + wsH * 0.4f) - 0.3f;
+            float wx1 = x1 + len * (bonnet > 0 ? 0.32f : 0.45f);
+            float stepX = x1 + (tall ? 0.6f : 0.4f) + (bonnet > 0 ? 0.3f : 0);
             foreach (int s in new[] { -1, 1 })
             {
-                b.Box(wx0 - wx1, ch * 0.3f, 0.05f, (wx0 + wx1) / 2, wsY + ch * 0.01f, s * (hw + 0.005f), cabGlass, O(gloss: GLASS));
-                float lz = s * (hw + OFF);
+                // the door's window, the door's shut lines and handle, the steps, the side skirt
+                b.Box(wx0 - wx1, ch * 0.3f, 0.05f, (wx0 + wx1) / 2, wsY + ch * 0.01f, s * (hw - 0.012f), cabGlass, O(gloss: GLASS));
+                float lz = s * (hw + OFF - 0.005f);
                 float dy0 = h0 + 0.24f;
                 float dy1 = h1 - 0.3f;
                 b.Box(0.02f, dy1 - dy0, 0.02f, dx0, (dy0 + dy1) / 2, lz, seam);
                 b.Box(0.02f, dy1 - dy0, 0.02f, dx1, (dy0 + dy1) / 2, lz, seam);
-                b.Box(0.16f, 0.035f, 0.03f, dx1 + len * 0.22f, wsY - ch * 0.19f, s * (hw + 0.03f), truckGrey, O(gloss: CHROME));
+                b.Box(len - 0.5f, 0.02f, 0.02f, (dx0 + dx1) / 2, dy0, lz, seam);
+                Hard(b, 0.16f, 0.035f, 0.03f, dx1 + 0.18f, wsY - ch * 0.19f, s * (hw + 0.01f), truckGrey, O(gloss: CHROME));
+                // a grab handle beside the door
+                b.Cyl(0.014f, 0.014f, ch * 0.42f, 6, dx1 - 0.06f, h0 + ch * 0.42f, s * (hw + 0.025f), truckGrey, O(gloss: CHROME));
                 foreach (float y in new[] { h0 - 0.26f, h0 - 0.5f }) b.Box(0.4f, 0.05f, 0.3f, stepX, y, s * (hw - 0.12f), truckDark);
-                b.Box(len - 0.3f, 0.2f, 0.02f, cx - 0.05f, h0 + 0.1f, s * (hw + OFF), truckDark);
+                b.Box(len - 0.3f, 0.2f, 0.02f, (x0 + x1) / 2 - 0.05f, h0 + 0.1f, s * (hw + OFF), truckDark);
+                // the wheel arch's liner and its mudguard lip
                 float archTop = Mathf.Max(h0 + 0.3f, 2 * wheelR + 0.12f);
                 b.Box(2 * wheelR + 0.24f, archTop - h0, 0.02f, 0, (archTop + h0) / 2, s * (hw + 2 * OFF), "#1d222c", O(gloss: LINER));
-                b.Box(0.34f, 0.04f, 0.04f, x0 - 0.02f, h1 - 0.5f, s * (hw + 0.14f), truckDark, O(ry: -s * 0.55f));
-                Hard(b, 0.1f, 0.56f, 0.17f, x0 + 0.1f, h1 - 0.74f, s * (hw + 0.3f), truckDark);
-                b.Box(0.02f, 0.48f, 0.13f, x0 + 0.155f, h1 - 0.74f, s * (hw + 0.3f), mirror, O(gloss: MIRROR));
-                Hard(b, 0.08f, 0.18f, 0.13f, x0 + 0.1f, h1 - 1.16f, s * (hw + 0.29f), truckDark);
+                b.Box(2 * wheelR + 0.3f, 0.05f, 0.1f, 0, archTop + 0.02f, s * (hw - 0.02f), truckDark, O(gloss: LINER));
+                // the mirrors on their arm: the main glass and a wide-angle one below it
+                float mx = bonnet > 0 ? x0 - bonnet - 0.15f : x0;
+                b.Box(0.34f, 0.04f, 0.04f, mx - 0.02f, h1 - 0.5f - (bonnet > 0 ? 0.25f : 0), s * (hw + 0.14f), truckDark, O(ry: -s * 0.55f));
+                Hard(b, 0.1f, 0.56f, 0.17f, mx + 0.1f, h1 - 0.74f - (bonnet > 0 ? 0.25f : 0), s * (hw + 0.3f), truckDark);
+                b.Box(0.02f, 0.48f, 0.13f, mx + 0.155f, h1 - 0.74f - (bonnet > 0 ? 0.25f : 0), s * (hw + 0.3f), mirror, O(gloss: MIRROR));
+                if (bonnet <= 0)
+                {
+                    Hard(b, 0.08f, 0.18f, 0.13f, mx + 0.1f, h1 - 1.16f, s * (hw + 0.29f), truckDark);
+                    b.Box(0.015f, 0.14f, 0.1f, mx + 0.145f, h1 - 1.16f, s * (hw + 0.29f), mirror, O(gloss: MIRROR));
+                }
             }
-            float gy = h0 + ch * 0.24f;
-            float gh = ch * 0.3f;
-            Hard(b, 0.08f, gh, width * 0.7f, x0 + 0.01f, gy, 0, truckDark);
-            for (int k = -1; k <= 1; k++) b.Box(0.02f, 0.03f, width * 0.64f, x0 + 0.06f, gy + k * gh * 0.28f, 0, Shade(truckDark, 1.6), O(gloss: CHROME));
+            // the grille with its bars and badge, the bumper, the plate, the head, position and fog lamps
+            float gy = bonnet > 0 ? h0 + (bonnetY - h0) * 0.62f : h0 + ch * 0.24f;
+            float gh = bonnet > 0 ? (bonnetY - h0) * 0.42f : ch * 0.3f;
+            Hard(b, 0.08f, gh, width * (bonnet > 0 ? 0.56f : 0.7f), x0 + 0.01f, gy, 0, truckDark);
+            for (int k = -1; k <= 1; k++) b.Box(0.02f, 0.03f, width * (bonnet > 0 ? 0.5f : 0.64f), x0 + 0.06f, gy + k * gh * 0.28f, 0, Shade(truckDark, 1.6), O(gloss: CHROME));
             b.Box(0.03f, 0.14f, 0.14f, x0 + 0.065f, gy + gh * 0.5f + 0.1f, 0, badge);
             Hard(b, 0.26f, 0.4f, width * 1.0f, x0 - 0.04f, h0 - 0.01f, 0, truckDark, O(gloss: CHROME));
             b.Box(0.015f, 0.11f, 0.52f, x0 + 0.0975f, h0 - 0.06f, 0, plate);
+            float ly = bonnet > 0 ? bonnetY - 0.13f : h0 + 0.07f;
+            float lx = bonnet > 0 ? x0 + 0.005f : x0 + 0.105f;
             foreach (int s in new[] { -1, 1 })
             {
-                lamps.Box(0.03f, 0.16f, 0.42f, x0 + 0.105f, h0 + 0.07f, s * width * 0.32f, headlight, HEAD);
-                lamps.Box(0.03f, 0.16f, 0.12f, x0 + 0.105f, h0 + 0.07f, s * width * 0.45f, amber, POSITION);
+                lamps.Box(0.03f, bonnet > 0 ? 0.13f : 0.16f, bonnet > 0 ? 0.3f : 0.42f, lx, ly, s * width * (bonnet > 0 ? 0.36f : 0.32f), headlight, HEAD);
+                lamps.Box(0.03f, bonnet > 0 ? 0.13f : 0.16f, 0.12f, lx, ly, s * width * 0.45f, amber, POSITION);
                 // the fog lamps stay off
                 b.Box(0.02f, 0.07f, 0.14f, x0 + 0.1f, h0 - 0.12f, s * width * 0.3f, headlight, O(gloss: LENS));
             }
             if (tall)
             {
-                b.RBox(len * 0.62f, 0.55f, width * 0.94f, 0.2f, x1 + len * 0.31f, h1 + 0.24f, 0, color, O(ao: 0.95f));
-                b.Box(0.3f, 0.05f, width * 0.9f, x0 + 0.08f, h1 - 0.12f, 0, truckDark, O(rz: -0.25f));
+                // the high roof's air deflector, its visor and the side deflectors behind the doors
+                b.Loft(new[]
+                {
+                    new GeoBuilder.LoftSection(h1 - 0.02f, x1 + len * 0.36f, len * 0.68f, width * 0.95f, 0.22f),
+                    new GeoBuilder.LoftSection(h1 + 0.32f, x1 + len * 0.31f, len * 0.6f, width * 0.94f, 0.22f),
+                    new GeoBuilder.LoftSection(h1 + 0.52f, x1 + len * 0.27f, len * 0.5f, width * 0.9f, 0.18f),
+                }, fine ? 4 : 2, 0, 0, 0, color, O(ao: 0.95f));
+                b.Box(0.3f, 0.05f, width * 0.9f, FrontX(h1 - 0.12f) + 0.06f, h1 - 0.12f, 0, truckDark, O(rz: -0.25f));
                 foreach (int s in new[] { -1, 1 }) Hard(b, 0.4f, ch * 0.7f, 0.4f, x1 - 0.18f, h0 + ch * 0.55f, s * (hw - 0.21f), color, O(ao: 0.9f));
             }
         }
@@ -412,8 +608,9 @@ namespace WareFlow.Game
                 tr.Box(0.5f, 0.08f, 0.3f, -1.6f, 0.12f, 0.85f, truckDark);
                 tr.Box(0.5f, 0.08f, 0.3f, -1.6f, 0.12f, -0.85f, truckDark);
                 UnderrunBars(tr, -2.1f, -tl + 1.3f, hw, 0.6f);
-                Axle(o.trailerWheels, -tl + 0.55f, track, WHEEL_R, true);
-                Axle(o.trailerWheels, -tl - 0.55f, track, WHEEL_R, true);
+                // a trailer's wide single tyres
+                Axle(o.trailerWheels, -tl + 0.55f, track, WHEEL_R, false, false, WheelStyle.truck, 0.42f);
+                Axle(o.trailerWheels, -tl - 0.55f, track, WHEEL_R, false, false, WheelStyle.truck, 0.42f);
                 foreach (int s in new[] { -1, 1 }) tr.Box(2.3f, 0.06f, 0.64f, -tl, 1.03f, s * track, truckDark);
                 Mudflap(tr, -tl - 0.55f, track, WHEEL_R, 0.5f);
                 WithLamps(tr.Build($"trailer {key}"), trLamps, $"trailer {key}", out o.trailer, out o.trailerLit);
@@ -429,12 +626,20 @@ namespace WareFlow.Game
                 float cabBack = van ? -0.95f : -1.25f;
                 float r = van ? 0.42f : WHEEL_R;
                 float y0 = van ? 0.85f : 1.0f, y1 = van ? 3.0f : 3.55f;
-                Cab(b, lamps, fo, cabBack, width, van ? 0.7f : 0.82f, van ? 2.55f : 2.95f, cabColor, false, accent, r);
+                Cab(b, lamps, fo, cabBack, width, van ? 0.7f : 0.82f, van ? 2.55f : 2.95f, cabColor, false, accent, r, van ? 0.55f : 0);
+                // a Luton van's box reaches forward over its cab roof
+                if (van) b.Loft(new[]
+                {
+                    new GeoBuilder.LoftSection(2.62f, cabBack + 0.36f, 0.86f, width - 0.04f, 0.12f),
+                    new GeoBuilder.LoftSection(2.7f, cabBack + 0.4f, 0.96f, width, 0.15f),
+                    new GeoBuilder.LoftSection(y1 - 0.05f, cabBack + 0.42f, 1.0f, width, 0.15f),
+                    new GeoBuilder.LoftSection(y1, cabBack + 0.4f, 0.94f, width - 0.04f, 0.12f),
+                }, fine ? 3 : 2, 0, 0, 0, truckWhite, O(ao: 0.92f));
                 b.Box(wb + F(spec.rearOverhang) + 0.4f, 0.3f, 1.05f, (rear + fo) / 2 - 0.2f, 0.62f, 0, truckDark);
                 CargoBox(b, lamps, cabBack - 0.08f, rear, width, y0, y1, accent, dirt);
                 Mud(b, -wb, 2 * r + 0.6f, hw, y0, y1 - y0 - 0.1f, dirt);
-                Axle(o.wheels, 0, track, r, false, true);
-                Axle(o.wheels, -wb, track, r, !van);
+                Axle(o.wheels, 0, track, r, false, true, van ? WheelStyle.van : WheelStyle.truck);
+                Axle(o.wheels, -wb, track, r, !van, false, van ? WheelStyle.van : WheelStyle.truck);
                 Mudflap(b, -wb, track, r, van ? 0.4f : 0.5f);
                 if (!van)
                 {
@@ -529,18 +734,39 @@ namespace WareFlow.Game
             b.Box(wb + fo + ro - 0.15f, 0.36f, 1.05f, (fo - wb - ro) / 2, 0.78f, 0, truckDark);
             Hard(b, 0.26f, 0.34f, W * 0.96f, fo - 0.12f, 0.62f, 0, truckDark);
             b.Box(0.3f, 0.06f, 0.7f, fo - 0.2f, 0.42f, 0.62f, truckGrey);
-            b.RBox(1.85f, 0.75f, 1.1f, 0.12f, fo - 1.05f, 1.32f, -0.6f, Or, O(ao: 0.9f));
+            // the engine's hood beside the cab, rounded at its nose and crowned on top
+            b.Loft(new[]
+            {
+                new GeoBuilder.LoftSection(0.95f, fo - 1.05f, 1.85f, 1.1f, 0.12f, -0.6f),
+                new GeoBuilder.LoftSection(1.55f, fo - 1.05f, 1.85f, 1.1f, 0.16f, -0.6f),
+                new GeoBuilder.LoftSection(1.66f, fo - 1.08f, 1.76f, 1.0f, 0.14f, -0.6f),
+                new GeoBuilder.LoftSection(1.7f, fo - 1.1f, 1.66f, 0.88f, 0.1f, -0.6f),
+            }, fine ? 3 : 2, 0, 0, 0, Or, O(ao: 0.9f));
+            foreach (float k in new[] { -0.3f, -0.15f, 0f, 0.15f }) b.Box(0.5f, 0.012f, 0.03f, fo - 1.3f, 1.7f, -0.6f + k * 1.3f, OD);
             b.Box(0.05f, 0.36f, 0.86f, fo - 0.12f, 1.3f, -0.6f, truckDark);
             lamps.Box(0.05f, 0.12f, 0.26f, fo - 0.11f, 1.52f, -0.98f, headlight, HEAD);
             const float cx0 = fo - 0.2f, cx1 = -1.0f;
             float ccx = (cx0 + cx1) / 2, cl = cx0 - cx1;
             b.RBox(cl, 0.62f, 1.12f, 0.1f, ccx, 1.31f, 0.6f, Or, O(ao: 0.88f));
-            b.RBox(cl, 1.25f, 1.12f, 0.12f, ccx, 2.24f, 0.6f, Or, O(ao: 0.95f));
-            b.Box(0.05f, 0.86f, 0.94f, cx0 + 0.005f, 2.28f, 0.6f, glass, O(gloss: GLASS));
-            b.Box(0.05f, 0.86f, 0.94f, cx1 - 0.005f, 2.28f, 0.6f, glass, O(gloss: GLASS));
-            b.Box(cl * 0.8f, 0.8f, 0.05f, ccx, 2.28f, 1.165f, glass, O(gloss: GLASS));
-            b.Box(cl * 0.8f, 0.8f, 0.05f, ccx, 2.28f, 0.035f, glass, O(gloss: GLASS));
-            b.RBox(cl + 0.12f, 0.1f, 1.22f, 0.04f, ccx, 2.9f, 0.6f, truckWhite);
+            // the glasshouse: a waist rail, four corner posts and a glazed panel on every side, under a crowned roof
+            b.RBox(cl + 0.02f, 0.12f, 1.14f, 0.05f, ccx, 1.66f, 0.6f, Or, O(ao: 0.95f));
+            foreach (float px in new[] { cx0 - 0.04f, cx1 + 0.04f })
+                foreach (float pz in new[] { 0.08f, 1.12f }) b.RBox(0.08f, 1.12f, 0.08f, 0.025f, px, 2.28f, pz, Or);
+            b.Box(cl - 0.14f, 0.06f, 0.06f, ccx, 2.03f, 1.15f, Or);
+            b.Box(cl - 0.14f, 0.06f, 0.06f, ccx, 2.03f, 0.05f, Or);
+            b.Box(0.03f, 1.0f, 0.94f, cx0 - 0.03f, 2.27f, 0.6f, cabGlass, O(gloss: GLASS));
+            b.Box(0.03f, 1.0f, 0.94f, cx1 + 0.03f, 2.27f, 0.6f, cabGlass, O(gloss: GLASS));
+            b.Box(cl - 0.14f, 1.0f, 0.03f, ccx, 2.27f, 1.12f, cabGlass, O(gloss: GLASS));
+            b.Box(cl - 0.14f, 1.0f, 0.03f, ccx, 2.27f, 0.08f, cabGlass, O(gloss: GLASS));
+            // the door's handle and the wiper on the screen
+            Hard(b, 0.03f, 0.18f, 0.03f, cx1 + 0.2f, 1.95f, 1.16f, truckGrey, O(gloss: CHROME));
+            b.Box(0.02f, 0.5f, 0.025f, cx0 - 0.005f, 2.0f, 0.6f, truckDark, O(rx: 0.6f));
+            b.Loft(new[]
+            {
+                new GeoBuilder.LoftSection(2.8f, ccx, cl + 0.12f, 1.22f, 0.08f, 0.6f),
+                new GeoBuilder.LoftSection(2.88f, ccx, cl + 0.14f, 1.24f, 0.1f, 0.6f),
+                new GeoBuilder.LoftSection(2.95f, ccx, cl - 0.04f, 1.06f, 0.08f, 0.6f),
+            }, fine ? 3 : 2, 0, 0, 0, truckWhite);
             lamps.Box(0.08f, 0.06f, 0.62f, cx0 + 0.02f, 2.82f, 0.6f, headlight, HEAD * 0.8f);
             b.Box(0.05f, 0.7f, 0.05f, cx0 - 0.15f, 1.6f, 1.2f, truckGrey);
             Hard(b, 0.1f, 0.36f, 0.1f, cx0 + 0.08f, 2.35f, 1.3f, truckDark);
@@ -591,8 +817,24 @@ namespace WareFlow.Game
             if (forkliftCache[slot] != null) return forkliftCache[slot];
             var b = new GeoBuilder();
             const string steel = "#3a4150";
-            b.RBox(1.55f, 0.72f, 1.12f, 0.16f, -0.18f, 0.64f, 0, forkliftBody, O(ao: 0.78f));
-            b.RBox(0.62f, 0.86f, 1.16f, 0.14f, -0.92f, 0.72f, 0, forkliftDark, O(ao: 0.85f));
+            // the body: square-sided, its top edges rolled; the counterweight behind it rounded in plan and crowned
+            b.Loft(new[]
+            {
+                new GeoBuilder.LoftSection(0.28f, -0.18f, 1.5f, 1.08f, 0.1f),
+                new GeoBuilder.LoftSection(0.84f, -0.18f, 1.55f, 1.12f, 0.14f),
+                new GeoBuilder.LoftSection(0.96f, -0.18f, 1.5f, 1.08f, 0.16f),
+                new GeoBuilder.LoftSection(1.0f, -0.18f, 1.4f, 0.98f, 0.12f),
+            }, fine ? 4 : 2, 0, 0, 0, forkliftBody, O(ao: 0.78f));
+            b.Loft(new[]
+            {
+                new GeoBuilder.LoftSection(0.29f, -0.93f, 0.6f, 1.14f, 0.26f),
+                new GeoBuilder.LoftSection(0.95f, -0.93f, 0.64f, 1.16f, 0.28f),
+                new GeoBuilder.LoftSection(1.1f, -0.92f, 0.6f, 1.12f, 0.26f),
+                new GeoBuilder.LoftSection(1.15f, -0.9f, 0.5f, 1.0f, 0.22f),
+            }, fine ? 4 : 2, 0, 0, 0, forkliftDark, O(ao: 0.85f));
+            // the tow pin's slot in the counterweight and the maker's strip on it
+            b.Box(0.02f, 0.08f, 0.18f, -1.235f, 0.62f, 0, "#1a1d24");
+            b.Box(0.012f, 0.05f, 0.6f, -1.24f, 0.98f, 0, forkliftBody);
             Hard(b, 0.5f, 0.1f, 1.0f, -0.15f, 1.04f, 0, forkliftTrim);
             b.Box(0.45f, 0.03f, 0.9f, 0.33f, 1.015f, 0, "#1d222c", O(gloss: RUBBER));
             Hard(b, 0.12f, 0.3f, 0.56f, 0.52f, 1.17f, 0, forkliftDark);
@@ -606,8 +848,13 @@ namespace WareFlow.Game
             float postTop = FORKLIFT_GUARD_Y + 0.025f;
             foreach (var (x, z) in new[] { (0.42f, 0.5f), (0.42f, -0.5f), (-0.78f, 0.5f), (-0.78f, -0.5f) })
                 b.Box(0.07f, postTop - 1.045f, 0.07f, x, (postTop + 1.045f) / 2, z, forkliftDark);
-            Hard(b, 1.32f, 0.06f, 1.08f, -0.18f, FORKLIFT_GUARD_Y + 0.03f, 0, forkliftDark);
-            for (int k = -2; k <= 2; k++) b.Box(1.2f, 0.07f, 0.04f, -0.18f, FORKLIFT_GUARD_Y + 0.08f, k * 0.2f, forkliftDark);
+            // the overhead guard: a frame of box section round its edge and open slats across it (the driver shows through)
+            foreach (int s in new[] { -1, 1 })
+            {
+                Hard(b, 1.32f, 0.07f, 0.07f, -0.18f, FORKLIFT_GUARD_Y + 0.035f, s * 0.505f, forkliftDark);
+                Hard(b, 0.07f, 0.07f, 0.94f, -0.18f + s * 0.625f, FORKLIFT_GUARD_Y + 0.035f, 0, forkliftDark);
+            }
+            for (int k = -3; k <= 3; k++) b.Box(1.18f, 0.035f, 0.05f, -0.18f, FORKLIFT_GUARD_Y + 0.052f, k * 0.135f, forkliftDark);
             b.Box(0.04f, 0.04f, 0.08f, -0.74f, 1.5f, 0.56f, forkliftDark);
             b.Cyl(0.045f, 0.045f, 0.3f, 8, -0.72f, 1.5f, 0.61f, "#c8473d");
             var l = new LampSet();
@@ -648,8 +895,8 @@ namespace WareFlow.Game
             var o = new ForkliftMeshes();
             foreach (int s in new[] { -1, 1 })
             {
-                o.wheels.Add(new WheelSpec { x = 0.38f, z = s * 0.5f, r = 0.3f, w = 0.26f, steer = false });
-                o.wheels.Add(new WheelSpec { x = -0.82f, z = s * 0.48f, r = 0.25f, w = 0.24f, steer = true });
+                o.wheels.Add(new WheelSpec { x = 0.38f, z = s * 0.5f, r = 0.3f, w = 0.26f, steer = false, style = WheelStyle.forklift });
+                o.wheels.Add(new WheelSpec { x = -0.82f, z = s * 0.48f, r = 0.25f, w = 0.24f, steer = true, style = WheelStyle.forklift });
             }
             b.Box(0.12f, 0.08f, 0.12f, -0.7f, FORKLIFT_GUARD_Y + 0.15f, 0, forkliftDark);
             var c = new GeoBuilder();
