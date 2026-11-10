@@ -632,6 +632,7 @@ in one session beside three sibling threads (graphics, realism, gameplay depth).
 | Check | Result | Status |
 | --- | --- | --- |
 | Full suite (2750ad2) | 1189 passed, 25 skipped, 0 failed of 1214 (39 min); no recording moved | VERIFIED |
+| Full suite on the finished branch (8c9b9dc) | 1191 passed, 25 skipped, 0 failed of 1216 (31 min); acceptance 19/19; peaks 36 of 36 identical; player, smoke, save check and Steam self-test pass | VERIFIED |
 | `Elements/` tests at the tip | 38 passed | VERIFIED |
 | `wareflow-sim acceptance` | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 36 of 36 runs identical to the baseline | VERIFIED |

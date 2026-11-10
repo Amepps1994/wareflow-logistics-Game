@@ -119,7 +119,9 @@ Challenges, 06 a challenge on the Overview, 07 a challenge on the Company tab.
   baseline (reputation, on time, net and shipments, 144 of 144 values).
 - Windows player at e078eec: build 177 MB, smoke 0 errors, save check 5/5, Steam self-test 111/111.
 - The Game code compiles against Unity 6000.6.8f1; HudShot pictures at 1920 × 1080 and 1600 × 900 (the nine tabs fit).
-- Final tip numbers: see the end of this file.
+- On the finished branch (8c9b9dc): full suite 1191 passed, 0 failed, 25 skipped of 1216 (31 min); acceptance
+  19/19; peaks gates pass with all 36 runs identical to the baseline; Windows player 177 MB, smoke 0 errors, save
+  check 5/5, Steam self-test 111/111.
 
 Not run: a person playing the challenges (the targets come from bots); a frame-rate bench (nothing new is drawn in
 the world, only HUD pages).
