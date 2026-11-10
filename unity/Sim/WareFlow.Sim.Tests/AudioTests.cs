@@ -297,6 +297,38 @@ namespace WareFlow.Sim.Tests
         }
 
         [Fact]
+        public void TheRoadsTrafficSoundsAreCutAsTheGamePlaysThem()
+        {
+            // scripts/build-audio-traffic.py makes the pass-bys and the distant road (world pass)
+            string py = null;
+            for (var d = new DirectoryInfo(AudioDir()); d != null; d = d.Parent)
+            {
+                var p = Path.Combine(d.FullName, "scripts", "build-audio-traffic.py");
+                if (File.Exists(p))
+                {
+                    py = File.ReadAllText(p);
+                    break;
+                }
+            }
+            foreach (var f in Samples.TRAFFIC_FILES) Assert.Contains(f, Samples.SampleFiles());
+            foreach (var f in Samples.TRAFFIC_LOOP_SECONDS.Keys) Assert.Contains(f, Samples.TRAFFIC_FILES);
+            foreach (var f in Samples.TRAFFIC_PASS_PEAK.Keys) Assert.Contains(f, Samples.TRAFFIC_FILES);
+            if (py == null) return;
+            Dictionary<string, double> Read(string name)
+            {
+                var m = Regex.Match(py, $@"^{name} = \{{([^}}]*)\}}", RegexOptions.Multiline);
+                Assert.True(m.Success, $"{name} not found in scripts/build-audio-traffic.py");
+                var o = new Dictionary<string, double>();
+                foreach (Match g in Regex.Matches(m.Groups[1].Value, @"'([\w-]+)': ([\d.]+)")) o[g.Groups[1].Value] = double.Parse(g.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                return o;
+            }
+            var peak = Read("PEAK");
+            Assert.Equal(peak.Count, Samples.TRAFFIC_PASS_PEAK.Count);
+            foreach (var kv in Samples.TRAFFIC_PASS_PEAK) Assert.Equal(peak[kv.Key], kv.Value);
+            Assert.Equal(Read("LOOP")["road"], Samples.TRAFFIC_LOOP_SECONDS["road-distant"]);
+        }
+
+        [Fact]
         public void LoopLengthsMatchWhatTheAudioBuildCuts()
         {
             // the original's scripts/build-audio.py, beside unity/ in the repository

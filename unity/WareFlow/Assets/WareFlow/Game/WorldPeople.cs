@@ -116,16 +116,19 @@ namespace WareFlow.Game
         /// A person's mesh in their clothes, skin and hair (cached by all of them): at rest, every part on its bone. `lod` 1
         /// is the lighter one, with fewer facets and without the face's small parts.
         /// </summary>
-        static Mesh PersonMesh(string vest, string skin, string hair, bool desk, int style, int lod, bool hat = true)
+        static Mesh PersonMesh(string vest, string skin, string hair, bool desk, int style, int lod, bool hat = true, string trousers = null)
         {
-            string key = $"person:{vest}:{skin}:{hair}:{desk}:{style}:{lod}{(hat ? "" : ":bare")}";
+            string key = $"person:{vest}:{skin}:{hair}:{desk}:{style}:{lod}{(hat ? "" : ":bare")}{(trousers == null ? "" : ":civ" + trousers)}";
+            // someone off the site (WorldTownsfolk): a jacket in `vest`, trousers of their own, bare hands, no badge or tape
+            bool civ = trousers != null;
+            string legs = civ ? trousers : TROUSERS;
             if (personMeshes.TryGetValue(key, out var hit) && hit != null) return hit;
             bool fine = lod == 0;
             int seg = fine ? 8 : 5;
             // cloth, rubber soles, a plastic hat and scanner; skin and hair stay as they are
             var b = new GeoBuilder { surface = Surface.Fabric };
-            string sleeve = desk ? DESK_SLEEVE : SHIRT;
-            string hand = desk ? skin : GLOVE;
+            string sleeve = civ ? vest : desk ? DESK_SLEEVE : SHIRT;
+            string hand = desk || civ ? skin : GLOVE;
             foreach (int side in new[] { -1, 1 })
             {
                 float z = side * HIP_Z;
@@ -138,17 +141,17 @@ namespace WareFlow.Game
                 b.Box(0.255f, 0.018f, 0.1f, 0.045f, 0.009f, z, SOLE, new GeoBuilder.PartOpts { surface = Surface.Rubber });
                 // the shin in its trouser leg, the boot's cuff round the ankle
                 b.bone = (int)(left ? B.shinL : B.shinR);
-                if (fine) b.Capsule(0.047f, 0.06f, 0.43f, seg, 0, 0.07f, z, TROUSERS);
-                else b.Cyl(0.06f, 0.047f, 0.42f, seg, 0, 0.28f, z, TROUSERS);
+                if (fine) b.Capsule(0.047f, 0.06f, 0.43f, seg, 0, 0.07f, z, legs);
+                else b.Cyl(0.06f, 0.047f, 0.42f, seg, 0, 0.28f, z, legs);
                 b.Cyl(0.056f, 0.058f, 0.09f, seg, 0.005f, 0.12f, z, BOOT);
                 // the thigh, fuller at the top
                 b.bone = (int)(left ? B.thighL : B.thighR);
-                if (fine) b.Capsule(0.064f, 0.085f, 0.44f, seg, 0, 0.445f, z, TROUSERS);
-                else b.Cyl(0.085f, 0.064f, 0.42f, seg, 0, 0.66f, z, TROUSERS);
+                if (fine) b.Capsule(0.064f, 0.085f, 0.44f, seg, 0, 0.445f, z, legs);
+                else b.Cyl(0.085f, 0.064f, 0.42f, seg, 0, 0.66f, z, legs);
             }
             // the trousers' seat and the belt
             b.bone = (int)B.pelvis;
-            b.Loft(new[] { S(0.79f, 0.2f, 0.32f, 0.085f), S(0.9f, 0.215f, 0.34f, 0.09f), S(0.99f, 0.205f, 0.325f, 0.088f) }, fine ? 3 : 2, 0, 0, 0, TROUSERS);
+            b.Loft(new[] { S(0.79f, 0.2f, 0.32f, 0.085f), S(0.9f, 0.215f, 0.34f, 0.09f), S(0.99f, 0.205f, 0.325f, 0.088f) }, fine ? 3 : 2, 0, 0, 0, legs);
             b.Loft(new[] { S(0.955f, 0.212f, 0.334f, 0.09f), S(0.99f, 0.21f, 0.332f, 0.09f) }, fine ? 3 : 2, 0, 0, 0, BELT, capBottom: false, capTop: false);
             // the torso: a vest over the shirt on the floor (its shoulders lit a touch brighter from above, but never past a
             // channel's full, which would shift the role's hue), a shirt in the role's colour at a desk
@@ -159,8 +162,13 @@ namespace WareFlow.Game
             {
                 S(0.96f, 0.2f, 0.315f, 0.085f), S(1.12f, 0.212f, 0.33f, 0.09f), S(1.29f, 0.235f, 0.36f, 0.1f),
                 S(1.39f, 0.22f, 0.37f, 0.09f), S(1.445f, 0.17f, 0.3f, 0.07f), S(1.47f, 0.12f, 0.19f, 0.05f),
-            }, fine ? 3 : 2, 0, 0, 0, vest, PO(top: desk ? 0 : vestTop));
-            if (!desk)
+            }, fine ? 3 : 2, 0, 0, 0, vest, PO(top: desk || civ ? 0 : vestTop));
+            if (civ)
+            {
+                // a jacket's open collar over a shirt
+                b.Loft(new[] { S(1.44f, 0.135f, 0.2f, 0.06f), S(1.49f, 0.11f, 0.15f, 0.05f) }, fine ? 3 : 2, 0, 0, 0, "#e9e6df", capBottom: false);
+            }
+            else if (!desk)
             {
                 // the shirt's collar at the vest's neck
                 b.Loft(new[] { S(1.44f, 0.135f, 0.2f, 0.06f), S(1.49f, 0.11f, 0.15f, 0.05f) }, fine ? 3 : 2, 0, 0, 0, SHIRT, capBottom: false);
@@ -332,7 +340,7 @@ namespace WareFlow.Game
         }
 
         /// <summary>A person's rig and its two meshes (near and far, under a LODGroup), standing at rest under its parent.</summary>
-        static PersonView BuildPerson(Transform parent, string name, string key, string vest, string skin, string hair, bool desk, int style, float scale, bool hat = true)
+        static PersonView BuildPerson(Transform parent, string name, string key, string vest, string skin, string hair, bool desk, int style, float scale, bool hat = true, string trousers = null)
         {
             var v = new PersonView { key = key, scale = scale };
             v.root = new GameObject(name).transform;
@@ -363,8 +371,8 @@ namespace WareFlow.Game
                 r.receiveShadows = true;
                 return r;
             }
-            var near = Skin("person", PersonMesh(vest, skin, hair, desk, style, 0, hat));
-            var far = Skin("person far", PersonMesh(vest, skin, hair, desk, style, 1, hat));
+            var near = Skin("person", PersonMesh(vest, skin, hair, desk, style, 0, hat, trousers));
+            var far = Skin("person far", PersonMesh(vest, skin, hair, desk, style, 1, hat, trousers));
             var lod = v.root.gameObject.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(PERSON_LOD, new[] { near }), new LOD(0, new[] { far }) });
             lod.localReferencePoint = new Vector3(0, 0.9f, 0);

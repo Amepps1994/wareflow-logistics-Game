@@ -140,6 +140,38 @@ A driver shutting their cab door at a loading bay. Slowed to 0.8 times its speed
 
 <!-- end of life sounds -->
 
+<!-- traffic sounds: made by scripts/build-audio-traffic.py -->
+
+## car-pass.mp3 (CC0 1.0)
+
+A car going by on the public road, played as it passes the view. High-passed at 45 Hz, cut to 3.5 s of its approach and 3 s after it passes, faded at each end.
+
+- "Car passing 50km/h #3 (BigSoundBank #2987)" by Joseph Sardin (BigSoundBank), CC0 1.0: https://bigsoundbank.com/car-passing-50km-h-3-s2987.html.
+  Downloaded from https://bigsoundbank.com/UPLOAD/ogg/2987.ogg (SHA-256 0d6d2fedbefa8aa4d2b0245978b34f711e2f94c2aca5c96eb1f50a5ff073b4f9).
+
+## car-pass-2.mp3 (CC0 1.0)
+
+Another car going by, for variety. High-passed at 45 Hz, cut to 3.5 s of its approach and 3 s after it passes, faded at each end.
+
+- "Car passing 50km/h #12 (BigSoundBank #2996)" by Joseph Sardin (BigSoundBank), CC0 1.0: https://bigsoundbank.com/car-passing-50km-h-12-s2996.html.
+  Downloaded from https://bigsoundbank.com/UPLOAD/ogg/2996.ogg (SHA-256 cc4e298c2ba6d03c3652caa29a97bb99687c10a19cf206ae8ae856060be98808).
+
+## lorry-pass.mp3 (CC0 1.0)
+
+A lorry, van or bus going by on the public road. High-passed at 35 Hz, cut to 5 s of its approach and 4.5 s after it passes, faded at each end.
+
+- "Truck, passage 50km/h #1 (BigSoundBank #2999)" by Joseph Sardin (BigSoundBank), CC0 1.0: https://bigsoundbank.com/truck-passage-50km-h-1-s2999.html.
+  Downloaded from https://bigsoundbank.com/UPLOAD/ogg/2999.ogg (SHA-256 067958b38f91f4fb8d8aa0bd581fc4d03723b34311d23c8edaa619c6750bbdec).
+
+## road-distant.mp3 (CC0 1.0)
+
+Loop: the roads beyond the site, louder by the interstate on the Regional site. Band-limited to 35 Hz to 3.2 kHz and cut into a seamless 12 s loop.
+
+- "Highway (BigSoundBank #0122)" by Joseph Sardin (BigSoundBank), CC0 1.0: https://bigsoundbank.com/highway-s0122.html.
+  Downloaded from https://bigsoundbank.com/UPLOAD/ogg/0122.ogg (SHA-256 f5e2a1b654cd99280bd96b6abb2be960b9540132dbc104262ff8a3574aa469a6).
+
+<!-- end of traffic sounds -->
+
 ## Made by the game
 
 The rain on the yard, the rain drumming on the warehouse roof heard from inside, and the conveyors' rollers are not
