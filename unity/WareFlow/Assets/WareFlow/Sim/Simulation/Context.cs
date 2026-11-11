@@ -51,7 +51,8 @@ namespace WareFlow.Sim
         public static SimContext Make(GameState s, List<SimEffect> fx, double dt)
         {
             var L = Site.GetLayout(s);
-            return new SimContext { s = s, L = L, fx = fx, dt = dt, mods = ResearchSystem.Perked(s, ComputeModifiers(s, L)) };
+            // the research programme's effects, then the perks' (round 7)
+            return new SimContext { s = s, L = L, fx = fx, dt = dt, mods = PerkSystem.Apply(s, ResearchSystem.Perked(s, ComputeModifiers(s, L))) };
         }
 
         public static Modifiers ComputeModifiers(GameState s, SiteLayout L)

@@ -29,14 +29,15 @@ namespace WareFlow.Sim.Tests.Features5
         public void TheGroup()
         {
             var company = ACHIEVEMENTS.Where(a => a.group == AchievementGroup.company).ToList();
-            Assert.Equal(13, company.Count);
-            // appended: the original thirty keep their places
-            Assert.All(ACHIEVEMENTS.Skip(30), a => Assert.Equal(AchievementGroup.company, a.group));
+            // round 5's thirteen and round 7's Premier division (Progression7/LevelsTests)
+            Assert.Equal(14, company.Count);
+            // appended: the original thirty keep their places (round 7's come after these thirteen)
+            Assert.All(ACHIEVEMENTS.Skip(30).Take(13), a => Assert.Equal(AchievementGroup.company, a.group));
             Assert.All(company, a => Assert.True(a.detail.EndsWith(".") && a.title.Length > 0));
             Assert.Equal("The company", ACHIEVEMENT_GROUPS[AchievementGroup.company]);
             Assert.Empty(Earned(Career()));
             var v = SiteViews.AchievementsOf(Career().States, Career().progress);
-            Assert.Equal(13, v.groups.Find(g => g.group == AchievementGroup.company).rows.Count);
+            Assert.Equal(14, v.groups.Find(g => g.group == AchievementGroup.company).rows.Count);
         }
 
         [Fact(DisplayName = "research, the league and the trophies each earn theirs")]

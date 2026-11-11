@@ -73,7 +73,7 @@ pwsh unity/Steam/steampipe-scripts.ps1 -App <App ID> -Depot <depot ID> -Upload -
 ## Known limitations (2.x)
 
 - English only; Windows 10 and 11, 64-bit, only; mouse and keyboard (a touchscreen pans, zooms and turns); no gamepad.
-- No Steam Cloud, Steam achievements, overlay work or rich presence; the 43 achievements are kept in the game.
+- No Steam Cloud, Steam achievements, overlay work or rich presence; the 48 achievements are kept in the game.
 - Saves are per PC (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves`); move them with Export and Import. A
   1.x career opens only from a file exported in 1.x.
 - Not carried over from 1.x: the window zoom (Ctrl + and Ctrl −; Settings → Display → Interface size instead), the

@@ -211,6 +211,12 @@ namespace WareFlow.Sim.Config
             A("specialist", AchievementGroup.company, "Specialist", "Sign a client that only works with accredited sites.", f => CompanyFacts.Specialist(f)),
             A("key-account", AchievementGroup.company, "Key account", "Make a client one of your key accounts.", f => CompanyFacts.KeyAccount(f)),
             A("courses", AchievementGroup.company, "Learning culture", "Five people on the payroll who have been on a course.", f => CompanyFacts.Trained(f) >= 5),
+            // round 7, the national stage (Config/Levels) and the perks (Config/Perks)
+            A("level-6", AchievementGroup.career, "Premier operator", "Reach network level 6.", f => f.level >= 6),
+            A("level-8", AchievementGroup.career, "Market leader", "Reach network level 8.", f => f.level >= 8),
+            A("level-10", AchievementGroup.career, "Hall of fame", "Reach network level 10, the top of the career.", f => f.level >= 10),
+            A("perks-5", AchievementGroup.career, "Shaped by experience", "Take five perks.", f => (f.progress?.perks?.Count ?? 0) >= 5),
+            A("premier", AchievementGroup.company, "Top flight", "Play a month in the Premier Logistics League.", f => CompanyFacts.DivisionPlayed(f, League.DIVISIONS.Length - 1)),
         };
 
         public static readonly Dictionary<string, AchievementDef> ACHIEVEMENT_BY_ID = Index();

@@ -354,7 +354,13 @@ namespace WareFlow.Sim.Systems
             var next = Levels.LEVELS.FindFirst(l => l.level == s.progress.level + 1);
             if (next != null && s.progress.xp >= next.xp)
             {
-                s.progress.level = next.level;
+                // every level the XP has reached at once: a career saved at the old top level with more XP than level 5
+                // asks for comes up to its level in one check (round 7), and the network announces the last
+                while (next != null && s.progress.xp >= next.xp)
+                {
+                    s.progress.level = next.level;
+                    next = Levels.LEVELS.FindFirst(l => l.level == s.progress.level + 1);
+                }
                 RefreshActiveSkus(s);
             }
             if (ActiveSkusFor(s).Count != s.activeSkus.Count) RefreshActiveSkus(s);

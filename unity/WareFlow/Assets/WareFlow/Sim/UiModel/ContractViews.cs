@@ -371,9 +371,9 @@ namespace WareFlow.Sim.UiModel
                 }),
                 dailyTotal = Format.FmtMoney(daily),
                 // a building smaller than a distribution centre caps the offers below what the level would bring
-                reach = $"Level {level} · offers up to {Config.Contracts.TierDef(tier).label}{(tier < Math.Min(level, 4) ? $" (grow the {Warehouse.SizeDef(Warehouse.SiteSize(s)).name.ToLowerInvariant()} for bigger)" : "")}",
+                reach = $"Level {level} · offers up to {Config.Contracts.TierDef(tier).label}{(tier < Config.Contracts.TopTier(level) ? $" (grow the {Warehouse.SizeDef(Warehouse.SiteSize(s)).name.ToLowerInvariant()} for bigger)" : "")}",
                 payNote = $"New clients pay {Js.S(Math.Abs(JsMath.Round(pay * 100)))}% {(pay >= 0 ? "more" : "less")} (reputation {Js.S(JsMath.Round(s.reputation))})",
-                nextOffer = open < OFFERS.maxOpen && !s.tutorial.active ? $"about {Remaining(Math.Max(s.contracts.nextOfferAt - s.time, 15 * SIM_SECONDS_PER_GAME_MINUTE))}" : "",
+                nextOffer = open < Config.Contracts.MaxOpenOffers(level) && !s.tutorial.active ? $"about {Remaining(Math.Max(s.contracts.nextOfferAt - s.time, 15 * SIM_SECONDS_PER_GAME_MINUTE))}" : "",
             };
             return v;
         }

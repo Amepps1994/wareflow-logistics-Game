@@ -70,9 +70,32 @@ namespace WareFlow.Sim.Config
             T(2, "Medium", new double[] { 7, 12 }, new[] { 4, 9 }, new[] { TruckKind.van, TruckKind.box, TruckKind.box, TruckKind.semi }, 1, 1.12, 0.2, 0.8),
             T(3, "Large", new double[] { 8, 14 }, new[] { 5, 11 }, new[] { TruckKind.box, TruckKind.box, TruckKind.semi }, 0.92, 1.25, 0.24, 0.8),
             T(4, "Major", new double[] { 10, 16 }, new[] { 6, 14 }, new[] { TruckKind.box, TruckKind.semi, TruckKind.semi }, 0.85, 1.4, 0.28, 0.8),
+            // round 7, the national stage (Config/Levels): only at a distribution centre, from network level 5 and 8
+            // (TopTier). Bigger and better paid again, on the windows major clients give, and in fuller artics rather than
+            // more trucks: as many a day as a major client sends, so the yard sees no more traffic (the round 7 calibration's
+            // first try, 12-20 trucks a day each way, jammed the Regional DC's yard with three such clients). A flagship
+            // client expects nine in ten on time.
+            T(5, "National", new double[] { 10, 15 }, new[] { 9, 16 }, new[] { TruckKind.box, TruckKind.semi, TruckKind.semi, TruckKind.semi }, 0.85, 1.55, 0.3, 0.8),
+            T(6, "Flagship", new double[] { 10, 16 }, new[] { 12, 18 }, new[] { TruckKind.semi }, 0.85, 1.72, 0.32, 0.9),
         };
 
         public static TierDef TierDef(int tier) => TIERS[Math.Max(0, Math.Min(TIERS.Count - 1, tier - 1))];
+
+        /// <summary>Network level that first offers national contracts (tier 5), and flagship ones (tier 6).</summary>
+        public const int NATIONAL_LEVEL = 5;
+        public const int FLAGSHIP_LEVEL = 8;
+
+        /// <summary>
+        /// The largest contract size class the network level offers (a building's size caps it again: Warehouse.SiteTier):
+        /// the level itself up to major (4), national from NATIONAL_LEVEL and flagship from FLAGSHIP_LEVEL.
+        /// </summary>
+        public static int TopTier(int level) => level >= FLAGSHIP_LEVEL ? 6 : level >= NATIONAL_LEVEL ? 5 : Math.Max(1, Math.Min(4, level));
+
+        /// <summary>Network level from which each site keeps four offers open instead of OFFERS.maxOpen (round 7).</summary>
+        public const int FOUR_OFFERS_LEVEL = 9;
+
+        /// <summary>Offers a site keeps open at once at this network level.</summary>
+        public static int MaxOpenOffers(int level) => level >= FOUR_OFFERS_LEVEL ? OFFERS.maxOpen + 1 : OFFERS.maxOpen;
 
         /// <summary>Standard terms before tier and client adjustments.</summary>
         public static class STANDARD

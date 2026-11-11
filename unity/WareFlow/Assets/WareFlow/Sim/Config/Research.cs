@@ -53,6 +53,12 @@ namespace WareFlow.Sim.Config
         /// <summary>The all-weather yard keeps this share of the weather's slow-down.</summary>
         public const double ALL_WEATHER_KEEPS = 0.5;
 
+        /// <summary>
+        /// Round 7, the national stage (Config/Levels): from this network level the company can research a second company
+        /// focus, and so its follow-on too. Never a third.
+        /// </summary>
+        public const int SECOND_FOCUS_LEVEL = 7;
+
         static ResearchDef P(string id, int tier, string title, string blurb, string effect, double cost, double hours, bool focus = false, string needs = null) =>
             new ResearchDef { id = id, tier = tier, title = title, blurb = blurb, effect = effect, cost = cost, hours = hours, focus = focus, needs = needs };
 

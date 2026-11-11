@@ -124,7 +124,9 @@ namespace WareFlow.Sim.UiModel
         {
             var p = s.progress;
             var r = p.research;
-            var v = new ResearchView { total = Config.Research.PROJECTS.Count, done = r?.done.Count ?? 0, focus = Config.Research.ById(ResearchSystem.Focus(p))?.title };
+            // (round 7: from network level 7 a second focus, named after the first)
+            var focuses = ResearchSystem.Focuses(p).ConvertAll(id => Config.Research.ById(id)?.title ?? id);
+            var v = new ResearchView { total = Config.Research.PROJECTS.Count, done = r?.done.Count ?? 0, focus = focuses.Count > 0 ? string.Join(" and ", focuses) : null };
             if (s.tutorial != null && s.tutorial.active) v.closed = "The research programme opens once the guided shift is over.";
             if (r?.current != null)
             {
@@ -135,12 +137,11 @@ namespace WareFlow.Sim.UiModel
                 v.share = end > start ? Math.Max(0, Math.Min(1, (s.time - start) / (end - start))) : 1;
                 v.ready = $"Ready on day {Format.DayOf(end)} at {Format.ClockString(end)}, in {Hours(GameHours(end - s.time))}.";
             }
-            string focus = ResearchSystem.Focus(p);
             for (int t = 1; t <= Config.Research.TIERS.Length; t++)
             {
                 var tier = new ResearchTier { tier = t, name = Config.Research.TIERS[t - 1], open = p.level >= t };
                 tier.note = !tier.open ? Blockers.LevelBlocker(p.level, t)
-                    : t == 3 ? (focus != null ? $"Your company's focus: {Config.Research.ById(focus).title}." : "Choose one: the company can research only one focus, and each has a follow-on at level 4.")
+                    : t == 3 ? FocusNote(p, focuses)
                     : t == 4 ? "Each focus has its follow-on here, and one project is open to every company."
                     : null;
                 foreach (var d in Config.Research.PROJECTS)
@@ -166,6 +167,17 @@ namespace WareFlow.Sim.UiModel
                 v.tiers.Add(tier);
             }
             return v;
+        }
+
+        /// <summary>The focus tier's line: the focus taken (or both), or the choice still to make, and when a second one opens (round 7).</summary>
+        static string FocusNote(Progress p, List<string> focuses)
+        {
+            int second = Config.Research.SECOND_FOCUS_LEVEL;
+            if (focuses.Count == 0) return "Choose one: the company can research only one focus, and each has a follow-on at level 4.";
+            if (focuses.Count >= 2) return $"Your company's focuses: {string.Join(" and ", focuses)}.";
+            return p.level >= second
+                ? $"Your company's focus: {focuses[0]}. At network level {second} the company can take a second one."
+                : $"Your company's focus: {focuses[0]}. A second one opens at network level {second}.";
         }
 
         public static LeagueView League(IList<GameState> states, Progress p, GameState lead)
