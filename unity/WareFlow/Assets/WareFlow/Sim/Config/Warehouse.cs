@@ -91,7 +91,7 @@ namespace WareFlow.Sim.Config
             },
             new SizeDef
             {
-                size = 3, name = "Distribution centre", trucks = new[] { TruckKind.van, TruckKind.box, TruckKind.semi }, maxDocks = 5, maxRackFaces = 8, maxTier = 4, facilityPerHour = 38,
+                size = 3, name = "Distribution centre", trucks = new[] { TruckKind.van, TruckKind.box, TruckKind.semi }, maxDocks = 5, maxRackFaces = 8, maxTier = 6, facilityPerHour = 38,
                 adds = new SizeAdds { docks = 1, rackFaces = 1 }, hub = new HubSizeDef { maxDocks = 5, maxInDocks = 4, addsDocks = 1, addsInDocks = 1 },
                 requiresLevel = 3, requiresReputation = 75, cost = 48000,
                 blurb = "A yard and doors built for artics, another dock and rack line. Large and major contracts come to a distribution centre.",
@@ -115,8 +115,11 @@ namespace WareFlow.Sim.Config
         /// <summary>The trucks a site takes.</summary>
         public static TruckKind[] SiteTrucks(ISizedSite s) => s.Building != null ? SizeDef(s.Building.size).trucks : ALL_TRUCKS;
 
-        /// <summary>The largest contract size class a site is offered at this network level.</summary>
-        public static int SiteTier(ISizedSite s, int level) => Math.Max(1, Math.Min(level, s.Building != null ? SizeDef(s.Building.size).maxTier : 4));
+        /// <summary>
+        /// The largest contract size class a site is offered at this network level (Contracts.TopTier: national and flagship
+        /// from levels 5 and 8, round 7, at a distribution centre or a site from before sizes).
+        /// </summary>
+        public static int SiteTier(ISizedSite s, int level) => Math.Max(1, Math.Min(Contracts.TopTier(level), s.Building != null ? SizeDef(s.Building.size).maxTier : Contracts.TIERS.Count));
 
         /// <summary>The next size up, or null at the largest (and for a site from before sizes).</summary>
         public static SizeDef NextSize(ISizedSite s)

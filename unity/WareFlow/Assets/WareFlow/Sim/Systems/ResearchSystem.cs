@@ -10,7 +10,8 @@ namespace WareFlow.Sim.Systems
     /// The research programme (Config/Research): starting a project (paid at once, from the company's cash), finishing it
     /// when its hours are up (Network.CheckResearch), and the effects of the projects finished. Each effect is one figure the
     /// simulation already uses, read through the helpers below; with nothing finished every helper gives back exactly 1
-    /// (or the modifiers as they were), so a career that never researches plays exactly as before.
+    /// (or the modifiers as they were), so a career that never researches plays exactly as before. Round 7's perks
+    /// (Systems/PerkSystem) multiply into the same helpers, so the systems read one figure for both.
     /// </summary>
     public static class ResearchSystem
     {
@@ -19,14 +20,35 @@ namespace WareFlow.Sim.Systems
 
         static bool Has(GameState s, string id) => Has(s?.progress, id);
 
-        /// <summary>The company's focus (a finished tier-3 project's id, or the one in hand), or null.</summary>
+        /// <summary>The company's focus (a finished tier-3 project's id, or the one in hand), or null; with two (round 7), the first taken.</summary>
         public static string Focus(Progress p)
         {
+            var all = Focuses(p);
+            return all.Count > 0 ? all[0] : null;
+        }
+
+        /// <summary>
+        /// Every focus the company has taken: finished ones in the order they finished, then the one in hand. One, as a rule;
+        /// two from Research.SECOND_FOCUS_LEVEL (round 7).
+        /// </summary>
+        public static List<string> Focuses(Progress p)
+        {
+            var o = new List<string>();
             var r = p?.research;
-            if (r == null) return null;
-            foreach (var d in Research.PROJECTS)
-                if (d.focus && (r.done.Contains(d.id) || r.current == d.id)) return d.id;
-            return null;
+            if (r == null) return o;
+            foreach (var id in r.done)
+                if (Research.ById(id)?.focus == true) o.Add(id);
+            if (r.current != null && Research.ById(r.current)?.focus == true && !o.Contains(r.current)) o.Add(r.current);
+            return o;
+        }
+
+        /// <summary>The company can still take this focus: it has none yet, or one and the level for a second (round 7).</summary>
+        public static bool FocusOpen(Progress p, ResearchDef d)
+        {
+            if (!d.focus) return true;
+            var taken = Focuses(p);
+            if (taken.Contains(d.id) || taken.Count == 0) return true;
+            return taken.Count == 1 && (p?.level ?? 1) >= Research.SECOND_FOCUS_LEVEL;
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -34,28 +56,28 @@ namespace WareFlow.Sim.Systems
         // -------------------------------------------------------------------------------------------------------------
 
         /// <summary>The weight of the damaged-pallet card in the random draw.</summary>
-        public static double DamagedWeight(GameState s) => Has(s, "wrap") ? Research.WRAP_DAMAGED : 1;
+        public static double DamagedWeight(GameState s) => (Has(s, "wrap") ? Research.WRAP_DAMAGED : 1) * PerkSystem.DamagedWeight(s);
 
         /// <summary>The weight of the forklift-breakdown card in the random draw.</summary>
-        public static double BreakdownWeight(GameState s) => Has(s, "maintenance") ? Research.MAINTENANCE_BREAKDOWN : 1;
+        public static double BreakdownWeight(GameState s) => (Has(s, "maintenance") ? Research.MAINTENANCE_BREAKDOWN : 1) * PerkSystem.BreakdownWeight(s);
 
         /// <summary>The weight of the rush-order card in the random draw.</summary>
         public static double RushWeight(GameState s) => Has(s, "same-day") ? Research.SAME_DAY_RUSH : 1;
 
         /// <summary>The chance of an accident at a near miss.</summary>
-        public static double AccidentFactor(GameState s) => Has(s, "near-miss") ? Research.NEAR_MISS_ACCIDENTS : 1;
+        public static double AccidentFactor(GameState s) => (Has(s, "near-miss") ? Research.NEAR_MISS_ACCIDENTS : 1) * PerkSystem.AccidentFactor(s);
 
         /// <summary>The reputation a late shipment costs.</summary>
-        public static double LateReputationFactor(GameState s) => Has(s, "eta-alerts") ? Research.ETA_LATE_REPUTATION : 1;
+        public static double LateReputationFactor(GameState s) => (Has(s, "eta-alerts") ? Research.ETA_LATE_REPUTATION : 1) * PerkSystem.LateReputationFactor(s);
 
         /// <summary>The reputation an on-time shipment builds.</summary>
-        public static double OnTimeReputationFactor(GameState s) => Has(s, "guarantee") ? Research.GUARANTEE_ON_TIME_REPUTATION : 1;
+        public static double OnTimeReputationFactor(GameState s) => (Has(s, "guarantee") ? Research.GUARANTEE_ON_TIME_REPUTATION : 1) * PerkSystem.OnTimeReputationFactor(s);
 
         /// <summary>The share an on-time shipment earns on top of its revenue (ECONOMY.onTimeBonusShare).</summary>
-        public static double OnTimeBonusFactor(GameState s) => Has(s, "focus-quality") ? Research.QUALITY_ON_TIME_BONUS : 1;
+        public static double OnTimeBonusFactor(GameState s) => (Has(s, "focus-quality") ? Research.QUALITY_ON_TIME_BONUS : 1) * PerkSystem.OnTimeBonusFactor(s);
 
         /// <summary>The price of an express or rush order booked now (standard orders are not changed).</summary>
-        public static double PriorityPayFactor(GameState s, Priority priority) => priority != Priority.standard && Has(s, "focus-express") ? Research.EXPRESS_PAY : 1;
+        public static double PriorityPayFactor(GameState s, Priority priority) => (priority != Priority.standard && Has(s, "focus-express") ? Research.EXPRESS_PAY : 1) * PerkSystem.PriorityPayFactor(s, priority);
 
         /// <summary>
         /// The site's modifiers with the finished projects' effects on them (SimContext.Make): check-in, docking, detention,
@@ -108,11 +130,14 @@ namespace WareFlow.Sim.Systems
             string level = Blockers.LevelBlocker(p.level, d.tier);
             if (level != null) return level;
             string focus = Focus(p);
-            if (d.focus && focus != null && focus != d.id) return $"Your company's focus is {Research.ById(focus).title}: only one focus can be researched.";
+            if (!FocusOpen(p, d))
+                return Focuses(p).Count >= 2
+                    ? "The company has two focuses already: no more can be researched."
+                    : $"Your company's focus is {Research.ById(focus).title}: only one focus can be researched before network level {Research.SECOND_FOCUS_LEVEL}.";
             if (d.needs != null && !Has(p, d.needs))
             {
                 var need = Research.ById(d.needs);
-                return focus != null && focus != d.needs ? $"Follows on from {need.title}, another focus." : $"Follows on from {need.title} (Company focus).";
+                return focus != null && !Focuses(p).Contains(d.needs) ? $"Follows on from {need.title}, another focus." : $"Follows on from {need.title} (Company focus).";
             }
             if (r?.current != null) return WAITS;
             return Blockers.CashBlocker(s.economy.cash, d.cost, d.title);
@@ -122,11 +147,10 @@ namespace WareFlow.Sim.Systems
         public static int Open(Progress p)
         {
             int n = 0;
-            string focus = Focus(p);
             foreach (var d in Research.PROJECTS)
             {
                 if (Has(p, d.id) || p?.research?.current == d.id || d.tier > (p?.level ?? 1)) continue;
-                if (d.focus && focus != null && focus != d.id) continue;
+                if (!FocusOpen(p, d)) continue;
                 if (d.needs != null && !Has(p, d.needs)) continue;
                 n++;
             }

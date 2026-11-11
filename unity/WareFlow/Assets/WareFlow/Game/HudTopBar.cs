@@ -846,8 +846,8 @@ namespace WareFlow.Game
                 lv.style.marginBottom = 10;
                 lv.tooltip = $"Shipments earn XP: {Js.S(Levels.XP_PER_PALLET.onTime)} per pallet on time, {Js.S(Levels.XP_PER_PALLET.late)} when late.";
                 lv.Add(Ui.Bar((xp - cur.xp) / (next.xp - cur.xp), Tone.info, -1, 4));
-                string opens = Sites.SITES.Find(x => x.unlockLevel == next.level)?.name ?? next.name;
-                var t = Ui.T($"{BarUi.Locale(xp)} / {BarUi.Locale(next.xp)} XP from on-time shipments · level {next.level} opens {opens} and {Contracts.TierDef(next.level).label.ToLowerInvariant()} contracts", Theme.FsCaption, Theme.Ink500);
+                // what the next level brings, as the Goals tab's road says it (round 7: CareerViews.Brings)
+                var t = Ui.T($"{BarUi.Locale(xp)} / {BarUi.Locale(next.xp)} XP from on-time shipments · level {next.level} brings {CareerViews.Brings(next.level)}", Theme.FsCaption, Theme.Ink500);
                 t.style.marginTop = 6;
                 lv.Add(t);
                 c.Add(lv);

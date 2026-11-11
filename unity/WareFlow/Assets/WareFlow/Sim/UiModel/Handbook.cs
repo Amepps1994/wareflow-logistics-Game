@@ -95,14 +95,16 @@ namespace WareFlow.Sim.UiModel
                 $"On the real books a client's contract allows {Pct1(StockControl.ALLOWANCE.share)} of its goods received to go missing; losses past that come off its invoice at the month's end. Corporation tax is {Pct(StockControl.TAX.rate)} of each month's taxable profit, with investment deducted in full and losses carried forward, set aside and paid in January, April, July and October. An injured worker's claim or a racking collapse costs the company the {Money(StockControl.INSURANCE.excess)} excess: the insurer pays the rest, and next month's premium rises with it.",
                 "Upgrades, research and new sites are investments: paid once, kept for good."),
 
-            T("growth", "Growing the company", "Levels, warehouse sizes, new sites and upgrades.",
+            T("growth", "Growing the company", "Levels, perks, warehouse sizes, new sites and upgrades.",
                 "Shipments earn experience, most of all on time. Each network level brings bigger contracts and new kinds of goods: electronics and machine parts at level 2, frozen food at level 3, hazardous goods at level 4.",
                 "A small unit takes only vans. With the level and reputation for it, grow it into a warehouse for lorries, then a distribution centre for artics (Upgrades → Warehouse size). New sites open with the network level: Riverside Hub, Eastport Cold Chain and the Regional Distribution Center, each with its own trade.",
+                $"Six levels follow the Regional Distribution Center, to the hall of fame at level {Levels.LEVELS.Count}: national contracts at level {Contracts.NATIONAL_LEVEL} and flagship ones at level {Contracts.FLAGSHIP_LEVEL} (distribution centres only), the Premier Logistics League at level {League.DIVISIONS[League.DIVISIONS.Length - 1].fromLevel}, a second company focus at level {Research.SECOND_FOCUS_LEVEL} and four offers open at a time at level {Contracts.FOUR_OFFERS_LEVEL}. The Goals tab shows every level and what it opens.",
+                $"Every level from 2 brings a perk point. Spend it on the Goals tab's perk board: {Perks.ALL.Count} perks in three rows, the second opening at level {Perks.ROW_LEVELS[1]} and the top one at level {Perks.ROW_LEVELS[2]}. A perk is for good and works at every site, and with one point a level the company takes {Perks.Points(Levels.LEVELS.Count)} of them, so choose what it should be known for.",
                 "Goals on the Goals tab pay for reaching each step, and the achievements keep the record."),
 
             T("research", "Research programme", "Long-term projects, one at a time, for every site.",
                 "The Company tab's research programme has fifteen projects in four tiers that open with the network level. One runs at a time for the whole company: it is paid when it starts and finished after its game hours, and its effect works at every site for good.",
-                "Tier 3 is the company's focus: only one of the three can be researched (express work, quality, or lean handling), and each has its own follow-on at tier 4. The choice shapes the late game.",
+                $"Tier 3 is the company's focus: only one of the three can be researched (express work, quality, or lean handling), and each has its own follow-on at tier 4. The choice shapes the late game; from network level {Research.SECOND_FOCUS_LEVEL} the company can take a second focus, never a third.",
                 "TAPA facility security needs the gate cameras project first."),
 
             T("league", "Trade league and awards", "Rival firms, monthly tables, prizes and trophies.",
@@ -118,8 +120,8 @@ namespace WareFlow.Sim.UiModel
                 $"A specialist client pays {Pct(Accreditation.SPECIALIST_PAY - 1)} over the usual rates and works only with certified sites. Each scheme also makes its trades' offers pay more at the certified site."),
 
             T("challenges", "Challenges", "Short careers with three stars to earn.",
-                "Challenges (title screen) start in a set situation with a clock: win back a depot's name, make a hub pay, survive a peak, run a site through its audit. Each has three stars on one measure; stars earned open the harder ones, and the best result is kept on this computer.",
-                "A challenge plays in a save of its own, never in a career slot, and earns no goals, daily targets, achievements or league places."),
+                "Challenges (title screen) start in a set situation with a clock: win back a depot's name, make a hub pay, survive a peak, run a site through its audit, take on the national and flagship contracts. Each has three stars on one measure; stars earned open the harder ones, and the best result is kept on this computer.",
+                "A challenge plays in a save of its own, never in a career slot, and earns no goals, daily targets, achievements, league places or perks."),
 
             T("events", "Incidents, weather and seasons", "What can go wrong, and what comes every year.",
                 "Incidents come as cards with a choice: a breakdown, a rush order, a damaged pallet, a traffic hold-up. Some can be seen coming: a sick call before a shift, works at a dock door, a limit on the power supply; the card comes in time to plan round it.",

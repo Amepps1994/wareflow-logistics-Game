@@ -115,7 +115,7 @@ namespace WareFlow.Sim.Systems
             }
             else kinds0 = new List<TruckKind>(def.truckKinds);
             var fit = FitToSite(kinds0, style == ClientStyle.bulk ? new[] { def.pallets[0] + 1, def.pallets[1] + 2 } : new[] { def.pallets[0], def.pallets[1] }, SiteTrucks(s));
-            double pay = def.value * PayForReputation(s.reputation) * Rng.Rand(s, 0.95, 1.08) * StandingPay(s.progress, client?.name);
+            double pay = def.value * PayForReputation(s.reputation) * Rng.Rand(s, 0.95, 1.08) * StandingPay(s.progress, client?.name) * PerkSystem.PayFactor(s);
             double express = style == ClientStyle.express ? Math.Min(0.5, def.expressShare * 1.8) : style == ClientStyle.bulk ? def.expressShare * 0.5 : def.expressShare;
             return new ContractTerms
             {
@@ -277,7 +277,7 @@ namespace WareFlow.Sim.Systems
         // -------------------------------------------------------------------------------------------------------------
 
         /// <summary>Reputation shortens the wait between offers (0.7× at 100, 1.6× near 0), and so do account managers in the office.</summary>
-        public static double OfferPace(GameState s) => MathUtil.Clamp(1.45 - s.reputation / 125, 0.7, 1.6) * OfficeEffects.Of(s).offerPace;
+        public static double OfferPace(GameState s) => MathUtil.Clamp(1.45 - s.reputation / 125, 0.7, 1.6) * OfficeEffects.Of(s).offerPace * PerkSystem.OfferPace(s);
 
         /// <summary>Shipments an unhappy client allows after its warning before it walks away: the agreed grace, and more with account managers.</summary>
         public static double GraceFor(GameState s) => SLA.grace + OfficeEffects.Of(s).grace;
@@ -674,7 +674,8 @@ namespace WareFlow.Sim.Systems
             if (s.time >= book.nextOfferAt)
             {
                 book.nextOfferAt = s.time + Minutes(Rng.Rand(s, OFFERS.every[0], OFFERS.every[1]) * OfferPace(s));
-                if (open < OFFERS.maxOpen)
+                // (round 7: four from network level 9, Contracts.MaxOpenOffers)
+                if (open < MaxOpenOffers(s.progress.level))
                 {
                     var offer = MakeOffer(s);
                     if (offer != null)

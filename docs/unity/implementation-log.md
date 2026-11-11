@@ -699,3 +699,61 @@ Revert newest first. 2.5 ignores the new optional records (`Progress.accreditati
 holding a specialist client's goods (AUT-P, CNF-S, PHN-X, VAC-F, BAT-L) cannot be read by 2.5, which does not know
 those products, so end those contracts and let the stock go back first. `advisorTips` and `advisorSeen` in
 settings.json are ignored by 2.5.
+
+## 15. Round 7: levels and progression (2026-11-11)
+
+On branch `claude/project-thread-3tv72q` in `.worktrees\progression-7`, off main `76fd3ce` (2.6.1): the levels and
+progression part of round 7 (four sibling threads: graphics and animation, gameplay features, the office and staff,
+world realism). Report and pictures in [briefs/progression-7/README.md](../../briefs/progression-7/README.md).
+
+### 15.1 How the work was done
+
+1. Read the career systems as they stand (levels, goals and milestones, research tiers, league divisions, challenges,
+   achievements) and measured the pace with `wareflow-sim career` (480 game hours, three players): level 4 at 147 to
+   153 game hours, then 5,000 to 13,000 XP a day with nothing left on the level bar.
+2. Chose what to add from the gaps: more levels with something real behind each, a reward to choose with every level,
+   a road the player can see ahead, harder work late on and late-game scenarios. Kept out of the other lanes (no world
+   models, no staff or office rules, no tool upgrades).
+3. Every new effect waits on the network level or the player's choice and draws nothing from the game's random stream,
+   so a career below level 5 that takes no perk plays exactly as on 2.6.1.
+4. Built and tested each part, compiled the Game code against Unity's assemblies, HudShot pictures, then calibrated
+   the two challenges with `wareflow-sim challenge` and traced the runs that went wrong (a debug player in the session
+   scratchpad).
+
+### 15.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Levels 5 to 10 | `Sim/Config/Levels.cs` (`NATIONAL_XP`, `CURVE_LEVELS`), `ProgressionSystem` in `Sim/Systems/EconomySystem.cs` (every level the XP has reached in one check) | VERIFIED (tests) |
+| National and flagship contracts | `Sim/Config/Contracts.cs` (tiers 5 and 6, `TopTier`, `MaxOpenOffers`), `Warehouse.SiteTier`, `ContractSystem` (open offers), `ContractViews` | VERIFIED (tests, play-outs) |
+| Premier division | `Sim/Config/League.cs`, `CompanyFacts.DivisionPlayed` | VERIFIED (tests) |
+| Second company focus | `Research.SECOND_FOCUS_LEVEL`, `ResearchSystem.Focuses/FocusOpen`, `ElementsViews` | VERIFIED (tests) |
+| Perks | `Sim/Config/Perks.cs`, `Sim/Model/Progression7.cs`, `Sim/Systems/PerkSystem.cs`, `Sim/Commands/PerkCommands.cs`; hooks in `ResearchSystem` helpers, `SimContext.Make`, `ContractSystem.OfferPace`/`BuildTerms` | VERIFIED (tests) |
+| Career views | `Sim/UiModel/CareerViews.cs` (level card, pace, road, perk board), `Handbook.cs` | VERIFIED (tests) |
+| Goals tab | `Game/HudCareer.cs`, `HudOverlays` (Goals page, level-up card), `HudPanel` (tab count), `HudTopBar` (network menu), `HudShotHooks` (`p7:` steps), `HudChallenges` | VERIFIED (pictures) |
+| Challenges | `Sim/Config/Challenges.cs` (National account, The flagship) | VERIFIED (tests, play-outs) |
+| Achievements | `Sim/Config/Achievements.cs` (five appended), the Steam docs' counts | VERIFIED (tests) |
+
+### 15.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (6f9ee76) | 1361 passed, 25 skipped, 0 failed of 1386 (51 min); no recording moved, none re-recorded | VERIFIED |
+| Earlier full suite (levels and perks only) | 1356 passed, 25 skipped, 0 failed of 1381 | VERIFIED |
+| `Progression7/` tests | 25 passed | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 134 of 134 summary values and 216 of 216 run values equal to the baseline | VERIFIED |
+| `wareflow-sim challenge national-account|flagship --seeds=4` | stars set from it (brief) | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
+| Windows player (6f9ee76), smoke, save check, Steam self-test | 183.8 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+| HudShot pictures | 10 in `briefs/progression-7/pictures` | VERIFIED |
+
+Not run: a person playing a career past level 5; a frame-rate bench (only HUD pages are new). Found: the parcel hub
+yard's gridlock (pre-existing) stalls one flagship play-out in four; recommended as its own task (brief).
+
+### 15.4 Rollback
+
+Revert newest first. 2.6 ignores `Progress.perks`; a career saved at level 5 or above loads in 2.6 at its level with
+level 4's name and offers, and an offer or contract of tier 5 or 6 reads as a major one there. A career whose league
+record holds a Premier month (division 3) should not be taken back to 2.6, which has three divisions and indexes them
+directly (`LeagueSystem`).

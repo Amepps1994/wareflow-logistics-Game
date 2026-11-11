@@ -44,7 +44,7 @@ do. A staff car park and a breakroom look after them.
 season before Christmas, with its own report. Book arrivals in the Dock schedule, ask clients for off-peak
 deliveries, and service the forklifts before they break down.
 
-**Play at your pace.** A ten-step guided first shift; 18 career goals with cash rewards and 43 achievements to earn
+**Play at your pace.** A ten-step guided first shift; ten network levels with a perk to pick at each; 18 career goals with cash rewards and 48 achievements to earn
 in the game; decisions for rush orders, breakdowns and damaged pallets; pause and 1× to 8× speed, with optional pauses
 for decisions and while you read; a day report at midnight; three save slots with export and import.
 
@@ -57,7 +57,7 @@ for decisions and while you read; a day report at midnight; three save slots wit
 - Staff in three shifts with traits, experience and training
 - Weather, day and night, and a peak season every year
 - A cause for every delay, the Operations view, a traffic heat map and a day report that names the one worth fixing
-- A guided first shift, 18 goals, 43 in-game achievements and events that ask for a decision
+- A guided first shift, 18 goals, 48 in-game achievements and events that ask for a decision
 - Four graphics presets, AMD FSR 1 upscaling, a frame-rate limit, interface sizes from 90 % to 150 %, fullscreen or windowed
 - High contrast, reduced motion, camera speed, pause while reading, and every single-key shortcut movable
 - Plays offline; saves on your PC (three slots, export and import)

@@ -104,7 +104,7 @@ namespace WareFlow.Sim.Config
             },
             new DivisionDef
             {
-                name = "National Logistics League", fromLevel = 4, toLevel = 99, volume = 2000, prizes = new double[] { 12000, 6000, 3000 }, award = 12000,
+                name = "National Logistics League", fromLevel = 4, toLevel = 5, volume = 2000, prizes = new double[] { 12000, 6000, 3000 }, award = 12000,
                 rivals = new[]
                 {
                     R("Atlas Distribution", "The market leader: a hundred sites and a name every client knows.", 0.95, 0.02, 88, 0.8, 1.5, 0.01),
@@ -113,7 +113,23 @@ namespace WareFlow.Sim.Config
                     R("Brightline 3PL", "The upstart that never stopped growing.", 0.94, 0.03, 87, 0.6, 1.2, 0.03),
                 },
             },
+            // round 7, the national stage: the top flight, from network level 6 (Config/Levels). Every rival is a national name
+            // at its best, the volume asks for a big network, and the prizes match.
+            new DivisionDef
+            {
+                name = "Premier Logistics League", fromLevel = 6, toLevel = 99, volume = 3600, prizes = new double[] { 20000, 10000, 5000 }, award = 20000,
+                rivals = new[]
+                {
+                    R("Atlas Distribution", "Still the market leader, and it means to stay there.", 0.96, 0.02, 90, 0.7, 1.4, 0.01),
+                    R("Continental Freight", "Road, rail and sea under one roof: the giant from across the water.", 0.95, 0.02, 89, 0.9, 1.6, 0.02),
+                    R("Kestrel Logistics", "Thirty years without losing a client it wanted to keep.", 0.97, 0.01, 91, 0.4, 0.9, 0.01),
+                    R("Meridian Supply Chain", "Bought its way up and learned to run it.", 0.95, 0.03, 88, 0.8, 1.3, 0.02),
+                },
+            },
         };
+
+        /// <summary>The division index of the National Logistics League (the "big league" achievement asks for it or higher).</summary>
+        public const int NATIONAL_DIVISION = 2;
 
         /// <summary>The division a company at this network level plays in.</summary>
         public static int DivisionOf(int level)

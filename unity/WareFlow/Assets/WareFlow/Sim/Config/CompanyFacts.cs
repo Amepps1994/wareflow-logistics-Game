@@ -35,15 +35,17 @@ namespace WareFlow.Sim.Config
             return n;
         }
 
-        /// <summary>A month has been played (or is being played) in the top division.</summary>
-        public static bool National(AchievementFacts f)
+        /// <summary>A month has been played (or is being played) in the National Logistics League or above (round 7: the Premier).</summary>
+        public static bool National(AchievementFacts f) => DivisionPlayed(f, League.NATIONAL_DIVISION);
+
+        /// <summary>A month has been played (or is being played) in this division (League.DIVISIONS index) or a higher one.</summary>
+        public static bool DivisionPlayed(AchievementFacts f, int division)
         {
             var lg = f.progress?.league;
             if (lg == null) return false;
-            int top = League.DIVISIONS.Length - 1;
-            if (lg.division == top) return true;
+            if ((lg.division ?? -1) >= division) return true;
             foreach (var m in lg.months)
-                if (m.division == top) return true;
+                if (m.division >= division) return true;
             return false;
         }
 
