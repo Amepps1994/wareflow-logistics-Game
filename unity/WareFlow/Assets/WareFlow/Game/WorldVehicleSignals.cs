@@ -24,7 +24,7 @@ namespace WareFlow.Game
     public sealed partial class WorldView
     {
         /// <summary>Sounds the world's life makes (GameAudioLife plays them where they happen).</summary>
-        public enum LifeSound { airBrake, parkBrake, cabDoor, horn, leveller, chock }
+        public enum LifeSound { airBrake, parkBrake, cabDoor, horn, leveller, chock, scanBeep, levellerCross, pullAway, wings, barrier }
 
         /// <summary>This frame's life sounds, where they happened on the plan (GameAudio takes them each frame).</summary>
         public readonly List<(LifeSound id, double x, double z)> lifeEvents = new List<(LifeSound, double, double)>();
@@ -34,6 +34,7 @@ namespace WareFlow.Game
             // nobody is listening (no audio component): keep the list from growing
             if (lifeEvents.Count > 64) lifeEvents.Clear();
             lifeEvents.Add((id, x, z));
+            lifeCounts[(int)id]++;
         }
 
         sealed class TruckSignals
@@ -432,12 +433,12 @@ namespace WareFlow.Game
         void GlanceAtForklifts(GameState s, string id, PersonView v, float x, float zPlan, float facing, bool indoor, bool idle)
         {
             float want = 0;
-            // standing about with nothing in hand: a slow look round now and then, and the weight on one leg then the other
+            // standing about with nothing in hand: a slow look round now and then (the weight from one leg to the other is
+            // the life layer's: WorldPeopleLife.StandLife)
             if (idle)
             {
                 float k = (float)s.time * 0.09f + (id.Length > 3 ? id[id.Length - 1] * 0.37f : 0);
                 want = Mathf.Sin(k) * Mathf.Sin(k * 0.43f + 1.3f) * 45;
-                v.bones[(int)B.pelvis].localRotation = Quaternion.Euler(Mathf.Sin(k * 0.7f) * 2.2f, 0, 0) * v.bones[(int)B.pelvis].localRotation;
             }
             if (indoor)
             {

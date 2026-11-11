@@ -17,7 +17,7 @@ namespace WareFlow.Game
     /// </summary>
     public static class LifeSynth
     {
-        static Func<double> Seeded(uint seed)
+        internal static Func<double> Seeded(uint seed)
         {
             uint s = seed;
             return () =>
@@ -28,9 +28,9 @@ namespace WareFlow.Game
         }
 
         /// <summary>A one-pole low-pass's coefficient for a cut-off (Hz) at a rate.</summary>
-        static double Lp(double hz, int rate) => 1 - Math.Exp(-2 * Math.PI * hz / rate);
+        internal static double Lp(double hz, int rate) => 1 - Math.Exp(-2 * Math.PI * hz / rate);
 
-        static void Level(float[] d, double peak)
+        internal static void Level(float[] d, double peak)
         {
             double top = 0;
             foreach (var v in d) top = Math.Max(top, Math.Abs(v));
@@ -40,7 +40,7 @@ namespace WareFlow.Game
         }
 
         /// <summary>A smooth envelope: up over `a` seconds from `at`, held, down over `r` seconds to `end`.</summary>
-        static double Env(double t, double at, double a, double end, double r)
+        internal static double Env(double t, double at, double a, double end, double r)
         {
             if (t < at || t > end) return 0;
             double up = a > 0 ? Math.Min(1, (t - at) / a) : 1;
@@ -52,7 +52,7 @@ namespace WareFlow.Game
         /// Band-limited noise between `lo` and `hi` Hz (one-pole filters, a few passes for a steeper edge), `seconds` long,
         /// run in for a moment first so it starts in its steady state.
         /// </summary>
-        static float[] Band(int rate, double seconds, double lo, double hi, uint seed, int passes = 2)
+        internal static float[] Band(int rate, double seconds, double lo, double hi, uint seed, int passes = 2)
         {
             int n = (int)(rate * seconds);
             int lead = rate / 10;

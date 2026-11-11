@@ -385,12 +385,13 @@ namespace WareFlow.Game
             float hazardX1 = F(INTERIOR.chargerLaneX) - 0.9f, hazardZ1 = -38.0f;
             var north = new List<(float a, float b)> { (hazardX1 + 0.5f, ix1) };
             if (L.cold != null) north = GapsBetween(hazardX1 + 0.5f, ix1, new List<float> { F(L.cold.room.x0 + L.cold.room.x1) / 2 }, F(L.cold.room.x1 - L.cold.room.x0) + 1.2f);
-            Runs(WallSideId.N, true, iz0, 1, north);
+            // (with a doorway for each fire exit: WorldHallKit)
+            Runs(WallSideId.N, true, iz0, 1, CutFireExits(L, WallSideId.N, north));
             // the west wall south of the hazard cage, between the chargers
             var chargerZs = new List<float>();
             foreach (var c in L.chargers) chargerZs.Add(F(c.z));
             chargerZs.Sort();
-            Runs(WallSideId.W, false, ix0, 1, GapsBetween(hazardZ1 + 0.5f, iz1, chargerZs, 1.9f));
+            Runs(WallSideId.W, false, ix0, 1, CutFireExits(L, WallSideId.W, GapsBetween(hazardZ1 + 0.5f, iz1, chargerZs, 1.9f)));
             // the east wall, only once the whole building is the company's: clear of the cold room against it, the
             // dispatch office beside it and the break area by the staff door
             if (!partial)

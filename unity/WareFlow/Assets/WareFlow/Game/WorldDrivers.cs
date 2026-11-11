@@ -371,6 +371,12 @@ namespace WareFlow.Game
                     pv.root.localRotation = Quaternion.Euler(0, face * Mathf.Rad2Deg, 0);
                     bool reading = !walking && sp.act != DriverAct.crouch && sp.act != DriverAct.reach && Mathf.Sin((float)now * 0.07f + NumberOf(t.id) * 1.7f) > 0.35f;
                     DriverPose(pv, sp.act, walking, phase, reading, calm ? 0 : Mathf.Sin((float)now * 1.3f));
+                    // waiting in the zone: breathing, the weight from leg to leg, arms folded, the phone (WorldPeopleLife)
+                    if (!calm && !walking && sp.act != DriverAct.crouch && sp.act != DriverAct.reach)
+                    {
+                        if (pv.seed == 0) pv.seed = LifeSeed(s.seed, t.id);
+                        StandLife(pv, now, reading ? LifeMode.post : LifeMode.zone);
+                    }
                 }
                 // the chock: on its stand (the stand shows it), in the hand, or at the wheel
                 string cs = ChockState(steps, step, k, returning);

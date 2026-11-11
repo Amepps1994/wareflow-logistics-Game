@@ -76,6 +76,9 @@ namespace WareFlow.Sim.Audio
             new SoundCredit("car-pass-2", "CC0 1.0", new SoundSource("Car passing 50km/h #12 (BigSoundBank #2996)", "Joseph Sardin (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/car-passing-50km-h-12-s2996.html")),
             new SoundCredit("lorry-pass", "CC0 1.0", new SoundSource("Truck, passage 50km/h #1 (BigSoundBank #2999)", "Joseph Sardin (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/truck-passage-50km-h-1-s2999.html")),
             new SoundCredit("road-distant", "CC0 1.0", new SoundSource("Highway (BigSoundBank #0122)", "Joseph Sardin (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/highway-s0122.html")),
+            // world pass 5 (scripts/build-audio-world5.py; BigSoundBank's recordings are CC0)
+            new SoundCredit("gulls", "CC0 1.0", new SoundSource("Gulls on the Harbor (BigSoundBank #2573)", "Joseph Sardin (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/gulls-on-the-harbor-s2573.html")),
+            new SoundCredit("break-chatter", "CC0 1.0", new SoundSource("Small Restaurant Conversations (BigSoundBank #3542)", "Joseph Sardin & Axeline T. (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/small-restaurant-conversations-s3542.html")),
         };
     }
 }

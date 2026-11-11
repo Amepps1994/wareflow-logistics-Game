@@ -307,6 +307,23 @@ namespace WareFlow.Game
                 w.pv.root.localPosition = W(w.x, 0.04, w.z);
                 w.pv.root.localRotation = Quaternion.Euler(0, face * Mathf.Rad2Deg, 0);
                 Pose(w.pv, walking, false, false, false, false, null, w.walked * 4.2f / Mathf.Max(0.9f, w.pv.scale), 0);
+                // standing (at a stop, or for a truck at the gate): breathing, the weight from leg to leg, hands in pockets,
+                // the phone; at a stop a look along the road for the bus now and then (WorldPeopleLife). Under an umbrella
+                // the hand holding it stays put.
+                if (!walking && !calm)
+                {
+                    if (w.pv.seed == 0) w.pv.seed = townRng.Next(1, int.MaxValue);
+                    StandLife(w.pv, s.time, rainy ? LifeMode.post : w.stop >= 0 ? LifeMode.townWaiting : LifeMode.town);
+                    if (w.stop >= 0 && !w.boarding)
+                    {
+                        // the bus comes along the lane by the stop: from the east to the site's side (westbound), from the west to the far side's
+                        float busFrom = BUS_STOPS[w.stop].side < 0 ? 0 : Mathf.PI;
+                        float look = Mathf.Clamp01(Mathf.Sin((float)s.time * 0.11f + w.pv.seed % 23) * 1.8f - 0.6f);
+                        float toward = Mathf.Clamp(Mathf.DeltaAngle(face * Mathf.Rad2Deg, busFrom * Mathf.Rad2Deg) * Mathf.Deg2Rad, -1.2f, 1.2f);
+                        w.pv.bones[(int)B.head].localRotation = Turn(toward * look) * w.pv.bones[(int)B.head].localRotation;
+                        w.pv.bones[(int)B.chest].localRotation = Turn(toward * look * 0.3f) * w.pv.bones[(int)B.chest].localRotation;
+                    }
+                }
                 // in the rain (or snow) up go their umbrellas, held in the right hand
                 if (rainy || w.umbrella != null)
                 {

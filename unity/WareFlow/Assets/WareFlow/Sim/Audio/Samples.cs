@@ -153,7 +153,20 @@ namespace WareFlow.Sim.Audio
             ["lorry-pass"] = 5.0,
         };
 
-        /// <summary>Every distinct file the game loads, the one-shots' first, then the loops', then the site's life and the road's traffic, each once.</summary>
+        /// <summary>
+        /// World pass 5 (November 2026): the gulls over the site by day and the break area's talk (loops, their lengths in
+        /// WORLD5_LOOP_SECONDS). The game's world 5 layer plays them (Game/GameAudioWorld5.cs); scripts/build-audio-world5.py
+        /// makes them.
+        /// </summary>
+        public static readonly IReadOnlyList<string> WORLD5_FILES = new[] { "gulls", "break-chatter" };
+
+        public static readonly IReadOnlyDictionary<string, double> WORLD5_LOOP_SECONDS = new Dictionary<string, double>
+        {
+            ["gulls"] = 22,
+            ["break-chatter"] = 18,
+        };
+
+        /// <summary>Every distinct file the game loads, the one-shots' first, then the loops', then the site's life, the road's traffic and world pass 5's, each once.</summary>
         public static List<string> SampleFiles()
         {
             var o = new List<string>();
@@ -165,6 +178,7 @@ namespace WareFlow.Sim.Audio
             }
             foreach (var f in LIFE_FILES) if (!o.Contains(f)) o.Add(f);
             foreach (var f in TRAFFIC_FILES) if (!o.Contains(f)) o.Add(f);
+            foreach (var f in WORLD5_FILES) if (!o.Contains(f)) o.Add(f);
             return o;
         }
 

@@ -214,6 +214,8 @@ namespace WareFlow.Game
             StartLife();
             // the road's traffic: the distant hum and vehicles going by (GameAudioTraffic)
             StartTraffic();
+            // world pass 5: gulls, the break area's talk, chargers, wind; scanners, levellers, lorries pulling away (GameAudioWorld5)
+            StartWorld5();
         }
 
         void ReadSettings()
@@ -268,6 +270,7 @@ namespace WareFlow.Game
                 if (e is SoundEffect se && (!runner.InTitle || (se.x != null && se.z != null)) && !LifeReplaces(se.id)) Play(se.id, se.x, se.z);
             UpdateLife(s, dt);
             UpdateTraffic(s, dt);
+            UpdateWorld5(s, dt);
         }
 
         /// <summary>
@@ -535,6 +538,7 @@ namespace WareFlow.Game
             foreach (var s in slots) sb.Append($"voice {s.kind} {s.index}: {s.id ?? "-"} {s.gain:0.###} pan {s.pan:0.##} pitch {s.pitch:0.##}\n");
             sb.Append(LifeDebug());
             sb.Append(TrafficDebug());
+            sb.Append(World5Debug());
             return sb.ToString();
         }
     }

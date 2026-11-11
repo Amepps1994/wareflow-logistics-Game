@@ -53,7 +53,13 @@ namespace WareFlow.Game
             guard.root.localRotation = Quaternion.Euler(0, face * Mathf.Rad2Deg, 0);
             Pose(guard, false, false, false, false, false, checking ? WorkPose.check : (WorkPose?)null, 0, 0);
             Hold(guard.bones[(int)B.scanner], ref guard.scanner, false);
-            if (!checking && !GameSettings.Calm) guard.bones[(int)B.head].localRotation = Quaternion.Euler(0, Mathf.Sin((float)s.time * 0.05f) * 25, 0);
+            if (!GameSettings.Calm)
+            {
+                // breathing and the weight from leg to leg; between trucks, hands behind the back or arms folded (WorldPeopleLife)
+                if (guard.seed == 0) guard.seed = LifeSeed(s.seed, "gate officer");
+                StandLife(guard, s.time, checking ? LifeMode.post : LifeMode.waiting);
+                if (!checking) guard.bones[(int)B.head].localRotation = Quaternion.Euler(0, Mathf.Sin((float)s.time * 0.05f) * 25, 0) * guard.bones[(int)B.head].localRotation;
+            }
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -315,6 +321,12 @@ namespace WareFlow.Game
                     }
                     else
                     {
+                        // the clatter of their wings as they go up together (GameAudioWorld5)
+                        if (f.birds.Count > 0)
+                        {
+                            var from = f.state == FlockState.perched ? f.birds[f.birds.Count / 2].perch : f.birds[f.birds.Count / 2].ground;
+                            LifeEvent(LifeSound.wings, from.x, -from.z);
+                        }
                         f.toGround = f.state == FlockState.perched;
                         f.state = FlockState.flying;
                         f.span = 16 + (float)f.rnd.NextDouble() * 12;

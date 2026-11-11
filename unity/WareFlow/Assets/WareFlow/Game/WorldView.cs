@@ -204,6 +204,8 @@ namespace WareFlow.Game
             SyncLife(s, L);
             // the flags, the smoker, the road's traffic and the people in the street (world pass)
             SyncWorld4(s, L);
+            // the hall's bay lights and clock, the staff's cars coming and going (world pass 5)
+            SyncWorld5(s, L, alpha);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             PoseDockGear(s, alpha);
             UpdateWear();

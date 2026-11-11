@@ -15,15 +15,12 @@ namespace WareFlow.Game
     /// and `render/layers/apron.ts`). The office block stands empty and grey until the company rents it; rented a floor at
     /// a time, its cladding and trim take the company's colours, its door gets a sign, its rooms are furnished and more of
     /// its windows are lit after dark. Its walls facing the camera drop to a sill and its first floor and roof lift away
-    /// with the warehouse's cutaway. The car park's bays follow its upgrade level, with a car in each bay for each person
-    /// on site (on the kerb outside the gate when the car park is full); pedestrian barriers rail the yard's footpaths.
+    /// with the warehouse's cutaway. The car park's bays follow its upgrade level, with each person's car in a bay while they are on\r
+    /// site (on the kerb outside the gate when the car park is full; WorldCarPark drives them in and out); pedestrian barriers rail the yard's footpaths.
     /// Each dock door gets its bay painted on the apron, with its number read from the yard.
     /// </summary>
     public sealed partial class WorldView
     {
-        static readonly string[] CAR_COLORS = { "#2d3138", "#eef0f2", "#5b6470", "#1f2a44", "#9aa0a8", "#f4f6fb", "#3a414f", "#8a2a2a", "#c9ced6", "#2a4a72" };
-        const int MAX_CARS = 48;
-
         enum OfficeSideId { N, S, E, W }
 
         sealed class OfficeSide
@@ -40,9 +37,6 @@ namespace WareFlow.Game
         readonly float[] officeCutKept = new float[4];
         Transform officeUpper;
         float officeUpperCut;
-        readonly List<Transform> cars = new List<Transform>();
-        static Mesh carBody, carTrim;
-        static readonly Dictionary<string, Material> carMats = new Dictionary<string, Material>();
         static Material glowMat;
         /// <summary>The cutaway the warehouse is opening to (0 or 1), which the office block follows.</summary>
         float cutTarget;
@@ -51,14 +45,13 @@ namespace WareFlow.Game
             new GeoBuilder.PartOpts { rx = rx, ry = ry, rz = rz, ao = ao, top = top, gloss = gloss, glow = glow };
 
         /// <summary>
-        /// The office's and the cars' surface tags (GeoBuilder's gloss and glow in the vertex alpha): glass glossy, tyres
-        /// matte, hubs and bumpers bright. After dark the lit windows, the door lamp, screens, server lights and ceiling
+        /// The office's surface tags (GeoBuilder's gloss and glow in the vertex alpha): glass glossy. After dark the lit windows, the door lamp, screens, server lights and ceiling
         /// strips are drawn with the glow material, whose warm light (about 1.5 at night, after the tone map) already
         /// passes the bloom's threshold; their own glow tags add only a hint of each part's colour on top (a blue screen,
         /// a green server lamp), none on the windows, so nothing glows twice over. The sign over the door (not on the glow
         /// material) glows faintly in its own white.
         /// </summary>
-        const float OFFICE_GLASS = 0.85f, CAR_GLASS = 0.85f, CAR_TYRE = 0.05f, CAR_CHROME = 0.7f, CAR_LENS = 0.8f;
+        const float OFFICE_GLASS = 0.85f;
         const float WINDOW_GLOW = 0, LAMP_GLOW = 0.3f, SIGN_PLATE_GLOW = 0.3f, SCREEN_GLOW_OFFICE = 0.25f, CEILING_GLOW = 0.1f, SERVER_GLOW = 0.35f;
 
         /// <summary>The vertex-colour material that glows after dark (lit windows, screens, ceiling lights).</summary>
@@ -114,102 +107,8 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------ cars
 
-        /// <summary>A hatchback, nose along +x: the body (white, tinted per car).</summary>
-        static Mesh CarBody()
-        {
-            if (carBody != null) return carBody;
-            var b = new GeoBuilder();
-            float L = (float)CarPark.CAR.length, W = (float)CarPark.CAR.width;
-            b.RBox(L, 0.62f, W, 0.16f, 0, 0.61f, 0, "#ffffff", Op(ao: 0.8f));
-            b.RBox(2.2f, 0.6f, W - 0.22f, 0.22f, -0.38f, 1.2f, 0, "#ffffff", Op(ao: 0.9f));
-            return carBody = b.Build("Car body");
-        }
-
-        /// <summary>The parts of a car that are not body-coloured: glass, seams, mirrors, bumpers and plates, lights, wheels.</summary>
-        static Mesh CarTrim()
-        {
-            if (carTrim != null) return carTrim;
-            var b = new GeoBuilder();
-            float L = (float)CarPark.CAR.length, W = (float)CarPark.CAR.width, hw = W / 2;
-            const string seam = "#9aa3b5";
-            b.Box(0.05f, 0.56f, W - 0.4f, 0.68f, 1.22f, 0, P.glass, Op(rz: 0.3f, gloss: CAR_GLASS));
-            b.Box(0.05f, 0.5f, W - 0.44f, -1.45f, 1.22f, 0, P.glass, Op(rz: -0.35f, gloss: CAR_GLASS));
-            foreach (int s in new[] { -1, 1 })
-            {
-                float z = s * (hw - 0.11f + 0.012f);
-                b.Box(0.85f, 0.4f, 0.05f, 0.1f, 1.24f, z, P.glass, Op(gloss: CAR_GLASS));
-                b.Box(0.75f, 0.4f, 0.05f, -0.85f, 1.24f, z, P.glass, Op(gloss: CAR_GLASS));
-                b.Box(0.1f, 0.08f, 0.16f, 0.62f, 1.1f, s * (hw - 0.01f), P.truckDark);
-                foreach (float x in new[] { 0.35f, -0.65f }) b.Box(0.015f, 0.5f, 0.02f, x, 0.62f, s * (hw + 0.012f), seam);
-                foreach (float x in new[] { -1.3f, 1.3f })
-                {
-                    b.Cyl(0.32f, 0.32f, 0.24f, 12, x, 0.32f, s * 0.75f, P.tyre, Op(rx: Mathf.PI / 2, gloss: CAR_TYRE));
-                    b.Cyl(0.17f, 0.17f, 0.26f, 10, x, 0.32f, s * 0.75f, P.hub, Op(rx: Mathf.PI / 2, gloss: CAR_CHROME));
-                }
-                // parked cars stand dark: glossy lenses, no glow
-                b.Box(0.04f, 0.16f, 0.4f, L / 2 - 0.01f, 0.74f, s * 0.55f, P.headlight, Op(gloss: CAR_LENS));
-                b.Box(0.04f, 0.14f, 0.36f, -L / 2 + 0.01f, 0.74f, s * 0.57f, P.taillight, Op(gloss: CAR_LENS));
-            }
-            foreach (int s in new[] { -1, 1 })
-            {
-                b.Box(0.12f, 0.16f, W - 0.1f, s * (L / 2 - 0.02f), 0.42f, 0, P.truckDark, Op(gloss: CAR_CHROME));
-                b.Box(0.02f, 0.11f, 0.5f, s * (L / 2 + 0.045f), 0.42f, 0, P.plate);
-            }
-            return carTrim = b.Build("Car trim");
-        }
-
-        static Material CarMaterial(string hex)
-        {
-            if (carMats.TryGetValue(hex, out var m) && m != null) return m;
-            m = MakeVertexMaterial($"WareFlow car {hex}", 0.65f, 0.2f);
-            m.SetColor("_BaseColor", Palette.Hex(hex));
-            carMats[hex] = m;
-            return m;
-        }
-
-        /// <summary>One car per person on site, in their bay (or on the kerb outside the gate).</summary>
-        void SyncCars(GameState s)
-        {
-            if (siteRoot == null) return;
-            int n = 0;
-            double level = s.upgrades.Get(UpgradeId.carPark);
-            foreach (var m in s.staff.ValuesInPlace)
-            {
-                if (m.status == StaffStatus.offsite || m.bay == null || n >= MAX_CARS) continue;
-                double x, z, h;
-                if (m.bay >= 0)
-                {
-                    var bay = CarPark.BayAt(level, m.bay.Value);
-                    if (bay == null) continue;
-                    x = bay.x; z = bay.z; h = bay.heading;
-                }
-                else
-                {
-                    var spot = CarPark.RoadSpotAt(-1 - m.bay.Value);
-                    x = spot.x; z = spot.z; h = spot.heading;
-                }
-                if (n >= cars.Count)
-                {
-                    var car = new GameObject("Car").transform;
-                    car.SetParent(siteRoot, false);
-                    MeshChild(car, "body", CarBody(), CarMaterial(CAR_COLORS[0]));
-                    MeshChild(car, "trim", CarTrim(), VehicleMaterial());
-                    cars.Add(car);
-                }
-                var c = cars[n];
-                if (!c.gameObject.activeSelf) c.gameObject.SetActive(true);
-                int num = int.TryParse(m.id.Length > 3 ? m.id.Substring(3) : "", out var k) ? k : 0;
-                string colour = CAR_COLORS[(int)(People.PersonHash(s.seed, num) % (uint)CAR_COLORS.Length)];
-                var body = c.GetChild(0).GetComponent<MeshRenderer>();
-                var mat = CarMaterial(colour);
-                if (body.sharedMaterial != mat) body.sharedMaterial = mat;
-                c.localPosition = W(x, 0.02, z);
-                c.localRotation = Quaternion.Euler(0, (float)(h * Mathf.Rad2Deg), 0);
-                n++;
-            }
-            for (int i = n; i < cars.Count; i++)
-                if (cars[i].gameObject.activeSelf) cars[i].gameObject.SetActive(false);
-        }
+        /// <summary>Each person's car: parked while they are on site, driving in before their shift and away after it (WorldCarPark).</summary>
+        void SyncCars(GameState s) => SyncStaffCars(s);
 
         // ------------------------------------------------------------------ building it
 
@@ -250,7 +149,6 @@ namespace WareFlow.Game
             // the office block's cutaway kept as it stands, as the warehouse's is (it never snaps shut and eases open again)
             foreach (var o in officeSides) officeCutKept[(int)o.side] = o.cut;
             officeSides.Clear();
-            cars.Clear();
             siteRoot = new GameObject("Site buildings").transform;
             siteRoot.SetParent(transform, false);
             int level = Math.Max(0, Math.Min(Office.OFFICE_LEVELS.Count, s.upgrades.Get(UpgradeId.siteOffice)));
