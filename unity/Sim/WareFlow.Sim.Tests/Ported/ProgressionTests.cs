@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using WareFlow.Sim.Config;
 using WareFlow.Sim.Data;
@@ -87,14 +88,15 @@ namespace WareFlow.Sim.Tests.Ported
             Num(LEVELS[0].xp, 0);
             Num(LEVELS[1].xp, XP_CURVE.first);
             foreach (var l in LEVELS) Num(l.xp, LevelXp(l.level), $"level {l.level} reads the curve");
-            for (int i = 2; i < LEVELS.Count; i++)
+            // (the curve sets levels 1 to 4; round 7's national stage after them is a table: Progression7/LevelsTests)
+            for (int i = 2; i < CURVE_LEVELS; i++)
             {
                 double step = LEVELS[i].xp - LEVELS[i - 1].xp;
                 double before = LEVELS[i - 1].xp - LEVELS[i - 2].xp;
                 Ok(Math.Abs(step / before - XP_CURVE.growth) < 0.05, $"the step to level {i + 1} is {Js.S(XP_CURVE.growth)} times the one before");
                 Ok(step / (old[i] - old[i - 1]) > 2.5, $"and much longer than the old step to level {i + 1}");
             }
-            Assert.Equal(new double[] { 0, 3000, 10800, 31100 }, LEVELS.Map(l => l.xp));
+            Assert.Equal(new double[] { 0, 3000, 10800, 31100 }, LEVELS.Take(CURVE_LEVELS).Select(l => l.xp));
         }
 
         [Fact(DisplayName = "a career saved under the old curve keeps its level and its place on the bar")]

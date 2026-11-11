@@ -16,7 +16,8 @@ namespace WareFlow.Sim.Config
     /// <summary>
     /// Network levels (the original `config/levels.ts`). XP comes from completed shipments, mostly from on-time ones;
     /// each level opens bigger contract offers, new kinds of goods and the next site. Levels never add traffic by
-    /// themselves: the work comes from the contracts the player signs.
+    /// themselves: the work comes from the contracts the player signs. Round 7 adds levels 5 to 10, the national stage
+    /// (NATIONAL_XP; what each opens: UiModel/CareerViews), and a perk point with every level from 2 (Config/Perks).
     /// </summary>
     public static class Levels
     {
@@ -47,10 +48,22 @@ namespace WareFlow.Sim.Config
             [1] = new double[] { 0, 1200, 3500, 8500 },
         };
 
-        /// <summary>Total XP needed to reach `level` on the current curve.</summary>
+        /// <summary>The levels the curve sets (1 to 4, one for each site); the national stage's come from NATIONAL_XP.</summary>
+        public const int CURVE_LEVELS = 4;
+
+        /// <summary>
+        /// Round 7, the national stage: the total XP for levels 5 to 10. A table, not the curve, whose 2.6 times a step would
+        /// put level 10 past thirty million XP: each step here is about a quarter longer than the one before, so a network of
+        /// two to four sites takes a week or two of game days a level (`wareflow-sim career`: 5,000 to 13,000 XP a day once at
+        /// level 4). Levels 1 to 4 are the curve's, as before, so no career's XP moves (XP_CURVE.version stays).
+        /// </summary>
+        public static readonly double[] NATIONAL_XP = { 70000, 120000, 185000, 265000, 360000, 480000 };
+
+        /// <summary>Total XP needed to reach `level` on the current curve (and NATIONAL_XP past CURVE_LEVELS).</summary>
         public static double LevelXp(int level)
         {
             if (level <= 1) return 0;
+            if (level > CURVE_LEVELS) return NATIONAL_XP[Math.Min(NATIONAL_XP.Length, level - CURVE_LEVELS) - 1];
             return MathUtil.Round((XP_CURVE.first * (JsMath.Pow(XP_CURVE.growth, level - 1) - 1)) / (XP_CURVE.growth - 1) / XP_CURVE.roundTo) * XP_CURVE.roundTo;
         }
 
@@ -62,6 +75,14 @@ namespace WareFlow.Sim.Config
             L(2, "Riverside Hub", "Electronics and machine parts. Grow your unit into a warehouse (65 reputation) for lorries and medium contracts, or open Riverside Hub."),
             L(3, "Eastport Cold Chain", "Frozen food (build a cold room to take it on). Grow a warehouse into a distribution centre (75 reputation) for artics and large contracts, or open Eastport Cold Chain."),
             L(4, "Regional Distribution Center", "Major contract offers at distribution centres and hazardous goods. The Regional Distribution Center can open (82 reputation)."),
+            // round 7, the national stage: no new site each, but what CareerViews.Unlocks lists (bigger contracts, the Premier
+            // division, a second company focus, a fourth offer, the hall of fame) and a perk point (Config/Perks) with each
+            L(5, "National Network", "National contract offers at distribution centres: bigger and better paid than major ones, on tighter windows. The second row of perks opens, with a perk point to spend (Goals tab)."),
+            L(6, "Premier Operator", "The Premier Logistics League from the next month: the country's best firms and the biggest prizes. A perk point to spend (Goals tab)."),
+            L(7, "Logistics Group", "The research programme takes a second company focus, with its follow-on. A perk point to spend (Goals tab)."),
+            L(8, "Market Leader", "Flagship contract offers at distribution centres, the largest the trade has. The top row of perks opens, with a perk point to spend (Goals tab)."),
+            L(9, "Industry Champion", "Every site keeps four contract offers open at a time instead of three. A perk point to spend (Goals tab)."),
+            L(10, "Hall of Fame", "The top of the career: a place in the trade's hall of fame, and the last perk point (Goals tab)."),
         };
 
         public static LevelDef LevelDef(int level) => LEVELS[Math.Max(0, Math.Min(LEVELS.Count - 1, level - 1))];

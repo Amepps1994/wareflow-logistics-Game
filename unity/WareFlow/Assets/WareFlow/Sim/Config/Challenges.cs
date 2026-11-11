@@ -59,7 +59,8 @@ namespace WareFlow.Sim.Config
     /// 20481, 7 and 99, 2026-11-10): one star, as a rule, for the autopilot left to itself; two for the career check's
     /// player; three asks for more than that player's best run (see briefs/elements-3/README.md for the figures). The
     /// three of round 5 were set the same way (seeds 20481, 7, 99 and 1; briefs/features-5/README.md); Audit day is
-    /// scored on the grade its audit earns, on the first day of peak season.
+    /// scored on the grade its audit earns, on the first day of peak season. Round 7's two for the national stage
+    /// likewise (seeds 20481, 7, 99 and 1; briefs/progression-7/README.md).
     /// </summary>
     public static class Challenges
     {
@@ -131,6 +132,22 @@ namespace WareFlow.Sim.Config
                 blurb = "Lithium batteries under ADR, and no accidents.",
                 briefing = "The Regional Distribution Center holds its ADR approval and Voltcell Energy has moved its lithium batteries in. Move as much as you can on time in three days, safely: an accident with dangerous goods on site costs far more than a late load.",
                 measure = ChallengeMeasure.onTime, stars = new double[] { 90, 200, 275 }, unlock = 12,
+            },
+            // round 7, the national stage (Config/Levels): the contracts above major, at the Regional Distribution Center
+            new ChallengeDef
+            {
+                id = "national-account", title = "National account", site = "regional", cash = 50000, reputation = 84, level = 5, days = 3,
+                blurb = "The first national contracts, and the money in them.",
+                briefing = "The company has reached the national stage: the Regional Distribution Center is yours, and national clients are calling with contracts bigger and better paid than major ones, on tighter windows. Sign the ones the docks can carry and make the most of them: the stars go on the operating profit in three days.",
+                measure = ChallengeMeasure.profit, stars = new double[] { 20000, 60000, 100000 }, unlock = 14,
+            },
+            new ChallengeDef
+            {
+                id = "flagship", title = "The flagship", site = "regional", cash = 80000, reputation = 88, level = 8, days = 3,
+                upgrades = new[] { UpgradeId.buyForklift, UpgradeId.buyForklift },
+                blurb = "Flagship clients, nine in ten on time or they walk.",
+                briefing = "A market leader at last: flagship clients send artics by the dozen and expect nine loads in ten on time. Two more forklifts have come for it. Move as many shipments on time as three days allow without losing a flagship client.",
+                measure = ChallengeMeasure.onTime, stars = new double[] { 90, 170, 210 }, unlock = 17,
             },
         };
 

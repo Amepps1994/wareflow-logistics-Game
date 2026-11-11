@@ -38,7 +38,7 @@ For the Unity game (2.x) the order and Valve's checks are unchanged; the build a
 
 - No capsules, library art or screenshots yet.
 - Any mention of Steam Cloud, Steam achievements, controller support, Mac/Linux or multiplayer (none exist). The
-  game's own 43 achievements may be described as kept in the game.
+  game's own 48 achievements may be described as kept in the game.
 - The Goals page's line "a Steam copy will unlock the same ones there" (`Game/HudOverlays.cs`, the Goals page's summary): no build does, so
   Valve's build review could read it as a promise. Andrew decides whether it stays.
 - A build on the default branch that differs from the store page's feature list.

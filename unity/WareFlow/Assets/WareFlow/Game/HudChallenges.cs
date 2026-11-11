@@ -116,7 +116,7 @@ namespace WareFlow.Game
                 Refresh();
             }, StyleTs.Kind.Ghost), Ui.Grow(title), total);
             c.Add(head);
-            var intro = Ui.T("Short careers that start in a set situation, against the clock: earn up to three stars, and stars open the harder ones. A challenge plays in a save of its own, so your careers stay as they are. It earns no goals, daily targets, achievements or league places.", Theme.FsMeta, Theme.Ink600);
+            var intro = Ui.T("Short careers that start in a set situation, against the clock: earn up to three stars, and stars open the harder ones. A challenge plays in a save of its own, so your careers stay as they are. It earns no goals, daily targets, achievements, league places or perks.", Theme.FsMeta, Theme.Ink600);
             intro.style.marginTop = 10;
             c.Add(intro);
             var saved = ChallengeInSave();
