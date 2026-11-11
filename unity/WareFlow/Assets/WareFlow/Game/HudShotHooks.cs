@@ -35,6 +35,10 @@ namespace WareFlow.Game
                     // stock control and the racking, round 5 (HudSim5.ShotSim5): "sim5:count", "sim5:red", "sim5:short", ...
                     ShotSim5(arg);
                     return true;
+                case "o7":
+                    // the office and the staff, round 7 (HudOffice7.ShotOffice7): "o7:office:3", "o7:clock:8.6", "o7:lead:day", ...
+                    ShotOffice7(arg);
+                    return true;
                 case "f5":
                     // new features, round 5 (HudFeaturesShot.ShotFeatures5): "f5:certify:iso9001:AA", "f5:auditing:brcgs", "f5:offer", ...
                     ShotFeatures5(arg);

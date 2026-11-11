@@ -87,7 +87,9 @@ namespace WareFlow.Sim.Config
         static readonly Regex ItTech = new Regex(@"\bit technician");
 
         /// <summary>A role's label in running text ("an accountant", "IT technicians"): lower case, but an acronym stays as it is.</summary>
-        public static string RoleWords(string label) => ItTech.Replace(label.ToLowerInvariant(), "IT technician", 1);
+        public static string RoleWords(string label) => HrAdvisor.Replace(ItTech.Replace(label.ToLowerInvariant(), "IT technician", 1), "HR advisor", 1);
+
+        static readonly Regex HrAdvisor = new Regex(@"\bhr advisor");
 
         /// <summary>Desks at an office level (0 before the office is rented).</summary>
         public static int OfficeDesks(double level)

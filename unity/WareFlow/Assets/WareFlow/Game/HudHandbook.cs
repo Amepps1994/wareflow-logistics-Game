@@ -234,7 +234,7 @@ namespace WareFlow.Game
                 DoneAdvisor(id);
                 OpenHandbook(topic);
             }, "Open the Handbook's page on it");
-            var open = tab == null ? null : OvLink(tab == "company" ? "Company tab" : tab == "contracts" ? "Contracts tab" : "Open", () =>
+            var open = tab == null ? null : OvLink(tab == "company" ? "Company tab" : tab == "contracts" ? "Contracts tab" : tab == "staff" ? "Staff tab" : "Open", () =>
             {
                 DoneAdvisor(id);
                 OpenTabByName(tab);
@@ -255,6 +255,7 @@ namespace WareFlow.Game
         {
             if (tab == "company") ShowTab(HudTab.company);
             else if (tab == "contracts") ShowTab(HudTab.contracts);
+            else if (tab == "staff") ShowTab(HudTab.staff);
         }
     }
 }

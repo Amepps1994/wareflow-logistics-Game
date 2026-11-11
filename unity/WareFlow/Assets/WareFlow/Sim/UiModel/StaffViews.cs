@@ -542,6 +542,10 @@ namespace WareFlow.Sim.UiModel
                     return $"Disputes {Pct(fx.dispute)} of every penalty, claim and detention invoice, and cuts the running costs by {Pct(fx.costCut)}.";
                 case OfficeRole.it:
                     return $"Inventory mismatches {Pct(1 - fx.mismatch)} rarer, scanners {Pct(1 / fx.scanPace - 1)} quicker, a stock record reconciled every {Js.S(JsMath.Round(Config.Office.OFFICE.reconcileMinutes / Math.Max(1, fx.staffed.Get(OfficeRole.it))))} min.";
+                case OfficeRole.hr:
+                    return $"Sick calls {Pct(1 - fx.sick)} rarer and resignations {Pct(1 - fx.quit)} rarer, posts filled {Pct(1 - fx.recruit)} sooner, and a shift with nothing wrong eases its Experts from poor welfare up.";
+                case OfficeRole.safety:
+                    return $"Near misses {Pct(1 - 1 / fx.nearMissCooldown)} rarer, {Pct(1 - fx.accident)} fewer of them end in an accident, and the safety score is {Js.S(JsMath.Round(fx.safetyScore))} higher.";
                 default:
                     return $"Contract offers come {Pct(1 - fx.offerPace)} sooner, and an unhappy client allows {Js.S(fx.grace)} more shipment{(fx.grace == 1 ? "" : "s")} before leaving.";
             }

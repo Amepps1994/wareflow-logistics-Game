@@ -351,6 +351,9 @@ namespace WareFlow.Game
             S.d.Box(0.5f, 1.6f, 0.05f, dx - 0.3f, 1.4f, dz + 0.04f, P.window, Op(gloss: OFFICE_GLASS));
             S.d.Box(0.5f, 1.6f, 0.05f, dx + 0.3f, 1.4f, dz + 0.04f, P.window, Op(gloss: OFFICE_GLASS));
             S.lit.Box(0.3f, 0.08f, 0.12f, dx, 2.44f, z1 + 0.14f, "#eef2f8", Op(glow: LAMP_GLOW));
+            // inside, the green fire exit sign over the door, lit once the office is rented (round 7); it goes with the wall
+            // when the cutaway drops it
+            if (rented) S.lit.Box(0.6f, 0.18f, 0.03f, dx, 2.5f, z1 - T - 0.03f, "#2fa84f", Op(glow: SCREEN_GLOW_OFFICE));
             S.d.Block(1.9f, 0.1f, 1.2f, dx, 2.55f, z1 + 0.6f, rented ? P.wallBlueDark : P.wallGreyDark);
             foreach (int sgn in new[] { -1, 1 }) S.d.Block(0.08f, 2.35f, 0.08f, dx + sgn * 0.85f, 0.2f, z1 + 1.1f, "#9aa5b7");
             if (rented)
@@ -548,9 +551,6 @@ namespace WareFlow.Game
                 }
                 g.Box(0.02f, 0.3f, 0.3f, fx + 0.06f, y + 1.35f, fz, "#d1342f");
                 g.Box(0.01f, 0.12f, 0.12f, fx + 0.045f, y + 1.35f, fz, "#ffffff");
-                // the green fire exit sign over the entrance, lit
-                var dIn = Walkways.WALK.officeDoor;
-                glow.Box(0.6f, 0.18f, 0.03f, (float)dIn.x, y + 2.3f, (float)OFFICE_BLOCK.z1 - 0.3f, "#2fa84f", Op(glow: SCREEN_GLOW_OFFICE));
             }
             // the reception: a counter facing the door, visitor chairs, a plant and the live dashboard on the wall
             {
