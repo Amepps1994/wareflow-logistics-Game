@@ -57,6 +57,29 @@ namespace WareFlow.Game
             FloorUi.Hint(sec, v.hint, 6);
         }
 
+        /// <summary>A forklift panel's work role (Systems/ForkliftRoles): any work, goods in or goods out, and what it means.</summary>
+        void ForkliftRoleBlock(VisualElement c, GameState s, Forklift f)
+        {
+            var v = Gameplay7Views.Role(s, f);
+            var cmd = runner.Commands;
+            string id = f.id;
+            var sec = Ui.Section(c, "Work", Sim.Config.FORKLIFT_ROLE.names[(int)v.role]);
+            var seg = Ui.Segmented(v.role, new[] { (ForkliftRole.any, "Any work"), (ForkliftRole.goodsIn, "Goods in"), (ForkliftRole.goodsOut, "Goods out") }, r =>
+            {
+                var res = cmd.SetForkliftRole(id, r);
+                if (res != null && !res.ok) Toast("Not possible", res.message, NotificationSeverity.warning);
+                else if (res != null) Sound(SoundId.click);
+                panelDirty = true;
+            });
+            string[] titles = { "Deliveries and orders alike", "Unloading, put-away, stock moves and counts", "Picking and loading orders" };
+            for (int i = 0; i < seg.childCount && i < titles.Length; i++) seg[i].tooltip = titles[i];
+            seg.style.marginTop = 4;
+            seg.style.alignSelf = Align.FlexStart;
+            sec.Add(seg);
+            FloorUi.Hint(sec, $"{v.text} Fleet: {v.counts[0]} on any work, {v.counts[1]} goods in, {v.counts[2]} goods out. A job you give it yourself it does whatever its role.", 6);
+            if (v.warning != null) FloorUi.Note(sec, v.warning, Tone.warn);
+        }
+
         /// <summary>A client card's back orders switch (Systems/BackOrders), under its key account line.</summary>
         void BackOrderLine(VisualElement box, string contractId)
         {

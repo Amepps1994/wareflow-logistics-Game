@@ -71,4 +71,16 @@ namespace WareFlow.Sim.Config
         public const double planFor = 10;
         public const double planAgainst = 3;
     }
+
+    /// <summary>
+    /// Forklift work roles (Systems/ForkliftRoles), the forklift panel's choice. Busy distribution centres give drivers a side:
+    /// goods in (unloading, put-away, moving stock and counts) or goods out (picking and loading), so an evening's loading
+    /// never waits behind a delivery's put-away and the other way round. A forklift on any work (as built) takes whatever
+    /// dispatch gives it; a job the player orders a forklift to do is done whatever its role.
+    /// </summary>
+    public static class FORKLIFT_ROLE
+    {
+        /// <summary>The roles' names on the panel, in the enum's order (any work, goods in, goods out).</summary>
+        public static readonly string[] names = { "Any work", "Goods in", "Goods out" };
+    }
 }

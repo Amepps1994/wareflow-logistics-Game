@@ -1342,6 +1342,9 @@ namespace WareFlow.Game
             if (driver != null) FloorUi.Kv(det, "Operator skill", $"{Staff.SkillLabel(Staff.SkillLevel(driver.xp))} · {StaffSystem.TraitOf(driver).label}");
             FloorUi.Kv(det, "Control", f.manual ? "Your orders" : "Automatic dispatch");
 
+            // round 7: its side of the work (HudGameplay7)
+            ForkliftRoleBlock(c, s, f);
+
             var orders = Ui.Section(c, "Orders");
             FloorOrdersView(orders, st => st.forklifts[id] != null ? FloorOrders.ForkliftActions(st, st.forklifts[id], cmd) : FloorNoOrders);
             FloorUi.Hint(orders, "Right-click a pallet to pick it up, a rack slot to store it, a dock to deliver it, or the floor to drive there.");

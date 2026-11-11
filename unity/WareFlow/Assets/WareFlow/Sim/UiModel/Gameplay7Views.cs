@@ -60,6 +60,17 @@ namespace WareFlow.Sim.UiModel
         public bool due;
     }
 
+    /// <summary>A forklift panel's work role (Systems/ForkliftRoles): the choice and what it means at the site now.</summary>
+    public sealed class ForkliftRoleView
+    {
+        public ForkliftRole role;
+        /// <summary>What the role gives the forklift, and a warning when a side of the work is left with no forklift (null when not).</summary>
+        public string text;
+        public string warning;
+        /// <summary>The site's forklifts on each role: any work, goods in, goods out.</summary>
+        public int[] counts = new int[3];
+    }
+
     /// <summary>Round 7's views (Config/Gameplay7) for the HUD.</summary>
     public static class Gameplay7Views
     {
@@ -93,6 +104,42 @@ namespace WareFlow.Sim.UiModel
                 text = on ? (due ? "Express door: kept clear, an express or rush truck is due" : "Express door: open to any truck until an express or rush one is due") : "Express door: off",
                 hint = $"An express door goes to express and rush orders and the trucks you prioritise before any other door, and their orders are staged at it. Other trucks use it last, and not at all while one of those is in the yard or due within {Js.S(EXPRESS_DOOR.lookaheadMinutes)} min. Your own door orders can still use it.",
             };
+        }
+
+        /// <summary>A forklift panel's work role (Systems/ForkliftRoles).</summary>
+        public static ForkliftRoleView Role(GameState s, Forklift f)
+        {
+            var v = new ForkliftRoleView { role = ForkliftRoles.RoleOf(f) };
+            foreach (var x in s.forklifts.ValuesInPlace) v.counts[(int)ForkliftRoles.RoleOf(x)]++;
+            v.text = v.role == ForkliftRole.goodsIn
+                ? "Goods in: unloading deliveries, putting them away, moving stock and counts. It leaves picks and loading to the others."
+                : v.role == ForkliftRole.goodsOut
+                    ? "Goods out: picking orders and loading the trucks. It leaves deliveries and put-away to the others."
+                    : "Any work: dispatch gives it whatever is most urgent, deliveries and orders alike.";
+            v.warning = RoleWarning(s);
+            return v;
+        }
+
+        /// <summary>A side of the work no forklift's role takes while jobs of it wait, in a sentence; null when none is.</summary>
+        static string RoleWarning(GameState s)
+        {
+            int outJobs = ForkliftRoles.Unserved(s, true), inJobs = ForkliftRoles.Unserved(s, false);
+            if (outJobs > 0) return $"No forklift here takes goods-out work: {Format.Plural(outJobs, "pick or load", "picks and loads")} wait. Put one on Any work or Goods out.";
+            if (inJobs > 0) return $"No forklift here takes goods-in work: {Format.Plural(inJobs, "job")} of unloading and put-away wait. Put one on Any work or Goods in.";
+            return null;
+        }
+
+        /// <summary>Round 7's lines for Needs attention (Views.Bottlenecks): a side of the work left with no forklift.</summary>
+        public static List<Bottleneck> Issues(GameState s)
+        {
+            var o = new List<Bottleneck>();
+            string role = RoleWarning(s);
+            if (role != null)
+            {
+                var f = s.forklifts.Values.Find(x => ForkliftRoles.RoleOf(x) != ForkliftRole.any);
+                o.Add(new Bottleneck { id = "roles", tone = Tone.warn, title = "A side of the work has no forklift", detail = role, entity = f != null ? new EntityRef(EntityKind.forklift, f.id) : null });
+            }
+            return o;
         }
 
         /// <summary>A client card's back orders line (Systems/BackOrders); null for a client not under contract here.</summary>

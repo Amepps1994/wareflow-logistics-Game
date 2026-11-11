@@ -360,6 +360,8 @@ namespace WareFlow.Sim.Systems
                 {
                     if (q.t.type != TaskType.load || !(q.t.to is EndpointTruck qt) || qt.truckId != t.id) continue;
                     if (q.t.manual && q.t.forkliftId != null && q.t.forkliftId != f.id) continue;
+                    // (round 7: its side of the work: ForkliftRoles)
+                    if (!ForkliftRoles.Takes(f, q.t)) continue;
                     if (!Assignable(ctx, q.t) || PickupPoint(s, ctx.L, q.t) == null) continue;
                     if (best == null || q.p > best.p || (q.p == best.p && q.t.createdAt < best.t.createdAt)) best = q;
                 }
@@ -405,6 +407,8 @@ namespace WareFlow.Sim.Systems
                 foreach (var f in available)
                 {
                     if (task.manual && task.forkliftId != null && task.forkliftId != f.id) continue;
+                    // round 7: a forklift on goods in or goods out takes only that side's jobs (ForkliftRoles)
+                    if (!ForkliftRoles.Takes(f, task)) continue;
                     double score = Math.Abs(f.x - pick.Value.x) + Math.Abs(f.z - pick.Value.z);
                     if (ctx.mods.smart) score += (100 - f.battery) * 0.35;
                     if (f.chargerId != null) score += 25;

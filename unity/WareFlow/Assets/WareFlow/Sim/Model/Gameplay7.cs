@@ -39,6 +39,15 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? express;
     }
 
+    /// <summary>A forklift's side of the work (Config.FORKLIFT_ROLE): any work (as built), goods in or goods out. New roles go at the end.</summary>
+    public enum ForkliftRole { any, goodsIn, goodsOut }
+
+    public sealed partial class Forklift
+    {
+        /// <summary>Its side of the work (Systems/ForkliftRoles); missing on a forklift on any work.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public ForkliftRole? role;
+    }
+
     /// <summary>A later time agreed with a customer for one order (Config.PROMISE).</summary>
     public sealed class AgreedTime
     {

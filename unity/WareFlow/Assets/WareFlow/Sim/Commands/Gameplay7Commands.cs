@@ -38,5 +38,15 @@ namespace WareFlow.Sim.Commands
                 ? $"{name} is kept for express and rush orders: other trucks use it only while none is due within {Js.S(Config.EXPRESS_DOOR.lookaheadMinutes)} min."
                 : $"{name} takes any truck again.");
         }
+
+        /// <summary>Give a forklift its side of the work: any work, goods in or goods out (Systems/ForkliftRoles).</summary>
+        public CommandResult SetForkliftRole(string forkliftId, ForkliftRole role)
+        {
+            string why = ForkliftRoles.Set(S(), forkliftId, role);
+            if (why != null) return Fail(why);
+            return Ok(role == ForkliftRole.any ? $"{forkliftId} takes any work." : role == ForkliftRole.goodsIn
+                ? $"{forkliftId} works goods in: unloading, put-away, stock moves and counts."
+                : $"{forkliftId} works goods out: picking and loading orders.");
+        }
     }
 }
