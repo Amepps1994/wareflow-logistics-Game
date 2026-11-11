@@ -13,7 +13,7 @@ namespace WareFlow.Sim.Tools
     /// the career check's player ("grow": it signs clients, buys upgrades and answers the cards), with the measure, the
     /// stars and the money at the end. One star should come to a career that runs itself, three to a very good one.
     ///
-    ///   challenge [id|all] [--seeds=N] [--player=idle|grow|both|grow7|all] [--par=8]
+    ///   challenge [id|all] [--seeds=N | --seed=S] [--player=idle|grow|both|grow7|all] [--par=8] [--trace=1]
     ///
     /// Round 7: "grow7" is the career check's player with round 7's choices made as well (Round7Player); "all" plays idle,
     /// grow and grow7. "both" (the default) is idle and grow, as before.
@@ -42,6 +42,9 @@ namespace WareFlow.Sim.Tools
 
         public static Result Play(ChallengeDef d, int seed, bool grow) => Play(d, seed, grow, false);
 
+        /// <summary>`--trace`: a line every game hour of each run (cash, reputation, trucks in the yard, open orders), for a run that goes wrong.</summary>
+        public static bool trace;
+
         public static Result Play(ChallengeDef d, int seed, bool grow, bool round7)
         {
             var s = ChallengeSystem.Create(d, seed);
@@ -64,6 +67,21 @@ namespace WareFlow.Sim.Tools
                     player.Decide((int)i);
                 }
                 r7?.Act(i);
+                if (trace && i % (60 * 60 * 6) == 0)
+                {
+                    var st = net.Active.state;
+                    int yard = st.trucks.Values.Count(t => t.checkedIn && t.status != TruckStatus.leaving && t.status != TruckStatus.inTransit);
+                    int waiting = st.trucks.Values.Count(t => t.status == TruckStatus.queued || t.status == TruckStatus.waitingAtGate);
+                    int open = st.shipments.Values.Count(x => x.status != ShipmentStatus.delivered && x.status != ShipmentStatus.cancelled);
+                    int late = st.shipments.Values.Count(x => WareFlow.Sim.UiModel.Describe.RunningLate(st, x));
+                    Console.WriteLine($"trace {d.id} {(round7 ? "r7" : grow ? "grow" : "idle")} {seed} day {st.day} {Format.ClockString(st.time)}: cash {Math.Round(st.economy.cash)}, rep {Math.Round(st.reputation, 1)}, yard {yard} (queued {waiting}), open {open} (late {late}), forklifts {st.forklifts.Count}, docks {st.docks.Count}, clients {st.contracts.active.Count}, back orders {st.shipments.Values.Count(x => x.backOrderOf != null)}, level deliveries {st.reorders?.booked ?? 0}");
+                    if (Environment.GetEnvironmentVariable("WAREFLOW_TRACE_DOCKS") != null)
+                        Console.WriteLine("  docks: " + string.Join(" ", st.docks.Values.Select(dk =>
+                        {
+                            var tk = dk.truckId != null ? st.trucks[dk.truckId] : null;
+                            return $"{dk.number}{(dk.express == true ? "E" : "")}{(dk.side == DockSide.north ? "n" : "")}[{dk.mode}{(dk.status == DockStatus.offline ? ",off" : "")}]:{(tk == null ? "-" : $"{(tk.direction == TruckDirection.inbound ? "in" : "out")}/{tk.status}{(tk.waitCause != null ? "(" + tk.waitCause + ")" : "")}")}+q{dk.queue.Count}";
+                        })) + $" | waiting: {string.Join(",", st.trucks.Values.Where(tk => tk.status == TruckStatus.queued || tk.status == TruckStatus.waitingAtGate).Select(tk => $"{(tk.direction == TruckDirection.inbound ? "in" : "out")}{(ExpressDoor.Urgent(st, tk) ? "!" : "")}{(tk.assignedDock != null ? "@" + st.docks[tk.assignedDock]?.number : "")}{(tk.waitCause != null ? "(" + tk.waitCause + ")" : "")}"))} | stock {Helpers.StockOnHand(st, Site.GetLayout(st))} units");
+                }
                 if (net.GameOver) break;
             }
             var run = net.progress.challenge;
@@ -83,13 +101,14 @@ namespace WareFlow.Sim.Tools
             int seeds = (int)Args.NumberOr(a.Flag("seeds"), 4);
             string who = a.Flag("player") ?? "both";
             int par = (int)Args.NumberOr(a.Flag("par"), 8);
+            trace = a.Flag("trace") != null;
             var defs = which == "all" ? Challenges.ALL : Challenges.ALL.Where(c => c.id == which).ToList();
             if (defs.Count == 0)
             {
                 Console.WriteLine($"No challenge {which}: {string.Join(", ", Challenges.ALL.Select(c => c.id))}");
                 return 1;
             }
-            int[] seedList = PeakScenarios.SEEDS12.Take(seeds).ToArray();
+            int[] seedList = a.Flag("seed") != null ? new[] { (int)Args.NumberOr(a.Flag("seed"), 1) } : PeakScenarios.SEEDS12.Take(seeds).ToArray();
             var jobs = new List<(ChallengeDef d, int seed, bool grow, bool r7)>();
             foreach (var d in defs)
                 foreach (int seed in seedList)

@@ -102,5 +102,17 @@ namespace WareFlow.Sim.Config
         public const int over = 4;
         /// <summary>Ticks between looks at the levels (every two sim seconds).</summary>
         public const int checkTicks = 60;
+        /// <summary>
+        /// A yard backed up (this many trucks or more waiting for a door, at the gate or in staging) books no more: a
+        /// planner holds the replenishment rather than send more trucks into a queue. The headless play-outs showed levels on
+        /// every product booking two dozen deliveries a day into a jammed yard at night without it.
+        /// </summary>
+        public const int holdQueue = 2;
+        /// <summary>
+        /// Suppliers deliver in the day: a delivery that would come between `nightFrom` and `nightTo` o'clock is booked for
+        /// `nightTo` instead, when the day crews are in (the play-outs again: a hub's sort hall swamped by deliveries at night).
+        /// </summary>
+        public const double nightFrom = 22;
+        public const double nightTo = 6;
     }
 }

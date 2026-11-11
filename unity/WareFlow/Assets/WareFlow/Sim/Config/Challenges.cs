@@ -65,7 +65,9 @@ namespace WareFlow.Sim.Config
     /// 20481, 7 and 99, 2026-11-10): one star, as a rule, for the autopilot left to itself; two for the career check's
     /// player; three asks for more than that player's best run (see briefs/elements-3/README.md for the figures). The
     /// three of round 5 were set the same way (seeds 20481, 7, 99 and 1; briefs/features-5/README.md); Audit day is
-    /// scored on the grade its audit earns, on the first day of peak season.
+    /// scored on the grade its audit earns, on the first day of peak season. Round 7's two the same way, with a third
+    /// player that also makes round 7's choices (`--player=grow7`): three stars ask for more than the career check's
+    /// player alone reached, which that player reaches with them (briefs/gameplay-7/README.md).
     /// </summary>
     public static class Challenges
     {
@@ -151,7 +153,7 @@ namespace WareFlow.Sim.Config
                 id = "empty-shelves", title = "Empty shelves", site = "eastport", day = 2, cash = 25000, reputation = 70, level = 3, days = 3, stock = 0.3,
                 blurb = "A stock count gone wrong: two thirds of the stock is not there.",
                 briefing = "Eastport's stock take has found two thirds of the stock missing, and the clients' orders keep coming. Set reorder levels before the shelves run dry, have short orders followed by back orders, and win back the company's good name: the stars go on its reputation at its best in three days.",
-                measure = ChallengeMeasure.reputation, stars = new double[] { 78, 84, 90 }, unlock = 15,
+                measure = ChallengeMeasure.reputation, stars = new double[] { 80, 92, 97 }, unlock = 15,
             },
         };
 

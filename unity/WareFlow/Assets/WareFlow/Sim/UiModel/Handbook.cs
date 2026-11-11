@@ -99,7 +99,7 @@ namespace WareFlow.Sim.UiModel
                 "## An express door",
                 $"A door that loads orders can be kept for express and rush orders and the trucks you prioritise (its panel). They get it before any other door and their orders are staged at it; other trucks use it last, and not at all while one of those is in the yard or due within {Js.S(EXPRESS_DOOR.lookaheadMinutes)} minutes.",
                 "## Reorder levels",
-                $"On the Stock tab every product kept here can have a reorder level. Whenever fewer pallets than that are free in storage and no delivery of it is coming, the site books one from the client's supplier, in about {Js.S(REORDER_LEVEL.etaMinutes)} minutes for {Money(REORDER_LEVEL.fee)}. The expedited reorder is quicker and dearer.",
+                $"On the Stock tab every product of goods kept here can have a reorder level (mail and parcels flow through to their vans). Whenever fewer pallets than that are free in storage and no delivery of it is coming, the site books one from the client's supplier, in about {Js.S(REORDER_LEVEL.etaMinutes)} minutes for {Money(REORDER_LEVEL.fee)}; suppliers deliver in the day, so one due in the night comes at {Js.S(REORDER_LEVEL.nightTo)}:00, and none is booked while trucks queue for a door. The expedited reorder is quicker and dearer.",
                 "## Forklift roles",
                 "A forklift on goods in only unloads, puts away, moves stock and counts; one on goods out only picks and loads, so an evening's loading never waits behind a delivery's put-away. Leave at least one forklift on each side, or on any work: the panel and Needs attention say when a side has none."),
 

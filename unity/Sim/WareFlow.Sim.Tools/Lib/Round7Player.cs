@@ -16,6 +16,9 @@ namespace WareFlow.Sim.Tools
         readonly Network net;
         public int calls, levels, doors, backOrders;
 
+        /// <summary>Choices left out for a diagnosis (`WAREFLOW_R7_OFF=door,back,levels,calls`): each one this player would otherwise make.</summary>
+        static readonly string OFF = System.Environment.GetEnvironmentVariable("WAREFLOW_R7_OFF") ?? "";
+
         public Round7Player(Network net) => this.net = net;
 
         /// <summary>Once every two sim seconds (60 ticks), on the site on screen.</summary>
@@ -26,14 +29,14 @@ namespace WareFlow.Sim.Tools
             var s = sim.state;
             var cmd = new GameCommands(sim);
             var outDoors = s.docks.Values.Where(ExpressDoor.Eligible).OrderBy(d => d.number).ToList();
-            if (outDoors.Count >= 3 && !outDoors.Any(d => d.express == true) && cmd.SetExpressDoor(outDoors.Last().id, true).ok) doors++;
+            if (!OFF.Contains("door") && outDoors.Count >= 3 && !outDoors.Any(d => d.express == true) && cmd.SetExpressDoor(outDoors.Last().id, true).ok) doors++;
             foreach (var c in s.contracts.active.Values)
-                if (c.status == ContractStatus.active && c.backOrders != true && cmd.SetBackOrders(c.id, true).ok) backOrders++;
+                if (!OFF.Contains("back") && c.status == ContractStatus.active && c.backOrders != true && cmd.SetBackOrders(c.id, true).ok) backOrders++;
             foreach (var sku in s.activeSkus)
-                if (ReorderLevels.LevelOf(s, sku) == 0 && cmd.SetReorderLevel(sku, 4).ok) levels++;
+                if (!OFF.Contains("levels") && ReorderLevels.LevelOf(s, sku) == 0 && cmd.SetReorderLevel(sku, 4).ok) levels++;
             foreach (var sh in s.shipments.Values.ToList())
             {
-                if (!Promises.Applies(s, sh) || sh.agreed != null) continue;
+                if (OFF.Contains("calls") || !Promises.Applies(s, sh) || sh.agreed != null) continue;
                 bool late = Describe.RunningLate(s, sh);
                 bool tight = sh.@short > 0 && Helpers.LeaveBy(sh) - s.time <= 30 * Balance.SIM_SECONDS_PER_GAME_MINUTE;
                 if ((late || tight) && Promises.Refusal(s, sh) == null && cmd.AgreeLaterTime(sh.id, 60).ok) calls++;

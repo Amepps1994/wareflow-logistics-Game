@@ -9,8 +9,9 @@ namespace WareFlow.Sim.Systems
     /// level for: one a running client here keeps, whose free pallets in storage (ComputeInventory's pallets less those
     /// reserved for orders) are below its level, with no delivery of it booked, gets a standard delivery booked from its
     /// client's supplier in REORDER_LEVEL.etaMinutes for REORDER_LEVEL.fee, bringing it REORDER_LEVEL.over pallets over its
-    /// level (within the client's usual load). It books nothing while a decision keeps the guided shift's yard, a product
-    /// needs a cold room the site lacks, or the fee would pass the credit line (the player is told once). The game's random
+    /// level (within the client's usual load). It books nothing during the guided shift, while the yard is backed up
+    /// (REORDER_LEVEL.holdQueue trucks waiting for a door), for a product that needs a cold room the site lacks, or when the
+    /// fee would pass the credit line (the player is told once). The game's random
     /// stream is left as it was by the booking. A site with no levels does nothing here.
     /// </summary>
     public static class ReorderLevels
@@ -20,6 +21,36 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>A product's level in free pallets (0: none).</summary>
         public static int LevelOf(GameState s, string sku) => s.reorders != null && s.reorders.levels.TryGetValue(sku, out var n) ? n : 0;
+
+        /// <summary>
+        /// Is the yard backed up: REORDER_LEVEL.holdQueue trucks or more waiting for a door? That is a truck queued in staging
+        /// or on a hub's dock lane (with a door given that another truck still has, or none yet), or one at the gate with no
+        /// door. The levels book nothing then.
+        /// </summary>
+        public static bool YardBacked(GameState s)
+        {
+            int n = 0;
+            foreach (var t in s.trucks.ValuesInPlace)
+            {
+                // a delivery at a door that cannot unload for the sorting area or the racks: no room for more coming in
+                if (t.direction == TruckDirection.inbound && t.status == TruckStatus.waiting && (t.waitCause == DelayCause.sorting || t.waitCause == DelayCause.storage)) return true;
+                if ((t.status == TruckStatus.queued || (t.status == TruckStatus.waitingAtGate && string.IsNullOrEmpty(t.assignedDock))) && ++n >= REORDER_LEVEL.holdQueue) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Game minutes from now to a level delivery's arrival: REORDER_LEVEL.etaMinutes, or to the next REORDER_LEVEL.nightTo
+        /// o'clock when that would fall in the night.
+        /// </summary>
+        public static double EtaMinutes(GameState s)
+        {
+            double at = s.time + REORDER_LEVEL.etaMinutes * Balance.SIM_SECONDS_PER_GAME_MINUTE;
+            double h = Format.HourOf(at);
+            if (h < REORDER_LEVEL.nightFrom && h >= REORDER_LEVEL.nightTo) return REORDER_LEVEL.etaMinutes;
+            int day = Format.DayOf(at) + (h >= REORDER_LEVEL.nightFrom ? 1 : 0);
+            return Math.Max(REORDER_LEVEL.etaMinutes, Format.GameMinutes(WarningSystem.TimeAt(day, REORDER_LEVEL.nightTo) - s.time));
+        }
 
         /// <summary>Why a level could not book the product now (its storage, or the credit line); null when it could.</summary>
         public static string Refusal(GameState s, string sku)
@@ -56,6 +87,8 @@ namespace WareFlow.Sim.Systems
                 b.booked = 0;
                 b.fees = 0;
             }
+            // a backed-up yard takes no more trucks for now
+            if (YardBacked(s)) return;
             OrderedMap<InventoryEntry> inv = null;
             foreach (var kv in new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, int>>(b.levels))
             {
@@ -87,7 +120,7 @@ namespace WareFlow.Sim.Systems
             var booking = ScheduleSystem.BookingForSku(s, sku);
             int pallets = Math.Max(booking.pallets[0], Math.Min(booking.pallets[1], level + REORDER_LEVEL.over - free));
             int saved = s.rng;
-            string id = ScheduleSystem.ScheduleInbound(ctx, new InboundOpts { booking = booking, sku = sku, pallets = pallets, etaMinutes = REORDER_LEVEL.etaMinutes });
+            string id = ScheduleSystem.ScheduleInbound(ctx, new InboundOpts { booking = booking, sku = sku, pallets = pallets, etaMinutes = EtaMinutes(s) });
             s.rng = saved;
             if (id == null) return;
             Helpers.Spend(ctx, REORDER_LEVEL.fee, $"Reorder level {sku}", LedgerKind.fee);

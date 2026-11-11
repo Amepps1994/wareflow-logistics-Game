@@ -88,6 +88,31 @@ namespace WareFlow.Sim.Tests.Gameplay7
             }
         }
 
+        [Fact(DisplayName = "while trucks queue for a door the levels book nothing, and say so; once the queue clears they book")]
+        public void HeldForTheYard()
+        {
+            var (h, sku) = Empty();
+            h.cmd.SetReorderLevel(sku, 4);
+            // two trucks waiting at the gate with no door
+            var waiting = h.s.trucks.Values.Where(t => string.IsNullOrEmpty(t.assignedDock)).Take(REORDER_LEVEL.holdQueue).ToList();
+            if (waiting.Count < REORDER_LEVEL.holdQueue)
+            {
+                var c = h.s.contracts.active.Values.First();
+                for (int i = waiting.Count; i < REORDER_LEVEL.holdQueue; i++)
+                    waiting.Add(h.s.trucks[h.s.shipments[ScheduleSystem.ScheduleOutbound(h.Ctx(), new OutboundOpts { booking = ScheduleSystem.ContractBooking(c), pallets = 2 })].truckId]);
+            }
+            var was = waiting.Select(t => (t.status, t.assignedDock)).ToList();
+            foreach (var t in waiting) { t.status = TruckStatus.waitingAtGate; t.assignedDock = null; }
+            Assert.True(ReorderLevels.YardBacked(h.s));
+            for (int i = 0; i < 2 * REORDER_LEVEL.checkTicks; i++) { h.s.tick++; ReorderLevels.Run(h.Ctx()); }
+            Assert.Null(Helpers.InboundFor(h.s, sku));
+            Assert.Contains("held", Gameplay7Views.Reorders(h.s).rows.Single(r => r.sku == sku).text);
+            for (int i = 0; i < waiting.Count; i++) { waiting[i].status = was[i].status; waiting[i].assignedDock = was[i].assignedDock; }
+            Assert.False(ReorderLevels.YardBacked(h.s));
+            for (int i = 0; i < 2 * REORDER_LEVEL.checkTicks; i++) { h.s.tick++; ReorderLevels.Run(h.Ctx()); }
+            Assert.NotNull(Helpers.InboundFor(h.s, sku));
+        }
+
         [Fact(DisplayName = "past the credit line nothing is booked, and the player is told once")]
         public void NoCredit()
         {
