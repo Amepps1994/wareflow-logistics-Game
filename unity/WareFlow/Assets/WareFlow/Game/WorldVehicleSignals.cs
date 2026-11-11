@@ -119,7 +119,10 @@ namespace WareFlow.Game
             else
             {
                 var (rear, bed) = BoxRearOf(kind);
-                if (what == "brake")
+                if (what == "brake low")
+                    foreach (int s in new[] { -1, 1 }) b.Box(0.012f, 0.1f, 0.18f, rear - 0.067f, bed - 0.17f, s * (hw - 0.2f), "#ffffff");
+                else if (what == "rear low") b.Box(0.04f, 0.1f, 0.07f, rear - 0.045f, bed - 0.17f, side * (hw - 0.055f), "#ffffff");
+                else if (what == "brake")
                     foreach (int s in new[] { -1, 1 }) b.Box(0.012f, 0.15f, 0.075f, rear - 0.067f, bed + 0.25f, s * (hw - 0.05f), "#ffffff");
                 else b.Box(0.04f, 0.11f, 0.075f, rear - 0.045f, bed + 0.41f, side * (hw - 0.05f), "#ffffff");
             }
@@ -158,14 +161,16 @@ namespace WareFlow.Game
         }
 
         /// <summary>The signal lamps on a truck's sprung parts (after its shells are on them).</summary>
-        void AddSignalLamps(TruckSignals g, TruckKind kind)
+        void AddSignalLamps(TruckSignals g, TruckKind kind, bool barn = false)
         {
             g.left = SignalLamp(g.sprung, SignalMesh(kind, "front", -1), INDICATOR_AMBER);
             g.right = SignalLamp(g.sprung, SignalMesh(kind, "front", 1), INDICATOR_AMBER);
             var back = g.trailerSprung != null ? g.trailerSprung : g.sprung;
-            var bl = SignalLamp(back, SignalMesh(kind, "rear", -1), INDICATOR_AMBER);
-            var br = SignalLamp(back, SignalMesh(kind, "rear", 1), INDICATOR_AMBER);
-            var brake = SignalLamp(back, SignalMesh(kind, "brake", 0), BRAKE_RED);
+            // (a body with barn doors has its rear lamps on the light bar under the floor: TrailerBodies)
+            string low = barn ? " low" : "";
+            var bl = SignalLamp(back, SignalMesh(kind, "rear" + low, -1), INDICATOR_AMBER);
+            var br = SignalLamp(back, SignalMesh(kind, "rear" + low, 1), INDICATOR_AMBER);
+            var brake = SignalLamp(back, SignalMesh(kind, "brake" + low, 0), BRAKE_RED);
             if (g.trailerSprung != null)
             {
                 g.trailerLeft = bl;

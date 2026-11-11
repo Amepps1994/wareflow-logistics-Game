@@ -43,6 +43,10 @@ namespace WareFlow.Game
         sealed class TruckView
         {
             public Transform root, body, trailer, shutter, beam, reverse, bay;
+            /// <summary>The barn doors' hinges (curtain-siders and reefers; null on a box van) and the body they hang on (TrailerBodies).</summary>
+            public Transform doorLeft, doorRight;
+            public TrailerBody bodyStyle;
+            public float doorsShown = -1;
             /// <summary>The shades on the ground: under the tractor unit (or the whole rigid truck) and under the trailer.</summary>
             public readonly List<Transform> shades = new List<Transform>();
             public MeshRenderer beacon;
@@ -234,6 +238,7 @@ namespace WareFlow.Game
         void SyncTruckModels(GameState s, float alpha, float dt)
         {
             seen.Clear();
+            BeginTrailerSounds();
             foreach (var t in s.trucks.ValuesInPlace)
             {
                 if (!t.spawned || t.pts.Count < 2 || t.status == TruckStatus.inTransit || t.status == TruckStatus.completed) continue;
@@ -289,6 +294,9 @@ namespace WareFlow.Game
                 }
                 // the shutter rolls up as the truck's doors open at a dock (a slat's depth stays)
                 if (v.shutter != null) v.shutter.localScale = new Vector3(1, 1 - 0.93f * Mathf.Clamp01((float)t.doors), 1);
+                // barn doors swung back against the sides before it backs onto a door, shut once it is clear (TrailerBodies)
+                if (v.doorLeft != null) PoseBarnDoors(v, TrailerBodies.DoorsOpen(t, v.bodyStyle, s.time));
+                NoteFridge(v, t, s.time);
                 // headlights after dark while it drives forwards
                 bool beam = BeamsOn && t.motion != null && !t.motion.reverse;
                 if (v.beam.gameObject.activeSelf != beam) v.beam.gameObject.SetActive(beam);
@@ -313,8 +321,11 @@ namespace WareFlow.Game
             var c = Carriers.Carrier(t.carrierId);
             // each truck keeps its own dirt level (from its id), its livery weathered to match
             int dirt = VehicleModels.DirtOf(t.id);
-            var m = VehicleModels.Truck(t.kind, c.accent, c.cab == CabColour.accent, dirt);
-            var v = new TruckView();
+            // its body from what it carries: a reefer for frozen goods, curtain-siders and box vans (TrailerBodies)
+            var load = TrailerBodies.LoadOf(sim?.state, t);
+            var bodyStyle = TrailerBodies.BodyOf(t.kind, t.carrierId, t.id, load);
+            var m = VehicleModels.Truck(t.kind, c.accent, c.cab == CabColour.accent, dirt, bodyStyle);
+            var v = new TruckView { bodyStyle = m.bodyStyle };
             v.root = new GameObject(t.id).transform;
             v.root.SetParent(dynamicRoot, false);
             v.body = new GameObject("body").transform;
@@ -350,18 +361,27 @@ namespace WareFlow.Game
                 AddWheels(v.trailer, m.trailerWheels, v.trailerWheels);
                 carrier = sg.trailerSprung;
             }
-            // the roller shutter, hung from the top of the rear opening (it rolls up by scaling towards there)
-            var hang = new GameObject("shutter").transform;
-            hang.SetParent(carrier, false);
-            hang.localPosition = new Vector3(0, VehicleModels.ShutterTop(t.kind), 0);
-            MeshChild(hang, "slats", m.shutter, VehicleMaterial());
-            v.shutter = hang;
-            // the reverse light bar at the very back
-            v.reverse = ReverseLight(carrier, rearX, m.trailer != null ? 1.55f : 1.3f, (float)spec.width);
+            bool barn = m.shutter == null;
+            if (!barn)
+            {
+                // the roller shutter, hung from the top of the rear opening (it rolls up by scaling towards there)
+                var hang = new GameObject("shutter").transform;
+                hang.SetParent(carrier, false);
+                hang.localPosition = new Vector3(0, VehicleModels.ShutterTop(t.kind), 0);
+                MeshChild(hang, "slats", m.shutter, VehicleMaterial());
+                v.shutter = hang;
+            }
+            else AddBarnDoors(v, carrier, t.kind, m);
+            // the plain orange plates of a load of dangerous goods, front and rear (TrailerBodies)
+            if (load.hazard) AddAdrPlates(sg.sprung, carrier, t.kind);
+            // the reverse light bar at the very back (with barn doors, on the light bar under the floor)
+            var (_, bed) = BoxRearOf(t.kind);
+            v.reverse = barn ? ReverseLight(carrier, rearX - 0.02f, bed - 0.17f, (float)spec.width * 0.36f)
+                : ReverseLight(carrier, rearX, m.trailer != null ? 1.55f : 1.3f, (float)spec.width);
             // the carrier's livery on the box's sides (WorldLivery)
             AddLivery(carrier, t.kind, c, dirt);
-            // brake lights and indicators on the shells (WorldVehicleSignals)
-            AddSignalLamps(sg, t.kind);
+            // brake lights and indicators on the shells (WorldVehicleSignals; under the floor behind barn doors)
+            AddSignalLamps(sg, t.kind, barn);
             return v;
         }
 

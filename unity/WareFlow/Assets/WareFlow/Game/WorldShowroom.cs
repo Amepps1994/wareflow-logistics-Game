@@ -7,7 +7,8 @@ namespace WareFlow.Game
     /// <summary>
     /// A line-up of every vehicle and a few people standing still on a plan point, for model pictures (HudShot's
     /// "showroom:x:z" step): two artics (a carrier's coloured cab and a white one), a box truck, a Luton van, the yard
-    /// tractor and a forklift with its driver, then staff standing, walking and at work. Built from the same meshes,
+    /// tractor and a forklift with its driver, then staff standing, walking and at work; on the line's other side the
+    /// bodies of real-world pass 7 (curtain-siders, reefers, orange plates). Built from the same meshes,
     /// wheels, liveries and rig as the game's own, but none of it is the simulation's: it never moves and nothing reads it.
     /// </summary>
     public sealed partial class WorldView
@@ -22,11 +23,11 @@ namespace WareFlow.Game
             showroom.localPosition = W(x, 0, zPlan);
             showroom.localRotation = Quaternion.Euler(0, heading * Mathf.Rad2Deg, 0);
             float z = 0;
-            void Truck(TruckKind kind, string carrier, float gap)
+            void Truck(TruckKind kind, string carrier, float gap, TrailerBody body = TrailerBody.box, float open = 0, bool hazard = false)
             {
                 var c = Carriers.Carrier(carrier);
                 int dirt = VehicleModels.DirtOf(carrier + kind);
-                var m = VehicleModels.Truck(kind, c.accent, c.cab == CabColour.accent, dirt);
+                var m = VehicleModels.Truck(kind, c.accent, c.cab == CabColour.accent, dirt, body);
                 var spec = Sim.Config.Vehicles.TRUCK_SPECS[kind];
                 var root = new GameObject($"{kind} {carrier}").transform;
                 root.SetParent(showroom, false);
@@ -43,10 +44,21 @@ namespace WareFlow.Game
                     AddWheels(tr, m.trailerWheels, new System.Collections.Generic.List<Wheel>());
                     carrierPart = tr;
                 }
-                var hang = new GameObject("shutter").transform;
-                hang.SetParent(carrierPart, false);
-                hang.localPosition = new Vector3(0, VehicleModels.ShutterTop(kind), 0);
-                MeshChild(hang, "slats", m.shutter, VehicleMaterial());
+                if (m.shutter != null)
+                {
+                    var hang = new GameObject("shutter").transform;
+                    hang.SetParent(carrierPart, false);
+                    hang.localPosition = new Vector3(0, VehicleModels.ShutterTop(kind), 0);
+                    MeshChild(hang, "slats", m.shutter, VehicleMaterial());
+                }
+                else
+                {
+                    // barn doors (real-world pass 7), posed `open` of the way round
+                    var tv = new TruckView();
+                    AddBarnDoors(tv, carrierPart, kind, m);
+                    PoseBarnDoors(tv, open);
+                }
+                if (hazard) AddAdrPlates(root, carrierPart, kind);
                 AddLivery(carrierPart, kind, c, dirt);
                 z += gap;
             }
@@ -54,6 +66,17 @@ namespace WareFlow.Game
             Truck(TruckKind.semi, "kestrel", 5);
             Truck(TruckKind.box, "meridian", 4.5f);
             Truck(TruckKind.van, "redwing", 4.5f);
+            // the bodies of real-world pass 7, on the line's other side (so the rows after it stay where they were):
+            // curtain-siders (one with its doors pinned back), reefers (one with its doors half round), dangerous loads
+            float after = z;
+            z = -5.5f;
+            Truck(TruckKind.semi, "northline", -5, TrailerBody.curtain);
+            Truck(TruckKind.semi, "redwing", -5, TrailerBody.curtain, 1);
+            Truck(TruckKind.semi, "pinecrest", -5, TrailerBody.reefer, 0.5f);
+            Truck(TruckKind.box, "kestrel", -4.5f, TrailerBody.reefer);
+            Truck(TruckKind.box, "atlas", -4.5f, TrailerBody.curtain, 0, true);
+            Truck(TruckKind.semi, "meridian", -5, TrailerBody.box, 0, true);
+            z = after;
             {
                 var m = VehicleModels.Tractor();
                 var root = new GameObject("yard tractor").transform;

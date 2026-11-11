@@ -97,6 +97,10 @@ namespace WareFlow.Game
                 case "rebind":
                     ShotRebind(arg);
                     return true;
+                case "real7":
+                    // real-world pass 7 (HudReal7Shot.ShotReal7): "real7:season:10.4", "real7:truck:curtain:door", "real7:winter:1"
+                    ShotReal7(arg);
+                    return true;
                 case "drawcost":
                     ShotDrawCost(int.TryParse(arg, out int n) && n > 0 ? n : 20);
                     return true;
