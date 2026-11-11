@@ -41,6 +41,8 @@ namespace WareFlow.Sim.Systems
             if (m.shift == ShiftId.night && StaffRoles.IsFloor(m.role)) h *= TURNOVER.night;
             h *= TURNOVER.skill[SkillLevel(m.xp) - 1];
             if (Office.IsOfficeRole(m.role)) h *= OFFICE_TURNOVER;
+            // (fewer with an HR advisor in the office: round 7)
+            h *= OfficeEffects.Of(s).quit;
             return Math.Min(TURNOVER.maxPerDay, h);
         }
 
@@ -103,6 +105,8 @@ namespace WareFlow.Sim.Systems
         {
             double h = Office.IsOfficeRole(role) ? RECRUIT.officeHours : RECRUIT.floorHours;
             if (OfficeEffects.Of(s).staffed.Get(OfficeRole.manager) > 0) h *= 1 - RECRUIT.managerCut;
+            // (an HR advisor runs it quicker still: round 7)
+            h *= OfficeEffects.Of(s).recruit;
             return h;
         }
 

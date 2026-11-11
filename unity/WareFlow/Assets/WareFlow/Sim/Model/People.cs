@@ -12,12 +12,13 @@ namespace WareFlow.Sim
 
     /// <summary>
     /// The site office (config/office): the operations manager, logistics coordinators, accountants, IT technicians and
-    /// account managers. They work the day shift at a desk in the office building.
+    /// account managers, and (round 7, appended so older saves read the same) the HR advisor and the health and safety
+    /// advisor. They work the day shift at a desk in the office building.
     /// </summary>
-    public enum OfficeRole { manager, logistics, accountant, it, sales }
+    public enum OfficeRole { manager, logistics, accountant, it, sales, hr, safety }
 
     /// <summary>A floor role or an office role (the original's `FloorRole | OfficeRole`).</summary>
-    public enum StaffRole { @operator, checker, clerk, sorter, manager, logistics, accountant, it, sales }
+    public enum StaffRole { @operator, checker, clerk, sorter, manager, logistics, accountant, it, sales, hr, safety }
 
     public static class StaffRoles
     {
@@ -29,7 +30,7 @@ namespace WareFlow.Sim
         public static StaffRole Of(OfficeRole r) => (StaffRole)((int)r + (int)StaffRole.manager);
 
         public static readonly FloorRole[] Floor = { FloorRole.@operator, FloorRole.checker, FloorRole.clerk, FloorRole.sorter };
-        public static readonly OfficeRole[] Office = { OfficeRole.manager, OfficeRole.logistics, OfficeRole.accountant, OfficeRole.it, OfficeRole.sales };
+        public static readonly OfficeRole[] Office = { OfficeRole.manager, OfficeRole.logistics, OfficeRole.accountant, OfficeRole.it, OfficeRole.sales, OfficeRole.hr, OfficeRole.safety };
     }
 
     /// <summary>Day 06–14, evening 14–22, night 22–06.</summary>
@@ -226,6 +227,11 @@ namespace WareFlow.Sim
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? restedAt;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? restUntil;
+        /// <summary>
+        /// Promoted to lead their shift (Config.Leads; round 7): one per shift, on the floor, paid LEADS.pay an hour more.
+        /// Missing for everyone else, so a save from before it reads the same.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? lead;
     }
 
     /// <summary>Why someone is away from their shift (StaffMember.off): off sick, a rest day, or away on a course (Config.Courses).</summary>

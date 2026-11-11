@@ -62,6 +62,9 @@ namespace WareFlow.Sim.Systems
             var reasons = new List<SafetyReason> { new SafetyReason { label = "The floor as built", delta = SAFETY.@base } };
             if (HasBarriers(s)) reasons.Add(new SafetyReason { label = "Pedestrian barriers", delta = SAFETY.barriers });
             if (HasSafetyTraining(s)) reasons.Add(new SafetyReason { label = "Safety training", delta = SAFETY.training });
+            // (round 7: the office's health and safety advisor)
+            double advisor = s.staff != null ? OfficeEffects.Of(s).safetyScore : 0;
+            if (advisor > 0) reasons.Add(new SafetyReason { label = "Health and safety advisor", delta = advisor });
             if (st.nearMissesToday > 0) reasons.Add(new SafetyReason { label = $"{st.nearMissesToday} near miss{(st.nearMissesToday == 1 ? "" : "es")} today", delta = SAFETY.nearMiss * st.nearMissesToday });
             int recent = st.accidentDays.Count(d => s.day - d < SAFETY.accidentDays);
             if (recent > 0) reasons.Add(new SafetyReason { label = $"{recent} accident{(recent == 1 ? "" : "s")} in the last {SAFETY.accidentDays} days", delta = SAFETY.accident * recent });
@@ -122,7 +125,8 @@ namespace WareFlow.Sim.Systems
             foreach (var m in StaffSystem.Members(s))
             {
                 // (shorter while a crew on the pallet bonus is rushing: PolicySystem)
-                if (!Afoot(m.status) || s.time - (m.nearMissAt ?? -1e9) < PolicySystem.NearMissCooldown(s)) continue;
+                // (longer with a health and safety advisor, and while their shift's lead is on site: round 7)
+                if (!Afoot(m.status) || s.time - (m.nearMissAt ?? -1e9) < PolicySystem.NearMissCooldown(s, m)) continue;
                 // someone who saw the forklift coming and stopped in good time is doing the right thing: the close call is
                 // a forklift already within arm's reach as they pull up short, or one passing them close while they move
                 bool stoppedShort = !string.IsNullOrEmpty(m.yieldTo) && (m.yieldSince ?? -1) >= s.time - ctx.dt;
@@ -139,7 +143,7 @@ namespace WareFlow.Sim.Systems
                     if (barriers && SafetyRoll(s.seed, s.tick, m.id, 1) >= SAFETY.barriersNearMiss) break;
                     st.nearMissesToday++;
                     st.nearMisses++;
-                    double chance = SAFETY.accidentChance * (trained ? SAFETY.trainingAccident : 1) * ResearchSystem.AccidentFactor(s);
+                    double chance = SAFETY.accidentChance * (trained ? SAFETY.trainingAccident : 1) * ResearchSystem.AccidentFactor(s) * OfficeEffects.Of(s).accident;
                     if (SafetyRoll(s.seed, s.tick, m.id, 2) < chance) Accident(ctx, m, f.id);
                     break;
                 }

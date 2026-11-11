@@ -76,7 +76,7 @@ namespace WareFlow.Sim.Config
         public static readonly StaffRole[] ROLES =
         {
             StaffRole.@operator, StaffRole.checker, StaffRole.clerk, StaffRole.sorter,
-            StaffRole.manager, StaffRole.logistics, StaffRole.accountant, StaffRole.it, StaffRole.sales,
+            StaffRole.manager, StaffRole.logistics, StaffRole.accountant, StaffRole.it, StaffRole.sales, StaffRole.hr, StaffRole.safety,
         };
 
         public static class STAFF
@@ -86,6 +86,7 @@ namespace WareFlow.Sim.Config
             {
                 [StaffRole.@operator] = 26, [StaffRole.checker] = 18, [StaffRole.clerk] = 18, [StaffRole.sorter] = 20,
                 [StaffRole.manager] = 34, [StaffRole.logistics] = 32, [StaffRole.accountant] = 30, [StaffRole.it] = 32, [StaffRole.sales] = 31,
+                [StaffRole.hr] = 30, [StaffRole.safety] = 31,
             };
             /// <summary>Walking speed (m per sim second); forklifts drive at about three times this.</summary>
             public const double walkSpeed = 1.5;
@@ -139,6 +140,7 @@ namespace WareFlow.Sim.Config
         {
             [StaffRole.@operator] = "Operators", [StaffRole.checker] = "Checkers", [StaffRole.clerk] = "Clerks", [StaffRole.sorter] = "Sorters",
             [StaffRole.manager] = "Manager", [StaffRole.logistics] = "Logistics", [StaffRole.accountant] = "Accounts", [StaffRole.it] = "IT", [StaffRole.sales] = "Accounts mgr",
+            [StaffRole.hr] = "HR", [StaffRole.safety] = "Safety",
         };
 
         /// <summary>Hi-vis vest colours: orange operators, lime checkers, blue clerks, yellow sorters; office staff cross the yard in a white visitor's vest.</summary>
@@ -146,6 +148,7 @@ namespace WareFlow.Sim.Config
         {
             [StaffRole.@operator] = "#ff7a1a", [StaffRole.checker] = "#a3e635", [StaffRole.clerk] = "#2f7bff", [StaffRole.sorter] = "#ffd33d",
             [StaffRole.manager] = "#eef1f7", [StaffRole.logistics] = "#eef1f7", [StaffRole.accountant] = "#eef1f7", [StaffRole.it] = "#eef1f7", [StaffRole.sales] = "#eef1f7",
+            [StaffRole.hr] = "#eef1f7", [StaffRole.safety] = "#eef1f7",
         };
 
         /// <summary>The same roles told apart without colour vision (Settings → Display → Vest colours).</summary>
@@ -153,6 +156,7 @@ namespace WareFlow.Sim.Config
         {
             [StaffRole.@operator] = "#ff7a1a", [StaffRole.checker] = "#f4f6fb", [StaffRole.clerk] = "#2f7bff", [StaffRole.sorter] = "#2b3550",
             [StaffRole.manager] = "#f4f6fb", [StaffRole.logistics] = "#f4f6fb", [StaffRole.accountant] = "#f4f6fb", [StaffRole.it] = "#f4f6fb", [StaffRole.sales] = "#f4f6fb",
+            [StaffRole.hr] = "#f4f6fb", [StaffRole.safety] = "#f4f6fb",
         };
 
         static Dictionary<StaffRole, string> vestPalette = VEST_COLOR;
@@ -168,13 +172,14 @@ namespace WareFlow.Sim.Config
         {
             [StaffRole.@operator] = "#2b3550", [StaffRole.checker] = "#2b3550", [StaffRole.clerk] = "#2b3550", [StaffRole.sorter] = "#2b3550",
             [StaffRole.manager] = "#2d3a5c", [StaffRole.logistics] = "#3864f0", [StaffRole.accountant] = "#e9edf5", [StaffRole.it] = "#11a58c", [StaffRole.sales] = "#c8473d",
+            [StaffRole.hr] = "#8a5cd6", [StaffRole.safety] = "#2f9e44",
         };
 
         /// <summary>Hourly wage for a role on a shift (premium included), for a rookie or at a skill level.</summary>
         public static double WageRate(StaffRole role, ShiftId shift, int level = 1) => (STAFF.wagePerHour[role] + SKILL.payRise[level - 1]) * SHIFT_BY_ID[shift].premium;
 
         /// <summary>What this person is paid per game hour on site (an agency temp for the peak season costs a premium: config/peak).</summary>
-        public static double MemberWage(StaffMember m) => (WageRate(m.role, m.shift, SkillLevel(m.xp)) + (m.raise ?? 0) * SHIFT_BY_ID[m.shift].premium) * (m.agency == true ? Peak.PEAK.crewPremium : 1);
+        public static double MemberWage(StaffMember m) => (WageRate(m.role, m.shift, SkillLevel(m.xp)) + ((m.raise ?? 0) + (m.lead == true ? Leads.LEADS.pay : 0)) * SHIFT_BY_ID[m.shift].premium) * (m.agency == true ? Peak.PEAK.crewPremium : 1);
 
         // -------------------------------------------------------------------------------------------------------------
         // Skills: experience levels, training and traits
@@ -209,7 +214,7 @@ namespace WareFlow.Sim.Config
         }
 
         static readonly StaffRole[] FLOOR = { StaffRole.@operator, StaffRole.checker, StaffRole.clerk, StaffRole.sorter };
-        static readonly StaffRole[] OFFICE = { StaffRole.manager, StaffRole.logistics, StaffRole.accountant, StaffRole.it, StaffRole.sales };
+        static readonly StaffRole[] OFFICE = { StaffRole.manager, StaffRole.logistics, StaffRole.accountant, StaffRole.it, StaffRole.sales, StaffRole.hr, StaffRole.safety };
         static readonly StaffRole[] ANY = ROLES;
 
         public static readonly List<TraitDef> TRAITS = new List<TraitDef>

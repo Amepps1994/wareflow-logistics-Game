@@ -33,7 +33,7 @@ namespace WareFlow.Sim.Config
     /// </summary>
     public static class Office
     {
-        public static readonly OfficeRole[] OFFICE_ROLES = { OfficeRole.manager, OfficeRole.logistics, OfficeRole.accountant, OfficeRole.it, OfficeRole.sales };
+        public static readonly OfficeRole[] OFFICE_ROLES = { OfficeRole.manager, OfficeRole.logistics, OfficeRole.accountant, OfficeRole.it, OfficeRole.sales, OfficeRole.hr, OfficeRole.safety };
 
         public static bool IsOfficeRole(StaffRole role) => StaffRoles.IsOffice(role);
 
@@ -64,6 +64,16 @@ namespace WareFlow.Sim.Config
                 id = OfficeRole.sales, label = "Account manager", plural = "Account managers", max = 2,
                 does = "Looks after the clients: contract offers come in sooner, and an unhappy client gives the site longer to put things right.",
             },
+            [OfficeRole.hr] = new OfficeRoleDef
+            {
+                id = OfficeRole.hr, label = "HR advisor", plural = "HR advisors", max = 1,
+                does = "Looks after the people: return-to-work talks make sick calls rarer, fewer people resign, posts are filled sooner, and a crew with nothing else wrong eases its Experts' strain.",
+            },
+            [OfficeRole.safety] = new OfficeRoleDef
+            {
+                id = OfficeRole.safety, label = "Health and safety advisor", plural = "Health and safety advisors", max = 1,
+                does = "Keeps the risk assessments and walks the walkways: forklift near misses are rarer, fewer of them end in an accident, and the site's safety score is higher.",
+            },
         };
 
         /// <summary>The office block is rented a floor at a time; what each level gives (the blurb completes "N desks, …").</summary>
@@ -71,7 +81,7 @@ namespace WareFlow.Sim.Config
         {
             new OfficeLevelDef { level = 1, name = "Site office", desks = 2, cost = 8000, requiresSize = 1, blurb = "a corner of the ground floor of the office block by the car park" },
             new OfficeLevelDef { level = 2, name = "Ground floor", desks = 4, cost = 14000, requiresSize = 2, blurb = "the whole ground floor" },
-            new OfficeLevelDef { level = 3, name = "Both floors", desks = 7, cost = 22000, requiresSize = 3, blurb = "the first floor too, with room for every office role" },
+            new OfficeLevelDef { level = 3, name = "Both floors", desks = 9, cost = 22000, requiresSize = 3, blurb = "the first floor too, with room for every office role and a people office for HR and safety" },
         };
 
         static readonly Regex ItTech = new Regex(@"\bit technician");
@@ -117,6 +127,28 @@ namespace WareFlow.Sim.Config
             /// <summary>The operations manager: the yard autopilot reacts in this share of its time, and floor staff learn this much faster per unit.</summary>
             public const double autopilotFactor = 0.4;
             public const double learnBonus = 0.25;
+            /// <summary>
+            /// The HR advisor (round 7), per unit of strength: sick calls this much rarer among the warned incidents (down to
+            /// the floor; absence management and return-to-work talks), resignations this much rarer on the real books (down
+            /// to their floor), a post recruited for this much sooner. With HR in, a shift with nothing wrong eases its
+            /// Experts a step at welfare from MORALE.poor (without, only from MORALE.good).
+            /// </summary>
+            public const double hrSickCut = 0.3;
+            public const double hrSickFloor = 0.55;
+            public const double hrQuitCut = 0.25;
+            public const double hrQuitFloor = 0.65;
+            public const double hrRecruitCut = 0.25;
+            public const double hrRecruitFloor = 0.6;
+            /// <summary>
+            /// The health and safety advisor (round 7), per unit of strength: the time before someone can be in another near
+            /// miss grows by this share (people keep to the walkways), the chance a near miss ends in an accident falls by
+            /// this share (down to the floor), and the safety score gains this much (up to the cap).
+            /// </summary>
+            public const double safetyCooldown = 0.5;
+            public const double safetyAccidentCut = 0.3;
+            public const double safetyAccidentFloor = 0.55;
+            public const double safetyScore = 6;
+            public const double safetyScoreCap = 9;
         }
     }
 }
