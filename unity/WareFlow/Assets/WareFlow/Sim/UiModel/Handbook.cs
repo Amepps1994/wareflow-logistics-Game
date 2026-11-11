@@ -27,6 +27,9 @@ namespace WareFlow.Sim.UiModel
     {
         static string Pct(double share) => $"{Js.S(JsMath.Round(share * 100))}%";
 
+        /// <summary>A share to a tenth of a per cent (98.4%, 1.5%).</summary>
+        static string Pct1(double share) => $"{Js.S(JsMath.Round(share * 1000) / 10)}%";
+
         static string Money(double v) => Format.FmtMoney(v);
 
         static HandbookTopic T(string id, string title, string blurb, params string[] body) =>
@@ -65,10 +68,13 @@ namespace WareFlow.Sim.UiModel
                 "The Dock schedule tab shows each door's day: move a booked arrival a little earlier or later to spread the evening rush, ask clients for off-peak deliveries for a small discount, and see where the queue will form before it does.",
                 "Upgrades add doors, a better yard surface and a yard tractor; the operations software plans the yard and the dispatch better than the basic autopilot."),
 
-            T("stock", "Stock and storage", "Racks, the cold room, the hazard cage, slow stock.",
+            T("stock", "Stock and storage", "Racks, the cold room, the hazard cage, counts, racking damage, slow stock.",
                 "Deliveries are unloaded, scanned and put away in the racks; orders are picked from them to the outbound staging lanes and loaded. A warehouse over about 90% full slows every put-away, and a full one stops unloading.",
                 $"Frozen goods need a cold room. Out of the freezer they have {Js.S(Operations.COLD_CHAIN.minutes)} minutes before the product is probed and part written off ({Money(Operations.COLD_CHAIN.claim)} and reputation), so frozen work goes first and a frozen order is picked only when its truck is on its way. Hazardous goods live in the hazard cage.",
                 $"Stock a client stops ordering takes up racks. A product with {SlowStock.SLOW.minPallets} or more pallets sitting a day unordered can be sent back to its client (Stock tab, Slow stock), keeping {SlowStock.SLOW.keep}; stock left by a client who has gone goes back by itself.",
+                $"Each delivery comes with an advice note saying what every pallet holds, and now and then a pallet is a few units short or over. A dock checker at the door (or the sorter at the sort scan) counts it, so the records stay right and the supplier makes it good; with nobody counting it is signed for unchecked. In quiet moments the system books cycle counts (up to {StockControl.COUNT.perHour} an hour), and a pallet flagged by an inventory mismatch is recounted at once and held back from orders. Stock tab → Stock control shows the share of pallets whose records match: real warehouses manage about {Pct1(StockControl.ACCURACY.median)}, the best {Pct1(StockControl.ACCURACY.bestInClass)}.",
+                $"A pallet whose records say more than it holds goes out short, and the customer claims the missing units and {Money(StockControl.SHORT_SHIP.feePerPallet)} a pallet. At a site that sorts, a retail client's delivery is now and then its customers' returns: the sorter grades each pallet, taking {(StockControl.RETURNS.gradeFactor == 2 ? "twice" : Js.S(StockControl.RETURNS.gradeFactor) + " times")} a scan's time, and the client pays {Money(StockControl.RETURNS.fee)} a pallet.",
+                "In a building with racks a forklift may knock an upright now and then. Green damage is recorded; an amber bay is not refilled until the racking contractor's routine visit; a red bay is unloaded at once, and a card asks whether to call the contractor out or wait for the visit. The morning rack walk finds the knocks nobody reported, and a red bay left loaded may come down. Safety training makes knocks rarer and drivers likelier to report them.",
                 "Storage strategy decides where put-aways go: fast movers near the doors cut the forklifts' driving."),
 
             T("people", "People and shifts", "Crews, breaks, pay, courses and safety.",
@@ -86,6 +92,7 @@ namespace WareFlow.Sim.UiModel
             T("money", "Money", "The books, the bank, and what costs what.",
                 "Every pallet in and out is paid at the contract's rates, with a bonus for work on time; late work costs penalties, waiting trucks cost detention, and damaged goods cost claims. Wages, running costs and energy come off every hour. Performance → Finances adds it all up.",
                 $"A classic career is paid as each truck is done. A career that keeps the real books invoices its clients each midnight and is paid on their terms (some pay late, and a client can fail); the bank advances {Pct(Business.BANK.advance)} of the invoices not yet due and charges {Pct(Business.BANK.rate)} a year on an overdrawn balance; rent, rates and insurance are paid a month ahead and payroll at midnight. The Company tab keeps the month's accounts.",
+                $"On the real books a client's contract allows {Pct1(StockControl.ALLOWANCE.share)} of its goods received to go missing; losses past that come off its invoice at the month's end. Corporation tax is {Pct(StockControl.TAX.rate)} of each month's taxable profit, with investment deducted in full and losses carried forward, set aside and paid in January, April, July and October. An injured worker's claim or a racking collapse costs the company the {Money(StockControl.INSURANCE.excess)} excess: the insurer pays the rest, and next month's premium rises with it.",
                 "Upgrades, research and new sites are investments: paid once, kept for good."),
 
             T("growth", "Growing the company", "Levels, warehouse sizes, new sites and upgrades.",
