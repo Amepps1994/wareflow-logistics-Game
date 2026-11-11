@@ -36,7 +36,11 @@ namespace WareFlow.Game
         public Mesh body, bodyLit;
         /// <summary>Semi trailer, origin at the kingpin, with its tail and marker lamps dark and lit (null for a rigid truck).</summary>
         public Mesh trailer, trailerLit;
+        /// <summary>A box van's roller shutter; null for a body with barn doors.</summary>
         public Mesh shutter;
+        /// <summary>The body's barn doors (curtain-siders and reefers), each built about its hinge (VehicleModels.BarnDoor); null on a box van.</summary>
+        public Mesh doorLeft, doorRight;
+        public TrailerBody bodyStyle;
         public List<WheelSpec> wheels = new List<WheelSpec>();
         public List<WheelSpec> trailerWheels = new List<WheelSpec>();
     }
@@ -63,7 +67,7 @@ namespace WareFlow.Game
     /// and stops. Cargo boxes weather at one of three dirt levels (DirtOf: grime gathering low on the sides, road dirt over
     /// the wheels), and at the finest world detail (the Graphics setting's 2) small hard-edged parts are chamfered.
     /// </summary>
-    public static class VehicleModels
+    public static partial class VehicleModels
     {
         const float WHEEL_R = 0.5f;
         /// <summary>Details stand off the surfaces they sit on by at least this much (two faces in one plane fight).</summary>
@@ -482,7 +486,7 @@ namespace WareFlow.Game
         /// The cargo box with the carrier's accent band: hollow, lined, its rear frame, lights, plate and underride guard. Its
         /// sides gather grime towards their foot at the truck's dirt level, the band shaded to match; its lamps go into `lamps`.
         /// </summary>
-        static void CargoBox(GeoBuilder b, LampSet lamps, float x0, float x1, float width, float y0, float y1, string accent, int dirt)
+        static void CargoBox(GeoBuilder b, LampSet lamps, float x0, float x1, float width, float y0, float y1, string accent, int dirt, bool barn = false)
         {
             float len = x0 - x1;
             float cx = (x0 + x1) / 2;
@@ -517,11 +521,14 @@ namespace WareFlow.Game
             foreach (int s in new[] { -1, 1 }) Hard(b, REAR_DEPTH, h - 0.1f, REAR_POST, fx, y0 + (h - 0.1f) / 2, s * (hw - REAR_POST / 2 + 0.012f), truckGrey);
             Hard(b, REAR_DEPTH, REAR_HEADER, width - 2 * REAR_POST + 0.024f, fx, y1 - 0.1f - REAR_HEADER / 2, 0, truckGrey);
             b.Box(REAR_DEPTH + 0.02f, 0.05f, width - 2 * REAR_POST + 0.024f, fx - 0.005f, y0 - 0.019f, 0, truckDark);
-            foreach (int s in new[] { -1, 1 })
-            {
-                lamps.Box(0.05f, 0.16f, 0.08f, x1 - 0.035f, y0 + 0.25f, s * (hw - 0.05f), taillight, TAIL);
-                lamps.Box(0.05f, 0.12f, 0.06f, x1 - 0.035f, y1 - 0.25f, s * (hw - 0.05f), amber, MARKER);
-            }
+            // (barn doors would cover lamps on the rear posts: theirs go on a light bar under the floor, TrailerBodies)
+            if (barn) RearLampsBarn(b, lamps, x1, width, y0, y1);
+            else
+                foreach (int s in new[] { -1, 1 })
+                {
+                    lamps.Box(0.05f, 0.16f, 0.08f, x1 - 0.035f, y0 + 0.25f, s * (hw - 0.05f), taillight, TAIL);
+                    lamps.Box(0.05f, 0.12f, 0.06f, x1 - 0.035f, y1 - 0.25f, s * (hw - 0.05f), amber, MARKER);
+                }
             b.Box(0.02f, 0.11f, 0.5f, x1 - 0.022f, y0 - 0.17f, 0, plate);
             Hard(b, 0.12f, 0.12f, width * 0.9f, x1 + 0.1f, y0 - 0.32f, 0, truckDark);
         }
@@ -578,11 +585,13 @@ namespace WareFlow.Game
         /// A truck of a kind in a carrier's colours at a dirt level (DirtOf), cached by all of them and the world detail; a
         /// semi's tractor unit is cached without the dirt (only its trailer's box weathers) and the shutter by kind alone.
         /// </summary>
-        public static TruckMeshes Truck(TruckKind kind, string accent, bool cabAccent, int dirt = 0)
+        public static TruckMeshes Truck(TruckKind kind, string accent, bool cabAccent, int dirt = 0, TrailerBody body = TrailerBody.box)
         {
             fine = GraphicsQuality.Detail >= 2;
             dirt = Mathf.Clamp(dirt, 0, DIRT_LEVELS - 1);
-            string key = $"{kind}:{accent}:{cabAccent}:{dirt}:{FineKey}";
+            // (a Luton van is only ever a box)
+            if (kind == TruckKind.van) body = TrailerBody.box;
+            string key = $"{kind}:{accent}:{cabAccent}:{dirt}:{FineKey}:{body}";
             if (truckCache.TryGetValue(key, out var hit)) return hit;
             var spec = Sim.Config.Vehicles.TRUCK_SPECS[kind];
             string cabColor = cabAccent ? accent : truckWhite;
@@ -601,7 +610,8 @@ namespace WareFlow.Game
                 const float front = 1.25f, y0 = 1.3f, y1 = 4.05f;
                 float tl = F(spec.links[1]);
                 float rear = -(tl + F(spec.rearOverhang));
-                CargoBox(tr, trLamps, front, rear, width, y0, y1, accent, dirt);
+                CargoBody(tr, trLamps, kind, body, front, rear, width, y0, y1, accent, dirt);
+                if (body == TrailerBody.reefer) ReeferTank(tr, hw);
                 Mud(tr, -tl, 1.1f + 2 * WHEEL_R + 0.6f, hw, y0, y1 - y0 - 0.1f, dirt);
                 tr.Box(tl + 1.2f, 0.26f, 1.0f, rear / 2 + 0.2f, 1.12f, 0, truckDark);
                 foreach (int s in new[] { -1, 1 }) Hard(tr, 0.14f, 0.95f, 0.14f, -1.6f, 0.6f, s * 0.85f, truckDark);
@@ -636,7 +646,7 @@ namespace WareFlow.Game
                     new GeoBuilder.LoftSection(y1, cabBack + 0.4f, 0.94f, width - 0.04f, 0.12f),
                 }, fine ? 3 : 2, 0, 0, 0, truckWhite, O(ao: 0.92f));
                 b.Box(wb + F(spec.rearOverhang) + 0.4f, 0.3f, 1.05f, (rear + fo) / 2 - 0.2f, 0.62f, 0, truckDark);
-                CargoBox(b, lamps, cabBack - 0.08f, rear, width, y0, y1, accent, dirt);
+                CargoBody(b, lamps, kind, body, cabBack - 0.08f, rear, width, y0, y1, accent, dirt);
                 Mud(b, -wb, 2 * r + 0.6f, hw, y0, y1 - y0 - 0.1f, dirt);
                 Axle(o.wheels, 0, track, r, false, true, van ? WheelStyle.van : WheelStyle.truck);
                 Axle(o.wheels, -wb, track, r, !van, false, van ? WheelStyle.van : WheelStyle.truck);
@@ -648,7 +658,14 @@ namespace WareFlow.Game
                 }
                 WithLamps(b.Build($"truck {key}"), lamps, $"truck {key}", out o.body, out o.bodyLit);
             }
-            o.shutter = Shutter(kind);
+            // a box van rolls its shutter up; curtain-siders and reefers have barn doors (TrailerBodies)
+            o.bodyStyle = body;
+            if (body == TrailerBody.box) o.shutter = Shutter(kind);
+            else
+            {
+                o.doorRight = BarnDoor(kind, 1);
+                o.doorLeft = BarnDoor(kind, -1);
+            }
             truckCache[key] = o;
             return o;
         }
