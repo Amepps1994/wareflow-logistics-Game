@@ -216,6 +216,8 @@ namespace WareFlow.Game
             StartTraffic();
             // world pass 5: gulls, the break area's talk, chargers, wind; scanners, levellers, lorries pulling away (GameAudioWorld5)
             StartWorld5();
+            // real-world pass 7: fridge units, barn doors, a ship's horn in fog, an airliner over (GameAudioReal7)
+            StartReal7();
         }
 
         void ReadSettings()
@@ -271,6 +273,7 @@ namespace WareFlow.Game
             UpdateLife(s, dt);
             UpdateTraffic(s, dt);
             UpdateWorld5(s, dt);
+            UpdateReal7(s, dt);
         }
 
         /// <summary>
@@ -539,6 +542,7 @@ namespace WareFlow.Game
             sb.Append(LifeDebug());
             sb.Append(TrafficDebug());
             sb.Append(World5Debug());
+            sb.Append(Real7Debug());
             return sb.ToString();
         }
     }
