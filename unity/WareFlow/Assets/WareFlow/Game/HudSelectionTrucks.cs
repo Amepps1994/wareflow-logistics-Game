@@ -570,6 +570,8 @@ namespace WareFlow.Game
             if (tutorialAssign) TruckUi.Note(c, TutorialContext.TruckNote(TutorialContext.Of(s)));
             if (plannedDock != "" && canDock) TruckUi.Note(c, $"This order is staged at Dock {plannedDock}{(stagedReady ? " and ready to load" : "")}. Docking there saves the forklifts a trip.");
             if (t.status == TruckStatus.waiting && !string.IsNullOrEmpty(t.note)) TruckUi.Note(c, t.note, Tone.warn);
+            // round 7: its order's call to the customer for a later time (HudGameplay7)
+            if (!inbound && sh != null) PromiseBlock(c, s, sh);
 
             var docks = canDock ? YardOrders.DockOptionsForTruck(s, t, cmd) : new List<DockOption>();
             if (canDock && docks.Count > 0)
@@ -711,6 +713,8 @@ namespace WareFlow.Game
             TruckUi.Head(c, "route", inbound ? Tone.info : Tone.accent, sh.collection ? "Collection of stock left behind" : $"{(inbound ? "Inbound" : "Outbound")} shipment · {sh.priority}", $"#{sh.id}", false, sh.customer,
                 Describe.ShipmentStatusText(sh, s), Describe.ShipmentTone(sh, s), track);
             if (v.hold != null) OrderHoldBlock(c, v.hold);
+            // round 7: ring the customer for a later time while it is at risk, or what was agreed (HudGameplay7)
+            PromiseBlock(c, s, sh);
 
             var route = TruckUi.Kvs(Ui.Section(c, "Route"));
             TruckUi.Kv(route, "From", inbound ? sh.origin : here);

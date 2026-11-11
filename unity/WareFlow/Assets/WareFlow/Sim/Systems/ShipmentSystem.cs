@@ -184,7 +184,8 @@ namespace WareFlow.Sim.Systems
             if (m.onTimeWindow.Count > ON_TIME_WINDOW) m.onTimeWindow.RemoveAt(0);
             m.completedToday++;
             // a perfect order: on time, in full and undamaged
-            if (onTime && inFull && sh.damagedShipped == 0 && !StockSystem.ShippedShort(sh)) m.perfectToday = (m.perfectToday ?? 0) + 1;
+            // (an order whose time was moved with its customer, Promises, met the new time, not the first: no perfect order)
+            if (onTime && inFull && sh.damagedShipped == 0 && !StockSystem.ShippedShort(sh) && sh.agreed == null) m.perfectToday = (m.perfectToday ?? 0) + 1;
             if (!onTime)
             {
                 m.lateToday++;
@@ -205,7 +206,7 @@ namespace WareFlow.Sim.Systems
             }
             // gains shrink towards the top, so reputation tracks the service instead of filling up; a loss grows with how late
             // it was (a few minutes late costs a third of an hour late)
-            Helpers.AdjustReputation(s, onTime ? OnTimeReputation(s.reputation) * ResearchSystem.OnTimeReputationFactor(s) : LateReputation(Format.GameMinutes(s.time - sh.deadline)) * ResearchSystem.LateReputationFactor(s), onTime ? ReputationCause.onTime : ReputationCause.late);
+            Helpers.AdjustReputation(s, onTime ? OnTimeReputation(s.reputation) * ResearchSystem.OnTimeReputationFactor(s) * Promises.OnTimeReputationShare(sh) : LateReputation(Format.GameMinutes(s.time - sh.deadline)) * ResearchSystem.LateReputationFactor(s), onTime ? ReputationCause.onTime : ReputationCause.late);
             if (!inFull) Helpers.AdjustReputation(s, REPUTATION.partial * (1 - fraction), ReputationCause.@short);
             double xp = ShipmentXp(sh, onTime, fraction);
             s.progress.xp += xp;
@@ -299,7 +300,8 @@ namespace WareFlow.Sim.Systems
             bool onTime = s.time <= sh.deadline;
             sh.late = !onTime;
             double revenue = sh.revenue * fraction;
-            if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare * ResearchSystem.OnTimeBonusFactor(s);
+            // (no bonus on an order whose time was moved with its customer: Promises)
+            if (onTime && Promises.EarnsOnTimeBonus(sh)) revenue *= 1 + ECONOMY.onTimeBonusShare * ResearchSystem.OnTimeBonusFactor(s);
             // the shipping documents and tracking the logistics coordinators sent with it: the customer pays a little more
             double tracking = sh.tracking == true ? OfficeEffects.Of(s).tracking : 0;
             if (tracking > 0 && s.office != null) s.office.trackingToday = (s.office.trackingToday ?? 0) + revenue * tracking;
