@@ -137,6 +137,19 @@ namespace WareFlow.Sim.Systems
         // The sort scan: returns graded, and shorts the door did not count noted
         // -------------------------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// A difference the sort scan finds on this pallet is its delivery's short or over against the advice note: goods
+        /// still on their inbound delivery, not a customer return, not a pallet an inventory mismatch flagged. Sorted notes
+        /// it on the delivery note for the supplier to make good, as Received does at the door, so it is no stock lost at
+        /// the site (StaffSystem.FinishSort keeps it out of the day's shrinkage, which the auditors read).
+        /// </summary>
+        public static bool SupplierVariance(GameState s, Pallet p)
+        {
+            if (s.tutorial.active || !Goods(p) || p.returns == true || p.flagged == true) return false;
+            var sh = !string.IsNullOrEmpty(p.shipmentId) ? s.shipments[p.shipmentId] : null;
+            return sh?.type == ShipmentType.inbound;
+        }
+
         /// <summary>How long the sort scan of this pallet takes against a plain scan: a customer return is graded item by item.</summary>
         public static double ScanFactor(Pallet p) => p?.returns == true ? RETURNS.gradeFactor : 1;
 

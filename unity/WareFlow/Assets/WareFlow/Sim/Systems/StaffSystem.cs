@@ -1454,7 +1454,9 @@ namespace WareFlow.Sim.Systems
             {
                 // scanned and counted: the records are right from here on
                 p.recordedUnits = p.units;
-                s.metrics.shrinkToday += diff;
+                // a delivery's short or over is noted on its delivery note for the supplier to make good, as a dock
+                // checker's count at the door is (StockSystem.Sorted): no stock lost here, so none for an auditor to read
+                if (!StockSystem.SupplierVariance(s, p)) s.metrics.shrinkToday += diff;
             }
             // round 5: a short or over noted against the supplier, a customer return graded (StockSystem)
             StockSystem.Sorted(ctx, p, diff);

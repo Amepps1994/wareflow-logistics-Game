@@ -139,6 +139,30 @@ namespace WareFlow.Sim.Tests.Sim5
             Assert.Equal(1, StockSystem.ScanFactor(p));
         }
 
+        [Fact(DisplayName = "a short the sort scan finds on a delivery is the supplier's to make good, not stock lost: a flagged pallet's, a return's or a stored pallet's is")]
+        public void SortScanShortIsTheSuppliers()
+        {
+            var h = Game("unit");
+            var ctx = h.Ctx();
+            string id = ScheduleSystem.ScheduleInbound(ctx, new InboundOpts { sku = "BX-M", pallets = 1, etaMinutes = 30 });
+            var p = h.s.pallets[h.s.shipments[id].palletIds[0]];
+            // still on its delivery: noted against the supplier, as a dock checker's count at the door is
+            Assert.True(StockSystem.SupplierVariance(h.s, p));
+            // stock an inventory mismatch flagged has gone missing here
+            p.flagged = true;
+            Assert.False(StockSystem.SupplierVariance(h.s, p));
+            p.flagged = null;
+            // a customer return is graded, not counted against an advice note
+            p.returns = true;
+            Assert.False(StockSystem.SupplierVariance(h.s, p));
+            p.returns = null;
+            // a pallet put away long ago, off no delivery
+            Assert.False(StockSystem.SupplierVariance(h.s, FreeRackPallet(h)));
+            // none in the guided shift (no advice notes then)
+            h.s.tutorial.active = true;
+            Assert.False(StockSystem.SupplierVariance(h.s, p));
+        }
+
         [Fact(DisplayName = "now and then a retail client's delivery is a load of its customers' returns, at a site that sorts")]
         public void ReturnsLoads()
         {
