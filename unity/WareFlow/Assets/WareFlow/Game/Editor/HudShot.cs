@@ -122,6 +122,26 @@ namespace WareFlow.Game.EditorTools
                     nextAtTime = EditorApplication.timeSinceStartup;
                 }
                 if (frame < 3 || shots == null) return;
+                // a film step under way ("film:90"): a picture every frame, the game's clock stepped a 30th of a second each
+                if (filmLeft > 0)
+                {
+                    if (frame < filmFrom) return;
+                    Capture(runner, Path.Combine(Path.GetDirectoryName(outPath) ?? ".", $"{Path.GetFileNameWithoutExtension(outPath)}-{filmName}-{filmShot:0000}.png"), width, height);
+                    filmShot++;
+                    if (--filmLeft > 0) return;
+                    Time.captureDeltaTime = 0;
+                    Debug.Log($"WareFlow HUD shot: film {filmName} done ({filmShot} frames)");
+                    next++;
+                    nextAt = frame + 1;
+                    nextAtTime = EditorApplication.timeSinceStartup;
+                    if (next < shots.Count) return;
+                    EditorApplication.update -= Step;
+                    SessionState.EraseString(KEY);
+                    UnblockSave();
+                    GraphicsQuality.EndShotShadows();
+                    EditorApplication.Exit(0);
+                    return;
+                }
                 if (frame == nextAt)
                 {
                     string what = shots[next];
@@ -132,6 +152,19 @@ namespace WareFlow.Game.EditorTools
                     // as many real seconds before its picture ("wait:20"), so what moves and sounds gets to happen
                     else if (kv[0] == "speed") runner.speed = int.Parse(kv[1], CultureInfo.InvariantCulture);
                     else if (kv[0] == "wait") holdFor = double.Parse(kv[1], CultureInfo.InvariantCulture);
+                    // a short film from here ("film:90": 90 frames, one picture each, the game's clock stepped a 30th of a
+                    // second a frame whatever the picture takes, so what moves moves smoothly), named after the step and
+                    // numbered (graphics round 7: the wind, the exhaust and the spray only show moving)
+                    else if (kv[0] == "film")
+                    {
+                        var p = kv[1].Split(':');
+                        filmLeft = Math.Max(1, int.Parse(p[0], CultureInfo.InvariantCulture));
+                        filmName = p.Length > 1 ? p[1] : $"film{next}";
+                        filmShot = 0;
+                        filmFrom = frame + 2;
+                        Time.captureDeltaTime = 1f / 30;
+                        return;
+                    }
                     else if (kv[0] == "look")
                     {
                         // the panel closed, nothing selected, the camera on a plan point (x:z:distance)
@@ -184,6 +217,12 @@ namespace WareFlow.Game.EditorTools
                         if (view != null) view.debugWet = kv[1] == "off" ? (float?)null : float.Parse(kv[1], CultureInfo.InvariantCulture);
                     }
                     else if (kv[0] == "heat") hud.SetHeatmap(kv[1] == "on");
+                    // a test plume of puffs at a plan point ("puffs:x:z": WorldEffects.TestPuffs)
+                    else if (kv[0] == "puffs")
+                    {
+                        var p = kv[1].Split(':');
+                        runner.GetComponent<WorldView>()?.TestPuffs(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture));
+                    }
                     // the Graphics setting for the pictures that follow ("graphics:ultra", high, balanced, low), as Settings
                     // changes it (only the camera's and the scene's parts: the editor keeps its own render pipeline asset)
                     else if (kv[0] == "graphics") GameSettings.Set("graphics", kv[1]);
@@ -462,6 +501,9 @@ namespace WareFlow.Game.EditorTools
         }
 
         static System.Collections.Generic.List<string> shots;
+        /// <summary>A film step's frames still to take, the next one's number, the frame it starts on and its name.</summary>
+        static int filmLeft, filmShot, filmFrom;
+        static string filmName;
         /// <summary>The HUD left out of the pictures from a "hud:off" step on (the world alone, for model pictures).</summary>
         static bool hudOff;
         static int next, nextAt;
@@ -500,7 +542,8 @@ namespace WareFlow.Game.EditorTools
                 baseTex.Apply();
                 File.WriteAllBytes(outPath, baseTex.EncodeToPNG());
                 var s = runner.Net.Active.state;
-                Debug.Log($"WareFlow HUD shot: {outPath} at tick {s.tick} ({Format.ClockString(s.time)} day {s.day}).");
+                var wv = runner.GetComponent<WorldView>();
+                Debug.Log($"WareFlow HUD shot: {outPath} at tick {s.tick} ({Format.ClockString(s.time)} day {s.day}){(wv != null ? $", {wv.PuffCount} puffs, wind {wv.WindSway:0.00}" : "")}.");
             }
         }
 

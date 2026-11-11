@@ -189,6 +189,8 @@ namespace WareFlow.Game
             UpdateSkyOcclusion(GetLayout(sim.state));
             // the shade under everything that moves and the lamps' light on the ground (WorldSiteField)
             UpdateSiteField(GetLayout(sim.state), light.night);
+            // the wind in the trees, and the exhaust, spray and steam (graphics round 7: WorldWind, WorldEffects)
+            UpdateGraphics7(cam, light, runner != null && runner.speed == 0);
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>

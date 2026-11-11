@@ -41,6 +41,8 @@ Shader "WareFlow/VertexLit"
         // 1: a part without a gloss of its own takes its surface kind's smoothness; 0: the material keeps its own (the
         // ground and the paving, whose smoothness follows the rain: WorldWeather)
         _KindGloss ("Surface kinds set the gloss", Float) = 1
+        // 1: open water (the river, the harbour: WorldScenery.WaterMaterial): waves, its own colour and gloss
+        _Water ("Open water", Float) = 0
         // opaque unless a material says otherwise: the roof while it lifts and fades, the fence's mesh (the tint's alpha
         // is the opacity then, blended SrcAlpha / OneMinusSrcAlpha in the Transparent queue)
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 1
@@ -66,6 +68,7 @@ Shader "WareFlow/VertexLit"
             half _Weather;
             half _RippleFollow;
             half _KindGloss;
+            half _Water;
         CBUFFER_END
         TEXTURE2D(_GroundTex);
         SAMPLER(sampler_GroundTex);
@@ -100,6 +103,58 @@ Shader "WareFlow/VertexLit"
             float3 p3 = frac(q.xyx * 0.1031);
             p3 += dot(p3, p3.yzx + 33.33);
             return frac((p3.x + p3.y) * p3.z);
+        }
+
+        // The wind (WorldWind): x and z the way it blows over the plan (Unity's x east, z north; unit length), y how hard
+        // it moves the foliage (0 still: a calm, Reduced motion), w its clock (real seconds the game has run; held while
+        // the game is paused, so a paused world stands still)
+        float4 _WfWind;
+
+        // How far the wind moves a point of foliage, in world space: the trees' crowns, the hedges and the shrubs (the
+        // grass surface kind standing clear of the ground; the lawns lie flat and stay). A tree bends more the higher the
+        // point (with the square of its height, as a cantilever does), leaning downwind as a gust goes through and swaying
+        // back about its own period, each tree in a phase of its own that varies smoothly over the plan (so a crown never
+        // tears); gusts run downwind across the site in bands some 25-40 m apart, so the trees along a fence lean one
+        // after another; and the leaves stir in a quicker motion of a centimetre or two, so a hedge rustles too. Every pass
+        // that draws the geometry moves it the same way: with depth priming the lit pass draws only where its depth is the
+        // depth pass's to the bit, so the sums are `precise`. Zero (and nothing worked out) for anything else.
+        float3 WfWind(float3 p, float kind)
+        {
+            precise float3 o = 0;
+            [branch] if (_WfWind.y > 0.001 && abs(kind - 12.0) < 0.25 && p.y > 0.25)
+            {
+                precise float2 dir = _WfWind.xz;
+                precise float t = _WfWind.w;
+                precise float along = dot(p.xz, dir);
+                precise float gust = saturate(0.55 + 0.3 * sin(along * 0.16 - t * 1.05) + 0.2 * sin(along * 0.37 + p.x * 0.05 - t * 2.1));
+                precise float phase = 2.1 * sin(p.x * 0.13) + 1.7 * sin(p.z * 0.11 + 1.3);
+                precise float h = saturate(p.y * (1.0 / 8.5));
+                // an 8.5 m tree's top moves up to some 60 cm in a gale
+                precise float a = 0.6 * _WfWind.y * h * h;
+                precise float sway = sin(t * 2.3 + phase) * (0.35 + 0.65 * gust);
+                precise float across = sin(t * 1.6 + phase * 1.3) * (0.15 + 0.25 * gust);
+                precise float2 xz = dir * (a * (0.65 * gust + 0.35 * sway)) + float2(-dir.y, dir.x) * (a * across);
+                precise float leaf = _WfWind.y * (0.01 + 0.018 * gust) * saturate(p.y * 0.8);
+                precise float3 stir = float3(sin(t * 6.3 + p.x * 3.1 + p.y * 1.7), sin(t * 7.1 + p.z * 2.9 + p.x * 1.3), sin(t * 5.7 + p.z * 3.3 - p.y * 2.3));
+                o = float3(xz.x, 0, xz.y) + stir * leaf;
+            }
+            return o;
+        }
+
+        // The vertex's place for every pass that draws it (the lit pass, the depth and the depth-normals passes): the
+        // object's own transform, the wind's sway added in world space (WfWind; nothing for what is not foliage).
+        VertexPositionInputs WfPositionInputs(float3 positionOS, float kind)
+        {
+            VertexPositionInputs v;
+            precise float3 ws = TransformObjectToWorld(positionOS);
+            ws += WfWind(ws, kind);
+            v.positionWS = ws;
+            v.positionVS = TransformWorldToView(ws);
+            v.positionCS = TransformWorldToHClip(ws);
+            float4 ndc = v.positionCS * 0.5f;
+            v.positionNDC.xy = float2(ndc.x, ndc.y * _ProjectionParams.x) + ndc.w;
+            v.positionNDC.zw = v.positionCS.zw;
+            return v;
         }
 
         // Smooth value noise over the plan in [0, 1] (one cell a unit), two of it (R, G): the large tone variation and the
@@ -332,6 +387,69 @@ Shader "WareFlow/VertexLit"
                 #endif
                 }
             }
+
+            // ---- open water (graphics round 7: the river and the harbour, _Water): no longer a flat pale blue but water as
+            // it is seen from above, dark and clear, taking its light from the sky it reflects (the lit pass's Fresnel) and
+            // the sun's glitter; three trains of waves of different lengths run downwind at their own speeds, rougher as the
+            // wind rises (the site's wind: WorldWind), the shortest fading out where a pixel is too big to hold them; and the
+            // rain's rings show on all of it (the puddles' share)
+            if (_Water > 0.5)
+            {
+                float t = _WfWind.w;
+                float2 wdir = _WfWind.xz;
+                half rough = 0.35h + (half)_WfWind.y;
+                half far = (half)saturate(1.0 - (length(dpx) + length(dpy)) * 2.0);
+                half2 slope = 0;
+                [unroll] for (int k = 0; k < 3; k++)
+                {
+                    float sc = k == 0 ? 0.09 : k == 1 ? 0.27 : 0.8;
+                    float sp = k == 0 ? 1.6 : k == 1 ? 0.9 : 0.5;
+                    half amp = k == 0 ? 0.55h : k == 1 ? 0.35h : 0.22h * far;
+                    float2 uv = p.xz * sc + wdir * (t * sp * sc) + k * 17.3;
+                    half h0 = WfNoise(uv).r, hx = WfNoise(uv + float2(0.3, 0)).r, hz = WfNoise(uv + float2(0, 0.3)).r;
+                    slope += half2(hx - h0, hz - h0) * amp;
+                }
+                slope *= rough * 1.6h;
+                normalWS = normalize(half3(-slope.x, 1.0h, -slope.y));
+                // its own colour: the vertex blue taken down to deep water's, a little green in it
+                albedo = s.tint * half3(0.13h, 0.17h, 0.16h);
+                smoothness = 0.93h - 0.08h * rough;
+                metallic = 0;
+                s.pool = 1;
+            }
+
+            // ---- leaves (graphics round 7): a crown, a hedge or a shrub is a mass of leaf clusters, not a smooth skin. Over
+            // it lie clusters some 30-40 cm across, each a shade of its own and tipped its own way (so the light breaks into
+            // lit and shaded clumps), with dark gaps between them where the light does not reach in, and a waxy glint on the
+            // leaves; laid in the part's own space, so they ride with its sway, and fading out where a pixel would hold
+            // several clusters (they could only shimmer there)
+            if (kind == 12 && p.y > 0.25)
+            {
+                half near = (half)saturate((0.22 - (length(dpx) + length(dpy)) * 0.5) * 7.0);
+                if (near > 0.01h)
+                {
+                    float3 q = pOS * 2.8 + kindSeed.y * 13.1;
+                    half2 a = WfNoise(q.xz + q.y * 0.71);
+                    half2 b = WfNoise(q.zy * 1.13 + q.x * 0.53 + 7.3);
+                    half cluster = a.r * 0.6h + b.g * 0.4h;
+                    half lit = smoothstep(0.3h, 0.52h, cluster);
+                    albedo *= lerp(1.0h, lerp(0.5h, 1.0h + (a.g - 0.5h) * 0.4h, lit), near);
+                    normalWS = normalize(normalWS + half3(a.g - 0.5h, b.r - 0.5h, b.g - 0.5h) * (1.2h * near * lit));
+                    smoothness = lerp(smoothness, max(smoothness, 0.42h * lit), near);
+                }
+            }
+
+            // ---- the leaves turning in the wind (WorldWind): on the trees' crowns, the hedges and the shrubs, patches of
+            // leaves tip this way and that as the breeze runs over them, so the light on a crown flickers and shimmers
+            // downwind, more in a gust (the finer shading only: the sway itself is in WfWind, on every preset)
+        #if defined(_WF_FINE)
+            if (kind == 12 && p.y > 0.25 && _WfWind.y > 0.001)
+            {
+                float2 drift = _WfWind.xz * (_WfWind.w * 1.8);
+                half2 w = WfNoise(p.xz * 1.9 + p.y * 1.3 - drift) - WfNoise(p.zx * 2.7 - p.y * 0.9 - drift * 1.4 + 5.3);
+                normalWS = normalize(normalWS + half3(w.x, 0.0h, w.y) * (0.9h * (half)_WfWind.y));
+            }
+        #endif
 
             // ---- weather on the outdoor surfaces (WorldWeather): rain darkens them (flat ones most) and wets them glossy;
             // snow lies on whatever faces the sky, thinner on the paint at ground level so the lanes still show
@@ -728,7 +846,8 @@ Shader "WareFlow/VertexLit"
             Varyings vert(Attributes v)
             {
                 Varyings o;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                // (the wind's sway on foliage: WfPositionInputs)
+                VertexPositionInputs p = WfPositionInputs(v.positionOS.xyz, v.kindSeed.x);
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
@@ -851,11 +970,14 @@ Shader "WareFlow/VertexLit"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 kindSeed : TEXCOORD0;
             };
 
             float4 vert(Attributes v) : SV_POSITION
             {
                 float3 positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                // the foliage's shadow sways with it (WfWind)
+                positionWS += WfWind(positionWS, v.kindSeed.x);
                 float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
             #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 lightDir = normalize(_LightPosition - positionWS);
@@ -888,7 +1010,7 @@ Shader "WareFlow/VertexLit"
 
             // (the lit pass's own transform, step for step: with depth priming the lit pass draws only where its depth
             // equals this one's)
-            float4 vert(float4 positionOS : POSITION) : SV_POSITION { return GetVertexPositionInputs(positionOS.xyz).positionCS; }
+            float4 vert(float4 positionOS : POSITION, float2 kindSeed : TEXCOORD0) : SV_POSITION { return WfPositionInputs(positionOS.xyz, kindSeed.x).positionCS; }
             half frag() : SV_Target { return 0; }
             ENDHLSL
         }
@@ -934,7 +1056,7 @@ Shader "WareFlow/VertexLit"
                 Varyings o;
                 // (the lit pass's own transform: the depth this pass writes is the one the lit pass then draws to, with depth
                 // priming on: GraphicsQuality's Preset.msaa)
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                VertexPositionInputs p = WfPositionInputs(v.positionOS.xyz, v.kindSeed.x);
                 o.positionCS = p.positionCS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
             #if defined(_WRITE_SMOOTHNESS)

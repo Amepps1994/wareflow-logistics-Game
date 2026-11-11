@@ -86,6 +86,8 @@ namespace WareFlow.Game.EditorTools
         public const string SkyOcclusionMaterialPath = "Assets/WareFlow/Resources/WareFlowSkyOcclusion.mat";
         public const string SiteFieldShaderPath = "Assets/WareFlow/Shaders/SiteField.shader";
         public const string SiteFieldMaterialPath = "Assets/WareFlow/Resources/WareFlowSiteField.mat";
+        public const string PuffShaderPath = "Assets/WareFlow/Shaders/Puff.shader";
+        public const string PuffMaterialPath = "Assets/WareFlow/Resources/WareFlowPuff.mat";
 
         /// <summary>
         /// The game's own materials in Resources, so their shaders go into a player build with them: the models'
@@ -101,6 +103,8 @@ namespace WareFlow.Game.EditorTools
             EnsureMaterial(SkyOcclusionShaderPath, SkyOcclusionMaterialPath, "WareFlowSkyOcclusion");
             // the site's light and shade field (WorldSiteField): the contact shadows and the things that move drawn into it
             EnsureMaterial(SiteFieldShaderPath, SiteFieldMaterialPath, "WareFlowSiteField");
+            // the exhaust, spray and dust puffs (WorldEffects)
+            EnsureMaterial(PuffShaderPath, PuffMaterialPath, "WareFlowPuff");
             AssetDatabase.SaveAssets();
             CheckRenderTiers();
         }
