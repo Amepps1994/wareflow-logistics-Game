@@ -48,6 +48,12 @@ namespace WareFlow.Sim.Config
         public string[] certs = new string[0];
         public string audit;
         public string sign;
+        /// <summary>
+        /// Round 7 (Systems/ChallengeFeatures7): every running client's share of express orders from the start (null: as
+        /// offered), and the share of the free stock left in storage at the start (null: all of it).
+        /// </summary>
+        public double? express;
+        public double? stock;
     }
 
     /// <summary>
@@ -131,6 +137,21 @@ namespace WareFlow.Sim.Config
                 blurb = "Lithium batteries under ADR, and no accidents.",
                 briefing = "The Regional Distribution Center holds its ADR approval and Voltcell Energy has moved its lithium batteries in. Move as much as you can on time in three days, safely: an accident with dangerous goods on site costs far more than a late load.",
                 measure = ChallengeMeasure.onTime, stars = new double[] { 90, 200, 275 }, unlock = 12,
+            },
+            // round 7: the gameplay feature enhancements (Config/Gameplay7)
+            new ChallengeDef
+            {
+                id = "express-lane", title = "The express lane", site = "riverside", day = 3, cash = 25000, reputation = 76, level = 2, days = 3, express = 0.45,
+                blurb = "Nearly half the orders are express.",
+                briefing = "Riverside Hub's clients have moved their same-day work here: nearly half of every client's orders are express, with tighter windows and better pay. Keep a door for them, ring a customer for more time when a load will miss its time, and get as many shipments out on time as three days allow.",
+                measure = ChallengeMeasure.onTime, stars = new double[] { 120, 300, 400 }, unlock = 13,
+            },
+            new ChallengeDef
+            {
+                id = "empty-shelves", title = "Empty shelves", site = "eastport", day = 2, cash = 25000, reputation = 70, level = 3, days = 3, stock = 0.3,
+                blurb = "A stock count gone wrong: two thirds of the stock is not there.",
+                briefing = "Eastport's stock take has found two thirds of the stock missing, and the clients' orders keep coming. Set reorder levels before the shelves run dry, have short orders followed by back orders, and win back the company's good name: the stars go on its reputation at its best in three days.",
+                measure = ChallengeMeasure.reputation, stars = new double[] { 78, 84, 90 }, unlock = 15,
             },
         };
 

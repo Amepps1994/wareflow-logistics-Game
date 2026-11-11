@@ -162,6 +162,9 @@ namespace WareFlow.Game
                     run = () => cmd.PrioritizeTruck(id),
                 });
             }
+            // round 7: its order's call to the customer for an hour more, while the order is at risk (HudGameplay7)
+            var call = Round7Orders.Call(s, sh, cmd);
+            if (call != null) o.Add(call);
             if (rest == TruckSystem.AtGate || rest == TruckSystem.AtDock)
                 o.Add(new YardOrder { id = "staging", label = "Move to staging", hint = "Park in a staging bay", run = () => cmd.MoveTruckToStaging(id) });
             // send it off: what that costs is in the label, and one that cannot be taken back asks first (DepartOrders)

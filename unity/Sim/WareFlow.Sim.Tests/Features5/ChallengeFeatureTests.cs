@@ -15,11 +15,11 @@ namespace WareFlow.Sim.Tests.Features5
     {
         static Network Start(string id, int seed = 7) => new Network(new List<GameState> { ChallengeSystem.Create(Challenges.ById(id), seed) });
 
-        [Fact(DisplayName = "nine challenges, the new three in unlock order, 27 stars in all")]
+        [Fact(DisplayName = "the first nine challenges, round 5's three in unlock order (later rounds add theirs after them)")]
         public void TheList()
         {
-            Assert.Equal(9, Challenges.ALL.Count);
-            Assert.Equal(new[] { "turnaround", "make-it-pay", "peak-rush", "audit-day", "cold-start", "shoestring", "pharma", "the-big-one", "dangerous-goods" }, Challenges.ALL.Select(c => c.id).ToArray());
+            Assert.True(Challenges.ALL.Count >= 9);
+            Assert.Equal(new[] { "turnaround", "make-it-pay", "peak-rush", "audit-day", "cold-start", "shoestring", "pharma", "the-big-one", "dangerous-goods" }, Challenges.ALL.Take(9).Select(c => c.id).ToArray());
             Assert.Equal("grade D, B and AA", Challenges.StarsText(Challenges.ById("audit-day")));
             Assert.Equal("grade A", Challenges.Target(Challenges.ById("audit-day"), 4));
             Assert.Equal("no grade yet", Challenges.Value(Challenges.ById("audit-day"), 0));

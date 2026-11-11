@@ -4,6 +4,21 @@ using WareFlow.Sim.UiModel;
 
 namespace WareFlow.Game
 {
+    /// <summary>Round 7's yard orders (YardOrders.TruckActions: the truck panel's actions and its right-click menu).</summary>
+    public static class Round7Orders
+    {
+        /// <summary>An outbound truck's order at risk of missing its time: ring its customer for the longest later time (Promises); null otherwise.</summary>
+        public static YardOrder Call(GameState s, Shipment sh, Sim.Commands.GameCommands cmd)
+        {
+            var v = Gameplay7Views.Promise(s, sh);
+            if (!v.show || v.buttons.Count == 0) return null;
+            var b = v.buttons[v.buttons.Count - 1];
+            string id = sh.id;
+            int minutes = b.minutes;
+            return new YardOrder { id = "later-time", label = $"Ask {sh.customer} {b.label}", hint = b.hint, disabled = v.refusal != null, run = () => cmd.AgreeLaterTime(id, minutes) };
+        }
+    }
+
     /// <summary>
     /// The HUD for round 7's gameplay feature enhancements (Config/Gameplay7). Each block is drawn from a Sim/UiModel view
     /// (Gameplay7Views) and called from its panel or page with one line, so the panels themselves barely change.

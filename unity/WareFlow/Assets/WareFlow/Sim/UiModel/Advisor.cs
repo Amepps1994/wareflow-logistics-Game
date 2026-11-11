@@ -31,6 +31,8 @@ namespace WareFlow.Sim.UiModel
         public static readonly string[] IDS =
         {
             "company-tab", "accreditation", "audit-booked", "league", "volume-ask", "warned", "cold-chain", "real-business", "peak", "renewal", "breaks",
+            // round 7 (Config/Gameplay7)
+            "tight",
         };
 
         /// <summary>The first tip not yet seen whose moment has come at the site on screen, or null.</summary>
@@ -103,6 +105,17 @@ namespace WareFlow.Sim.UiModel
                             var d = Accreditation.ById(c.scheme);
                             return Tip(id, "A certificate to renew", $"{d?.@short ?? c.scheme} at {s.siteName} ends on day {Format.DayOf(c.until)}. Book the renewal audit now and the new term runs on from the old one's end.", "accreditation", "company");
                         }
+                    return null;
+                }
+                case "tight":
+                {
+                    // round 7: the first order running late at a site, from day 2 (Promises, BackOrders, ReorderLevels)
+                    const string text = "Its panel can ring the customer for a later time: a discount instead of a late penalty. A client's card can have short orders followed by back orders, and the Stock tab's reorder levels book a delivery before a product runs out.";
+                    if (force) return Tip(id, "An order that will miss its time", text, "tight");
+                    if (s.day < 2) return null;
+                    foreach (var sh in s.shipments.ValuesInPlace)
+                        if (Promises.Applies(s, sh) && sh.agreed == null && Describe.RunningLate(s, sh))
+                            return Tip(id, "An order that will miss its time", $"{sh.id} for {sh.customer} will be late. {text}", "tight");
                     return null;
                 }
                 case "breaks":

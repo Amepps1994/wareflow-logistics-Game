@@ -97,6 +97,9 @@ namespace WareFlow.Sim.UiModel
     {
         const double MIN = Balance.SIM_SECONDS_PER_GAME_MINUTE;
 
+        /// <summary>A later time in words for a button: "30 min", "1 h", "1 h 30 min".</summary>
+        public static string Minutes(int m) => m < 60 ? $"{m} min" : m % 60 == 0 ? $"{m / 60} h" : $"{m / 60} h {m % 60} min";
+
         /// <summary>
         /// Is it time to offer the call (Config.PROMISE): an order still at the site, its time not moved yet, that is late
         /// already, or due to leave within `offerWithin` minutes with its load not finished, or within `heldWithin` with
@@ -134,17 +137,20 @@ namespace WareFlow.Sim.UiModel
             var inv = Helpers.ComputeInventory(s, Layout.Site.GetLayout(s));
             foreach (var sku in s.activeSkus)
             {
+                // goods only: mail and parcels flow through to their vans
+                if (!ReorderLevels.Levelled(sku)) continue;
                 var e = inv[sku];
                 int free = e != null ? System.Math.Max(0, e.pallets - e.reserved) : 0;
                 int level = ReorderLevels.LevelOf(s, sku);
                 var due = Helpers.InboundFor(s, sku);
                 string refusal = level > 0 && free < level && due == null ? ReorderLevels.Refusal(s, sku) : null;
                 var row = new ReorderRow { sku = sku, name = Data.Products.Product(sku).name, free = free, level = level };
-                if (level == 0) (row.text, row.tone) = ($"{Format.Plural(free, "pallet")} free · no level", Tone.neutral);
-                else if (due != null) (row.text, row.tone) = ($"{free} free · {due.id} is coming", Tone.info);
-                else if (refusal != null) (row.text, row.tone) = ($"{free} free · {refusal}", Tone.warn);
-                else if (free < level) (row.text, row.tone) = ($"{free} free · booking a delivery", Tone.warn);
-                else (row.text, row.tone) = ($"{free} free · below {level} books one", Tone.good);
+                string has = $"{Format.Plural(free, "pallet")} free";
+                if (level == 0) (row.text, row.tone) = ($"{has} · no level", Tone.neutral);
+                else if (due != null) (row.text, row.tone) = ($"{has} · {due.id} is coming", Tone.info);
+                else if (refusal != null) (row.text, row.tone) = ($"{has} · {refusal}", Tone.warn);
+                else if (free < level) (row.text, row.tone) = ($"{has} · booking a delivery", Tone.warn);
+                else (row.text, row.tone) = ($"{has} · a delivery is booked below {level}", Tone.good);
                 v.rows.Add(row);
             }
             var b = s.reorders;
@@ -246,7 +252,7 @@ namespace WareFlow.Sim.UiModel
                 v.buttons.Add(new PromiseButton
                 {
                     minutes = o.minutes,
-                    label = $"+{Format.FmtDuration(o.minutes)} · −{Format.FmtMoney(o.discount)}",
+                    label = $"+{Minutes(o.minutes)} · −{Format.FmtMoney(o.discount)}",
                     hint = v.refusal ?? $"Due by {Format.ClockString(o.deadline)} (leave by {Format.ClockString(o.leaveBy)}) for {Js.S(JsMath.Round(o.share * 100))}% off the order. No on-time bonus on it.",
                 });
             }

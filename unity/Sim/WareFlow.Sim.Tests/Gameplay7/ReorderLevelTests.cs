@@ -104,7 +104,7 @@ namespace WareFlow.Sim.Tests.Gameplay7
         {
             var (h, sku) = Empty();
             var v = Gameplay7Views.Reorders(h.s);
-            Assert.Equal(h.s.activeSkus.Count, v.rows.Count);
+            Assert.Equal(h.s.activeSkus.Count(ReorderLevels.Levelled), v.rows.Count);
             var row = v.rows.Single(r => r.sku == sku);
             Assert.Equal(0, row.free);
             Assert.Contains("no level", row.text);

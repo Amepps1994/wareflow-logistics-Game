@@ -89,6 +89,7 @@ namespace WareFlow.Sim.Config
     /// replenishment as soon as a product's free stock falls below its reorder point, instead of somebody noticing the gap
     /// when an order comes up short: with a level set, the site books a delivery of the product from the client's
     /// supplier (a standard one, not the expedited reorder) whenever its free pallets fall below it and none is booked.
+    /// Goods only: mail and parcels flow through a hub to their vans, and there is no stock of them to reorder.
     /// </summary>
     public static class REORDER_LEVEL
     {

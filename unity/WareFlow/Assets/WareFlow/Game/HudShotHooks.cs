@@ -39,6 +39,10 @@ namespace WareFlow.Game
                     // new features, round 5 (HudFeaturesShot.ShotFeatures5): "f5:certify:iso9001:AA", "f5:auditing:brcgs", "f5:offer", ...
                     ShotFeatures5(arg);
                     return true;
+                case "g7":
+                    // gameplay feature enhancements, round 7 (HudGameplay7Shot.ShotGameplay7): "g7:atrisk", "g7:agree", "g7:express", ...
+                    ShotGameplay7(arg);
+                    return true;
                 case "account":
                     if (arg == "off") CloseAccount();
                     else OpenAccount(arg == "editor" ? AccountView.editor : AccountView.menu);

@@ -15,6 +15,9 @@ namespace WareFlow.Sim.Systems
     /// </summary>
     public static class ReorderLevels
     {
+        /// <summary>Can a product have a level: goods kept in storage, not mail or parcels, which flow through to their vans.</summary>
+        public static bool Levelled(string sku) => Data.Products.FreightOf(sku) == Freight.goods;
+
         /// <summary>A product's level in free pallets (0: none).</summary>
         public static int LevelOf(GameState s, string sku) => s.reorders != null && s.reorders.levels.TryGetValue(sku, out var n) ? n : 0;
 
@@ -33,6 +36,7 @@ namespace WareFlow.Sim.Systems
         {
             if (Array.IndexOf(REORDER_LEVEL.levels, pallets) < 0) return $"Choose a level of {string.Join(", ", REORDER_LEVEL.levels)} pallets.";
             if (pallets > 0 && !s.activeSkus.Contains(sku)) return $"No client here keeps {Data.Products.Product(sku).name}.";
+            if (pallets > 0 && !Levelled(sku)) return $"{Data.Products.Product(sku).name} flow through the site to their vans: there is no stock of them to reorder.";
             var b = s.reorders ??= new ReorderBook { day = s.day };
             if (pallets == 0) b.levels.Remove(sku);
             else b.levels[sku] = pallets;
@@ -57,7 +61,7 @@ namespace WareFlow.Sim.Systems
             {
                 string sku = kv.Key;
                 int level = kv.Value;
-                if (level <= 0 || !s.activeSkus.Contains(sku) || Helpers.InboundFor(s, sku) != null) continue;
+                if (level <= 0 || !Levelled(sku) || !s.activeSkus.Contains(sku) || Helpers.InboundFor(s, sku) != null) continue;
                 inv ??= Helpers.ComputeInventory(s, ctx.L);
                 var e = inv[sku];
                 int free = e != null ? Math.Max(0, e.pallets - e.reserved) : 0;

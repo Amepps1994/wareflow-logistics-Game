@@ -69,6 +69,8 @@ namespace WareFlow.Sim.Systems
             };
             // round 5: certificates held, an audit booked, a specialist client signed (ChallengeFeatures)
             ChallengeFeatures.Prepare(s, d);
+            // round 7: a busier express share, or storage part empty (ChallengeFeatures7)
+            ChallengeFeatures7.Prepare(s, d);
             // the briefing in the bell, as the first notice of the career (the Company tab and the Overview keep it in view)
             var ctx = SimContext.Make(s, new List<SimEffect>(), TICK);
             Helpers.Notify(ctx, NotificationSeverity.info, $"Challenge: {d.title}", $"{d.briefing} Stars at {Challenges.StarsText(d)}, by day {Format.DayOf(progress.challenge.endsAt)} at {Format.ClockString(progress.challenge.endsAt)}.", null, false, NotificationLink.company);
