@@ -166,6 +166,34 @@ namespace WareFlow.Sim.Tests.Office7
             Assert.All(evening.Where(m => m.status != StaffStatus.offsite), m => Assert.Equal(2, m.strain));
         }
 
+        [Fact(DisplayName = "the Staff tab offers each shift's most experienced Skilled person, and a panel offers making them lead or standing them down")]
+        public void Views()
+        {
+            var h = Create();
+            var s = h.s;
+            Quiet(s);
+            foreach (var m in StaffSystem.Members(s)) m.xp = 0;
+            var v = UiModel.LeadViews.Of(s);
+            Assert.Equal(3, v.rows.Count);
+            Assert.Equal(0, v.led);
+            Assert.All(v.rows, r => Assert.Null(r.candidateId));
+            var day = Crew(s, ShiftId.day);
+            day[0].xp = Staff.SKILL.xpFor[1];
+            day[1].xp = Staff.SKILL.xpFor[2];
+            v = UiModel.LeadViews.Of(s);
+            Assert.Equal(day[1].id, v.rows[0].candidateId);
+            var p = UiModel.LeadViews.Person(s, day[0].id);
+            Assert.False(p.isLead);
+            Assert.StartsWith("Make day shift lead", p.action);
+            Assert.Null(UiModel.LeadViews.Person(s, day[2].id).action);
+            Assert.True(h.cmd.MakeLead(day[1].id).ok);
+            v = UiModel.LeadViews.Of(s);
+            Assert.Equal(1, v.led);
+            Assert.Equal(day[1].id, v.rows[0].leadId);
+            Assert.True(UiModel.LeadViews.Person(s, day[1].id).isLead);
+            Assert.Contains(day[1].name, UiModel.LeadViews.Person(s, day[0].id).hint);
+        }
+
         [Fact(DisplayName = "a lead survives a save and a reload; nobody else carries the field")]
         public void SaveAndReload()
         {

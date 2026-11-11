@@ -61,9 +61,9 @@ namespace WareFlow.Sim.Systems
             /// <summary>The noticeboard on the kitchenette's corridor wall (its middle), and where someone stands to read or pin to it.</summary>
             public static readonly Vec2 notices = new Vec2(40.36, 19.08);
             public static readonly Vec2 noticesSpot = new Vec2(39.75, 19.08);
-            /// <summary>The fire point (extinguishers and its sign) inside the door, and where someone stands to check it.</summary>
-            public static readonly Vec2 firePoint = new Vec2(37.85, 21.55);
-            public static readonly Vec2 firePointSpot = new Vec2(37.85, 20.95);
+            /// <summary>The fire point (extinguishers and its sign) on the kitchenette's corridor wall by the entrance, and where someone stands to check it.</summary>
+            public static readonly Vec2 firePoint = new Vec2(40.3, 21.3);
+            public static readonly Vec2 firePointSpot = new Vec2(39.7, 21.3);
             /// <summary>
             /// The kitchenette: its door off the corridor, two places at the counter (by the kettle and the coffee machine)
             /// and one at the water cooler, the round table's two stools, and the ways past the cooler and the fridge.
@@ -150,7 +150,7 @@ namespace WareFlow.Sim.Systems
                 case OfficeDoing.client: where = "the meeting room for a client call"; break;
                 case OfficeDoing.visit: where = $"{NameOf(s, o.with)}'s desk"; break;
                 case OfficeDoing.notices: where = "the noticeboard"; break;
-                case OfficeDoing.firePoint: where = "the fire point by the door"; break;
+                case OfficeDoing.firePoint: where = "the fire point by the entrance"; break;
                 default: where = null; break;
             }
             if (o.doing == OfficeDoing.lunch && o.atDesk) return "Having their lunch at their desk";
@@ -167,7 +167,7 @@ namespace WareFlow.Sim.Systems
                 case OfficeDoing.client: return "On a call with a client in the meeting room";
                 case OfficeDoing.visit: return m.role == StaffRole.it ? $"Sorting out {NameOf(s, o.with)}'s computer" : $"Talking to {NameOf(s, o.with)} at their desk";
                 case OfficeDoing.notices: return "Pinning next week's rota to the noticeboard";
-                case OfficeDoing.firePoint: return "Checking the fire extinguishers and the exit by the door";
+                case OfficeDoing.firePoint: return "Checking the fire extinguishers and the fire exit sign";
             }
             return null;
         }
@@ -486,7 +486,7 @@ namespace WareFlow.Sim.Systems
                     }
                     break;
                 case StaffRole.safety:
-                    Add(OfficeDoing.firePoint, Clock(day, 7.0) + Hash(m.id, day, "fire") * 50 * MIN, 3, Via(PLACES.firePointSpot), S);
+                    Add(OfficeDoing.firePoint, Clock(day, 7.0) + Hash(m.id, day, "fire") * 50 * MIN, 3, Via(PLACES.firePointSpot), E);
                     Add(OfficeDoing.notices, Clock(day, 12.5) + Hash(m.id, day, "safetyNotices") * 50 * MIN, 3, Via(PLACES.noticesSpot), E);
                     break;
             }

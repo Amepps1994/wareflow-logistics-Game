@@ -7,6 +7,7 @@ using WareFlow.Sim.Data;
 using WareFlow.Sim.Layout;
 using static WareFlow.Sim.Layout.OfficeDesks;
 using static WareFlow.Sim.Layout.Site;
+using PLACES = WareFlow.Sim.Systems.OfficeDay.PLACES;
 
 namespace WareFlow.Game
 {
@@ -118,25 +119,48 @@ namespace WareFlow.Game
             var ids = new List<string>();
             foreach (var d in L.docks) ids.Add(d.id);
             ids.Sort(StringComparer.Ordinal);
-            return $"{s.siteId}:{s.upgrades.Get(UpgradeId.siteOffice)}:{s.upgrades.Get(UpgradeId.carPark)}:{(s.upgrades.Get(UpgradeId.pedestrianBarriers) > 0 ? 1 : 0)}:{L.building.x1}:{string.Join(",", ids)}";
+            return $"{s.siteId}:{s.upgrades.Get(UpgradeId.siteOffice)}:{s.upgrades.Get(UpgradeId.carPark)}:{(s.upgrades.Get(UpgradeId.pedestrianBarriers) > 0 ? 1 : 0)}:{L.building.x1}:{string.Join(",", ids)}:{ReceptionWall(s)}";
+        }
+
+        /// <summary>The certificate schemes a reception can show, in the order they hang (Config.Accreditation), and the colour of each one's band.</summary>
+        static readonly (string id, string colour)[] CERTIFICATES = { ("iso9001", "#2554e8"), ("brcgs", "#37a24b"), ("tapa", "#22325a"), ("gdp", "#11a58c"), ("adr", "#f08a24") };
+
+        /// <summary>The most trophies the reception counter shows.</summary>
+        const int TROPHIES_SHOWN = 4;
+
+        /// <summary>
+        /// What hangs in the reception (round 7) as one number: a bit for each certificate the site holds now
+        /// (CERTIFICATES), and the trophies the company has won (up to TROPHIES_SHOWN) above them. 0 before the office is rented.
+        /// </summary>
+        static int ReceptionWall(GameState s)
+        {
+            if (s.upgrades.Get(UpgradeId.siteOffice) <= 0) return 0;
+            int bits = 0;
+            for (int i = 0; i < CERTIFICATES.Length; i++)
+                if (Sim.Systems.AccreditationSystem.Holds(s, CERTIFICATES[i].id)) bits |= 1 << i;
+            int cups = Math.Min(TROPHIES_SHOWN, s.progress?.league?.trophies?.Count ?? 0);
+            return bits | cups << CERTIFICATES.Length;
         }
 
         // what the site key was last made from (checked every frame): the key is made again only when one of them changes
         string siteKeyNow, siteKeySite;
         SiteLayout siteKeyLayout;
         double siteKeyEdge;
-        int siteKeyOffice, siteKeyCarPark;
+        int siteKeyOffice, siteKeyCarPark, siteKeyWall;
         bool siteKeyBarriers;
+        /// <summary>The reception's wall as the office was last built (ReceptionWall).</summary>
+        int officeWall;
 
         /// <summary>SiteKey now, without its list and strings every frame (a layout never changes once made: the same layout has the same doors).</summary>
         string SiteKeyNow(GameState s, SiteLayout L)
         {
             int office = s.upgrades.Get(UpgradeId.siteOffice), carPark = s.upgrades.Get(UpgradeId.carPark);
             bool barriers = s.upgrades.Get(UpgradeId.pedestrianBarriers) > 0;
-            if (siteKeyNow != null && s.siteId == siteKeySite && ReferenceEquals(L, siteKeyLayout) && L.building.x1 == siteKeyEdge && office == siteKeyOffice && carPark == siteKeyCarPark && barriers == siteKeyBarriers)
+            int wall = ReceptionWall(s);
+            if (siteKeyNow != null && s.siteId == siteKeySite && ReferenceEquals(L, siteKeyLayout) && L.building.x1 == siteKeyEdge && office == siteKeyOffice && carPark == siteKeyCarPark && barriers == siteKeyBarriers && wall == siteKeyWall)
                 return siteKeyNow;
             (siteKeySite, siteKeyLayout, siteKeyEdge) = (s.siteId, L, L.building.x1);
-            (siteKeyOffice, siteKeyCarPark, siteKeyBarriers) = (office, carPark, barriers);
+            (siteKeyOffice, siteKeyCarPark, siteKeyBarriers, siteKeyWall) = (office, carPark, barriers, wall);
             return siteKeyNow = SiteKey(s, L);
         }
 
@@ -152,6 +176,7 @@ namespace WareFlow.Game
             siteRoot = new GameObject("Site buildings").transform;
             siteRoot.SetParent(transform, false);
             int level = Math.Max(0, Math.Min(Office.OFFICE_LEVELS.Count, s.upgrades.Get(UpgradeId.siteOffice)));
+            officeWall = ReceptionWall(s);
             BuildOffice(level);
             BuildCarPark(s.upgrades.Get(UpgradeId.carPark));
             if (s.upgrades.Get(UpgradeId.pedestrianBarriers) > 0) BuildBarriers(L);
@@ -426,6 +451,29 @@ namespace WareFlow.Game
             Partition(meet.x0, meet.z1, meet.x1, meet.z1, true);
             Partition(kit.x0, kit.z0, kit.x0, kit.z1, false, (kit.z0 + kit.z1) / 2);
             Partition(kit.x0, kit.z0, kit.x1, kit.z0, false);
+            var ppl = OFFICE_ROOMS.people;
+            if (level >= 3)
+            {
+                // the people office (round 7): glazed to the corridor, its door at the aisle behind the chairs, a solid wall
+                // to the pods (the filing cabinets stand against its far side); the manager's glass is its north wall
+                Partition(ppl.x1, ppl.z0, ppl.x1, ppl.z1, true, PEOPLE_AISLE_Z);
+                Partition(ppl.x0, ppl.z1, ppl.x1, ppl.z1, false);
+                // the HR advisor's visitor chair across the desk, a cabinet, a first-aid box and the safety board on the
+                // south wall, and a plant in the corner
+                var hrDesk = OFFICE_DESKS[7];
+                g.Block(0.42f, 0.45f, 0.42f, (float)hrDesk.x, y, (float)hrDesk.z - 1.55f, "#3864f0");
+                g.Box(0.42f, 0.4f, 0.06f, (float)hrDesk.x, y + 0.65f, (float)hrDesk.z - 1.78f, "#3864f0");
+                g.Block(0.9f, 1.1f, 0.42f, (float)ppl.x0 + 0.55f, y, (float)ppl.z0 + 0.95f, "#c7ced9", Op(ao: 0.9f, ry: Mathf.PI / 2));
+                float wz = (float)ppl.z1 - 0.06f;
+                g.Box(0.3f, 0.3f, 0.1f, (float)ppl.x0 + 0.7f, y + 1.45f, wz, "#2f9e44");
+                g.Box(0.18f, 0.05f, 0.012f, (float)ppl.x0 + 0.7f, y + 1.45f, wz - 0.055f, "#ffffff");
+                g.Box(0.05f, 0.18f, 0.012f, (float)ppl.x0 + 0.7f, y + 1.45f, wz - 0.055f, "#ffffff");
+                g.Box(1.1f, 0.75f, 0.03f, (float)ppl.x0 + 2.5f, y + 1.5f, wz, "#2f9e44");
+                foreach (var (px, py, c) in new[] { (-0.32f, 0.12f, "#ffffff"), (0.0f, 0.15f, "#fff3b0"), (0.3f, 0.1f, "#ffffff"), (-0.15f, -0.17f, "#ffffff"), (0.22f, -0.16f, "#ffd33d") })
+                    g.Box(0.22f, 0.28f, 0.01f, (float)ppl.x0 + 2.5f + px, y + 1.5f + py, wz - 0.022f, c);
+                g.Cyl(0.2f, 0.16f, 0.4f, 10, (float)ppl.x0 + 0.45f, y + 0.2f, (float)ppl.z1 - 0.45f, "#c8473d");
+                g.Sphere(0.32f, (float)ppl.x0 + 0.45f, y + 0.66f, (float)ppl.z1 - 0.45f, "#37a24b", 8, 6);
+            }
             // a low glass screen with planters between the reception and the desks
             g.Block((float)(rec.x1 - rec.x0) - 1.2f, 0.5f, 0.3f, (float)(rec.x0 + rec.x1) / 2 - 0.6f, y, (float)rec.z0, "#7d879a", Op(ao: 0.88f));
             g.Box((float)(rec.x1 - rec.x0) - 1.3f, 0.7f, 0.04f, (float)(rec.x0 + rec.x1) / 2 - 0.6f, y + 0.85f, (float)rec.z0, "#b9d2fb", Op(gloss: OFFICE_GLASS));
@@ -462,10 +510,48 @@ namespace WareFlow.Game
                 var d = OFFICE_DESKS[i];
                 DeskAt(d, d.room == DeskRoom.pod && d.heading == 0, i);
             }
-            // a drawer pedestal beside each pod and a printer with a paper tray by the corridor
-            g.Block(0.42f, 0.62f, 0.5f, 35.65f, y, 13.9f, "#c7ced9", Op(ao: 0.9f));
-            g.Block(0.6f, 0.9f, 0.5f, (float)OFFICE_CORRIDOR.x + 0.9f, y, 11.0f, "#e9edf5", Op(ao: 0.9f));
-            g.Box(0.5f, 0.06f, 0.42f, (float)OFFICE_CORRIDOR.x + 0.9f, y + 0.93f, 11.0f, "#3a414f");
+            // a drawer pedestal at the end of the pod and a printer with a paper tray by the corridor, north of the meeting
+            // room's door (both out of the ways the office walks: OfficeDay)
+            g.Block(0.42f, 0.62f, 0.5f, 37.55f, y, 16.1f, "#c7ced9", Op(ao: 0.9f));
+            float prx = (float)PLACES.printer.x, prz = (float)PLACES.printer.z;
+            g.Block(0.6f, 0.9f, 0.5f, prx, y, prz, "#e9edf5", Op(ao: 0.9f));
+            g.Box(0.5f, 0.06f, 0.42f, prx, y + 0.93f, prz, "#3a414f");
+            g.Box(0.04f, 0.02f, 0.3f, prx - 0.31f, y + 0.82f, prz, "#f4f6fa");
+            glow.Box(0.02f, 0.05f, 0.08f, prx - 0.31f, y + 0.72f, prz + 0.15f, "#5fd38d", Op(glow: SERVER_GLOW));
+            // two filing cabinets against the people office's south wall, their drawers to the aisle (the accountants file there)
+            foreach (float off in new[] { -0.28f, 0.28f })
+            {
+                float fx = (float)PLACES.filing.x + off, fz = (float)PLACES.filing.z;
+                g.Block(0.5f, 1.32f, 0.52f, fx, y, fz, "#9aa5b7", Op(ao: 0.88f));
+                for (int k = 0; k < 4; k++)
+                {
+                    g.Box(0.46f, 0.012f, 0.012f, fx, y + 0.33f + k * 0.32f, fz + 0.265f, "#6b7487");
+                    g.Box(0.12f, 0.025f, 0.02f, fx, y + 0.22f + k * 0.32f, fz + 0.27f, "#d9e0ee");
+                }
+            }
+            // the noticeboard on the kitchenette's corridor wall: the rota, the safety notices, a card or two
+            {
+                float nx = (float)PLACES.notices.x, nz = (float)PLACES.notices.z;
+                g.Box(0.03f, 0.74f, 0.9f, nx, y + 1.55f, nz, "#7d5a3a");
+                g.Box(0.02f, 0.66f, 0.82f, nx - 0.015f, y + 1.55f, nz, "#c49a6c");
+                foreach (var (dz, dy, w, hh, c) in new[] { (-0.24f, 0.08f, 0.26f, 0.36f, "#ffffff"), (0.06f, 0.12f, 0.22f, 0.3f, "#e8f0ff"), (0.29f, 0.05f, 0.18f, 0.22f, "#fff3b0"), (0.08f, -0.2f, 0.3f, 0.16f, "#ffffff"), (-0.27f, -0.21f, 0.16f, 0.16f, "#2f9e44") })
+                    g.Box(0.01f, hh, w, nx - 0.03f, y + 1.55f + dy, nz + dz, c);
+            }
+            // the fire point beside the entrance's corridor: a water and a CO2 extinguisher on their stand, the sign above them
+            {
+                float fx = (float)PLACES.firePoint.x, fz = (float)PLACES.firePoint.z;
+                g.Block(0.22f, 0.04f, 0.5f, fx - 0.08f, y, fz, "#3a414f");
+                foreach (var (dz, body) in new[] { (-0.12f, "#d1342f"), (0.12f, "#d1342f") })
+                {
+                    g.Cyl(0.075f, 0.075f, 0.52f, 10, fx - 0.08f, y + 0.3f, fz + dz, body);
+                    g.Box(0.11f, 0.06f, 0.11f, fx - 0.08f, y + 0.6f, fz + dz, dz < 0 ? "#f4f6fa" : "#1d222c");
+                }
+                g.Box(0.02f, 0.3f, 0.3f, fx + 0.06f, y + 1.35f, fz, "#d1342f");
+                g.Box(0.01f, 0.12f, 0.12f, fx + 0.045f, y + 1.35f, fz, "#ffffff");
+                // the green fire exit sign over the entrance, lit
+                var dIn = Walkways.WALK.officeDoor;
+                glow.Box(0.6f, 0.18f, 0.03f, (float)dIn.x, y + 2.3f, (float)OFFICE_BLOCK.z1 - 0.3f, "#2fa84f", Op(glow: SCREEN_GLOW_OFFICE));
+            }
             // the reception: a counter facing the door, visitor chairs, a plant and the live dashboard on the wall
             {
                 const float cx = 36.0f, cz = 19.6f;
@@ -487,6 +573,52 @@ namespace WareFlow.Game
                 glow.Box(0.02f, 0.72f, 1.3f, x0 + 0.355f, y + 1.9f, 19.6f, "#5a7ff0", Op(glow: SCREEN_GLOW_OFFICE));
                 g.Box(1.6f, 0.4f, 0.04f, cx, y + 2.0f, (float)rec.z0 + 0.1f, "#2554e8");
             }
+            // the kitchenette's counter (a kettle, the coffee machine, a microwave), the fridge and the water cooler, from the
+            // first level (the office goes there for a coffee: OfficeDay)
+            {
+                float kx = (float)kit.x1 - 0.35f, kzm = (float)(kit.z0 + kit.z1) / 2;
+                g.Block(0.6f, 0.9f, 2.4f, kx, y, kzm, "#e8d3b0", Op(ao: 0.9f));
+                g.Box(0.64f, 0.05f, 2.44f, kx, y + 0.92f, kzm, "#f4f6fa");
+                g.Block(0.5f, 0.3f, 0.4f, kx, y + 0.95f, (float)kit.z1 - 0.6f, "#2b2f3a");
+                g.Cyl(0.09f, 0.08f, 0.22f, 10, kx, y + 1.06f, (float)kit.z0 + 0.7f, "#e9edf5");
+                g.Block(0.34f, 0.44f, 0.38f, kx + 0.05f, y + 0.95f, kzm + 0.15f, "#3a414f");
+                g.Box(0.02f, 0.12f, 0.16f, kx - 0.13f, y + 1.25f, kzm + 0.15f, "#1d222c");
+                glow.Box(0.01f, 0.03f, 0.03f, kx - 0.145f, y + 1.3f, kzm + 0.2f, "#e14b3f", Op(glow: SERVER_GLOW));
+                g.Block(0.6f, 1.8f, 0.65f, (float)kit.x0 + 0.5f, y, (float)kit.z1 - 0.5f, "#f4f6fa", Op(ao: 0.9f));
+                g.Cyl(0.18f, 0.2f, 1.0f, 10, (float)kit.x0 + 0.5f, y + 0.5f, (float)kit.z0 + 0.55f, "#e9edf5");
+                g.Cyl(0.14f, 0.14f, 0.4f, 10, (float)kit.x0 + 0.5f, y + 1.2f, (float)kit.z0 + 0.55f, "#b9d2fb");
+            }
+            // the reception (round 7): the certificates the site holds framed on a rail over the glass screen behind the
+            // counter, and the trophies the company has won on the counter's end (WorldView.ReceptionWall)
+            {
+                int bits = officeWall & ((1 << CERTIFICATES.Length) - 1), cups = officeWall >> CERTIFICATES.Length;
+                float rz = (float)rec.z0 + 0.06f;
+                if (bits != 0)
+                {
+                    foreach (float px in new[] { (float)rec.x0 + 0.35f, 36.65f }) g.Block(0.05f, 0.65f, 0.05f, px, y + 1.2f, rz, "#7d879a");
+                    g.Box(36.65f - (float)rec.x0 - 0.3f, 0.04f, 0.05f, ((float)rec.x0 + 0.35f + 36.65f) / 2, y + 1.83f, rz, "#7d879a");
+                    int k = 0;
+                    for (int i = 0; i < CERTIFICATES.Length; i++)
+                    {
+                        if ((bits & 1 << i) == 0) continue;
+                        float fx = (float)rec.x0 + 0.75f + k++ * 0.6f;
+                        g.Box(0.36f, 0.42f, 0.025f, fx, y + 1.56f, rz, "#c9a24a");
+                        g.Box(0.31f, 0.37f, 0.01f, fx, y + 1.56f, rz + 0.016f, "#f8f9fc");
+                        g.Box(0.31f, 0.07f, 0.008f, fx, y + 1.7f, rz + 0.022f, CERTIFICATES[i].colour);
+                        g.Box(0.2f, 0.012f, 0.006f, fx, y + 1.58f, rz + 0.022f, "#9aa5b7");
+                        g.Box(0.16f, 0.012f, 0.006f, fx, y + 1.54f, rz + 0.022f, "#9aa5b7");
+                        g.Cyl(0.035f, 0.035f, 0.008f, 10, fx + 0.09f, y + 1.43f, rz + 0.022f, "#d4a531", Op(rx: Mathf.PI / 2));
+                    }
+                }
+                for (int i = 0; i < cups; i++)
+                {
+                    // a cup on a dark plinth along the counter's east end
+                    float tx = 37.0f - i * 0.22f, tz = 19.72f, ty = y + 1.1f;
+                    g.Block(0.12f, 0.06f, 0.12f, tx, ty, tz, "#2b2f3a");
+                    g.Cyl(0.02f, 0.025f, 0.08f, 8, tx, ty + 0.1f, tz, "#d4a531", Op(gloss: 0.7f));
+                    g.Cyl(0.07f, 0.035f, 0.13f, 10, tx, ty + 0.205f, tz, "#d4a531", Op(gloss: 0.7f));
+                }
+            }
             if (level >= 2)
             {
                 // the meeting room: a table, six chairs, a whiteboard and a wall screen
@@ -500,15 +632,7 @@ namespace WareFlow.Game
                 g.Box(0.06f, 0.06f, 2.3f, (float)meet.x1 - 0.07f, y + 1.02f, mz, "#9aa5b7");
                 g.Box(1.2f, 0.7f, 0.04f, mx, y + 1.9f, (float)meet.z0 + 0.07f, "#1d222c");
                 glow.Box(1.1f, 0.62f, 0.02f, mx, y + 1.9f, (float)meet.z0 + 0.1f, "#5a7ff0", Op(glow: SCREEN_GLOW_OFFICE));
-                // the kitchenette
-                float kx = (float)kit.x1 - 0.35f, kzm = (float)(kit.z0 + kit.z1) / 2;
-                g.Block(0.6f, 0.9f, 2.4f, kx, y, kzm, "#e8d3b0", Op(ao: 0.9f));
-                g.Box(0.64f, 0.05f, 2.44f, kx, y + 0.92f, kzm, "#f4f6fa");
-                g.Block(0.5f, 0.3f, 0.4f, kx, y + 0.95f, (float)kit.z1 - 0.6f, "#2b2f3a");
-                g.Cyl(0.09f, 0.08f, 0.22f, 10, kx, y + 1.06f, (float)kit.z0 + 0.7f, "#e9edf5");
-                g.Block(0.6f, 1.8f, 0.65f, (float)kit.x0 + 0.5f, y, (float)kit.z1 - 0.5f, "#f4f6fa", Op(ao: 0.9f));
-                g.Cyl(0.18f, 0.2f, 1.0f, 10, (float)kit.x0 + 0.5f, y + 0.5f, (float)kit.z0 + 0.55f, "#e9edf5");
-                g.Cyl(0.14f, 0.14f, 0.4f, 10, (float)kit.x0 + 0.5f, y + 1.2f, (float)kit.z0 + 0.55f, "#b9d2fb");
+                // the kitchenette's round table and its two stools
                 g.Cyl(0.4f, 0.4f, 0.04f, 12, 42.2f, y + 0.74f, 20.2f, "#f4f6fa");
                 g.Block(0.1f, 0.72f, 0.1f, 42.2f, y, 20.2f, "#7d879a");
                 foreach (float sx in new[] { -0.6f, 0.6f }) g.Block(0.4f, 0.45f, 0.4f, 42.2f + sx, y, 20.2f, "#c8473d");

@@ -68,7 +68,15 @@ namespace WareFlow.Game
                         return Of(s, L, new EntityRef(EntityKind.forklift, fk.id), alpha);
                     double x = m.prevX + (m.x - m.prevX) * alpha;
                     double z = m.prevZ + (m.z - m.prevZ) * alpha;
-                    return new Footprint { x = x, z = z, y = m.indoor ? FLOOR_Y : 0, length = 0.9, width = 0.9, heading = m.heading };
+                    double heading = m.heading;
+                    // in the office at work: where the office's day has them, on the office's floor (round 7)
+                    if (m.post is PostOffice && m.status == StaffStatus.working)
+                    {
+                        var od = OfficeDay.At(s, m, s.time + alpha * Sim.Config.Balance.TICK);
+                        (x, z, heading) = (od.x, od.z, od.heading);
+                    }
+                    double y = m.indoor ? FLOOR_Y : OfficeDesks.InOfficeBlock(new Vec2(x, z)) ? OfficeDesks.OFFICE_BLOCK.floorY : 0;
+                    return new Footprint { x = x, z = z, y = y, length = 0.9, width = 0.9, heading = heading };
                 }
                 case EntityKind.tractor:
                 {

@@ -473,7 +473,7 @@ namespace WareFlow.Game
         }
 
         /// <summary>Someone's name, pips, trait and agency badge on one line.</summary>
-        static VisualElement NameLine(string name, int level, string levelLabel, string trait, bool agency)
+        static VisualElement NameLine(string name, int level, string levelLabel, string trait, bool agency, bool lead = false)
         {
             // .nameLine: the name semibold in the row's ink; the trait a violet tag, an agency temp a blue one
             var line = Ui.Row(6);
@@ -485,6 +485,13 @@ namespace WareFlow.Game
                 a.tooltip = "Taken on from an agency for the peak season, at a premium; released when it is over";
                 Ui.Kids(line, a);
             }
+            if (lead)
+            {
+                // a shift lead (round 7): a navy tag, as their hard hat
+                var l = StylePa.Tag("Lead", Theme.Blue100, Theme.Ink900);
+                l.tooltip = "Leads the shift: their crew works a little faster and safer while they are at work";
+                Ui.Kids(line, l);
+            }
             return line;
         }
 
@@ -495,7 +502,7 @@ namespace WareFlow.Game
             var r = Ui.Row(9);
             StylePa.ListRow(r, parent, 34);
             var name = new VisualElement();
-            name.Add(NameLine(p.name, p.level, p.levelLabel, p.trait, p.agency));
+            name.Add(NameLine(p.name, p.level, p.levelLabel, p.trait, p.agency, IsLead(p.id)));
             var act = StylePa.Ellipsis(StylePa.Text(p.activity, Theme.FsCaption, Theme.Ink500, 500, false));
             name.Add(act);
             Ui.Kids(r, VestDot(p.vest), Ui.Grow(name), Ui.Chip(p.status, p.tone));
@@ -555,6 +562,8 @@ namespace WareFlow.Game
             }
 
             Roster(c, v);
+            // round 7: each shift's lead (HudOffice7)
+            LeadsSection(c, s);
             // a career that keeps the real books: posts being recruited for, resignations, agency cover (HudFinance)
             RecruitmentSection(c, s);
             PaySection(c, s);
@@ -778,7 +787,7 @@ namespace WareFlow.Game
             StylePa.ListRow(row, parent, 42);
             row.tooltip = $"{r.trait}: {r.traitText}";
             var name = new VisualElement();
-            var line = NameLine(r.name, r.level, r.levelLabel, r.trait, r.agency);
+            var line = NameLine(r.name, r.level, r.levelLabel, r.trait, r.agency, IsLead(r.id));
             // .nameButton: the name turns blue and underlined under the pointer, and selects the person
             if (line.childCount > 0 && line[0] is Label nameLabel)
             {
