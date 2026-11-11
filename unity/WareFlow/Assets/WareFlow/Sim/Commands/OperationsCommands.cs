@@ -260,7 +260,7 @@ namespace WareFlow.Sim.Commands
         }
 
         /// <summary>
-        /// Keep an Expert who has handed in their notice (MoraleSystem): a rest day (their next shift off) or a raise. A
+        /// Keep an Expert who has handed in their notice (MoraleSystem): a rest day (a shift off, MoraleSystem.RestStart) or a raise. A
         /// notice card still open about them is answered with it.
         /// </summary>
         public CommandResult KeepStaff(string id, bool raise)
@@ -274,7 +274,7 @@ namespace WareFlow.Sim.Commands
             if (card != null) EventSystem.ResolveEvent(c, card.id, raise ? "raise" : "rest");
             else MoraleSystem.Keep(c, m, raise);
             c.fx.Add(new SoundEffect { id = SoundId.success });
-            return Ok(raise ? $"{m.name} stays: a raise of ${Js.S(Morale.MORALE.raise)} an hour." : $"{m.name} stays: a rest day on their next shift.");
+            return Ok(raise ? $"{m.name} stays: a raise of ${Js.S(Morale.MORALE.raise)} an hour." : $"{m.name} stays: a rest day, the shift from {MoraleSystem.When(s, (m.offUntil ?? s.time) - 8 * 60 * SIM_SECONDS_PER_GAME_MINUTE)} off.");
         }
 
         /// <summary>Train everyone on a shift's crew up one level, if the cash covers all of it.</summary>

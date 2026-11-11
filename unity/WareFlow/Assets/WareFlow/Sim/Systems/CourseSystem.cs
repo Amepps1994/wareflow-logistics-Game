@@ -47,6 +47,7 @@ namespace WareFlow.Sim.Systems
             if (m.agency == true) return "Agency temps are trained by their agency.";
             if (m.dismissed) return $"{m.name} is off the roster.";
             if ((m.injuredUntil ?? -1) > s.time || WarningSystem.Away(s, m)) return $"{m.name} is away: send them once they are back.";
+            if (WarningSystem.OffBooked(s, m)) return $"{m.name} has a shift off booked: send them once they are back.";
             return null;
         }
 
@@ -75,6 +76,7 @@ namespace WareFlow.Sim.Systems
             if (!OnSite(s))
             {
                 double start = MoraleSystem.NextStart(s, m.shift);
+                m.offFrom = start;
                 m.offUntil = start + 8 * HOUR;
                 m.off = StaffOff.course;
                 away = $" They spend the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift from {MoraleSystem.When(s, start)} at the college: the crew runs a person short.";

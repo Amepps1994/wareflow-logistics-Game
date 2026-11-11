@@ -50,6 +50,24 @@ namespace WareFlow.Sim.Tests.Depth3
             Assert.False(h.cmd.SendOnCourse(m.id, StaffTraitId.steadyHands).ok);
         }
 
+        [Fact(DisplayName = "sent on a course during their shift, they work the rest of it and go to the college for the next")]
+        public void ACourseStartsWithItsShift()
+        {
+            var h = Game();
+            h.Run(20 * 60 * SIM_SECONDS_PER_GAME_MINUTE);
+            var m = h.s.staff.Values.First(x => x.role == StaffRole.@operator && x.status == StaffStatus.working && x.agency != true && x.trait != StaffTraitId.ecoDriver);
+            Assert.True(h.cmd.SendOnCourse(m.id, StaffTraitId.ecoDriver).ok);
+            double next = MoraleSystem.NextStart(h.s, m.shift);
+            Assert.Equal(next, m.offFrom.Value, 6);
+            Assert.False(WarningSystem.Away(h.s, m));
+            Assert.StartsWith("At the college", PolicyViews.Courses(h.s, m.id).away);
+            h.Run(30 * SIM_SECONDS_PER_GAME_MINUTE);
+            Assert.Equal(StaffStatus.working, m.status);
+            h.Run(next - h.s.time + 30 * SIM_SECONDS_PER_GAME_MINUTE);
+            Assert.True(WarningSystem.Away(h.s, m));
+            Assert.Equal(StaffStatus.offsite, m.status);
+        }
+
         [Fact(DisplayName = "with a training centre a course is a quarter cheaper and nobody misses a shift")]
         public void ACourseAtTheCentre()
         {

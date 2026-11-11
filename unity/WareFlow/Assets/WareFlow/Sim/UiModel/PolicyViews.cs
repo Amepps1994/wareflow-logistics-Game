@@ -249,6 +249,7 @@ namespace WareFlow.Sim.UiModel
                 v.taken = $"{c?.label ?? "A course"}: {TRAIT_BY_ID[m.course.Value].text}";
             }
             if (WarningSystem.Away(s, m) && m.off == StaffOff.course) v.away = $"Away on the course until {MoraleSystem.When(s, m.offUntil.Value)}.";
+            else if (WarningSystem.OffBooked(s, m) && m.off == StaffOff.course && m.offFrom != null) v.away = $"At the college for the shift from {MoraleSystem.When(s, m.offFrom.Value)}.";
             if (m.course == null)
                 foreach (var c in CourseSystem.CoursesFor(m))
                     v.options.Add(new CourseOption { teaches = c.teaches, label = c.label, text = TRAIT_BY_ID[c.teaches].text, cost = CourseSystem.Cost(s, c), block = CourseSystem.Block(s, m, c) });

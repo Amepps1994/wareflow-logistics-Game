@@ -130,6 +130,52 @@ namespace WareFlow.Sim.Tests.Gameplay2
             Assert.NotNull(h.s.staff[m.id]);
         }
 
+        [Fact(DisplayName = "a rest day given during their shift: they work the rest of it, and take the next one off")]
+        public void ARestDayStartsWithItsShift()
+        {
+            var (h, experts) = Experts();
+            var m = experts.First(x => x.status != StaffStatus.offsite && x.role == StaffRole.@operator);
+            m.strain = MORALE.notice;
+            h.Run(5);
+            var card = OpenCard(h);
+            Assert.True(h.cmd.ResolveEvent(card.id, "rest").ok);
+            double next = MoraleSystem.NextStart(h.s, m.shift);
+            Assert.Equal(next, m.offFrom.Value, 6);
+            Assert.False(WarningSystem.Away(h.s, m));
+            Assert.StartsWith("A rest day booked", MoraleViews.Of(h.s, m.id).restText);
+            // still at work an hour later, on the shift they were on
+            h.Run(HOUR);
+            Assert.NotEqual(StaffStatus.offsite, m.status);
+            Assert.NotEqual(StaffStatus.leaving, m.status);
+            // and off on the next one
+            h.Run(next - h.s.time + 30 * MIN);
+            Assert.True(WarningSystem.Away(h.s, m));
+            Assert.Equal(StaffStatus.offsite, m.status);
+        }
+
+        [Fact(DisplayName = "rest days given one after another to a crew's operators are staggered, never all on the same shift")]
+        public void RestDaysAreStaggered()
+        {
+            var (h, experts) = Experts();
+            var ops = experts.Where(x => x.role == StaffRole.@operator && x.agency != true).ToList();
+            Assert.True(ops.Count >= 2);
+            var ctx = h.Ctx();
+            double next = MoraleSystem.NextStart(h.s, ops[0].shift);
+            for (int i = 0; i < ops.Count; i++)
+            {
+                ops[i].noticeUntil = MoraleSystem.LeaveAt(h.s, ops[i]);
+                MoraleSystem.Keep(ctx, ops[i], false);
+                // each on a shift of its own: the next, the one after, ...
+                Assert.Equal(next + i * DAY_SIM_SECONDS, ops[i].offFrom.Value, 6);
+                Assert.Equal(next + i * DAY_SIM_SECONDS + 8 * HOUR, ops[i].offUntil.Value, 6);
+            }
+            // a checker's rest day is not held back by the operators'
+            var checker = experts.First(x => x.role == StaffRole.checker);
+            checker.noticeUntil = MoraleSystem.LeaveAt(h.s, checker);
+            MoraleSystem.Keep(ctx, checker, false);
+            Assert.Equal(next, checker.offFrom.Value, 6);
+        }
+
         [Fact(DisplayName = "a raise keeps them: their pay goes up, strain is gone, and it takes two steps more to strain them to notice")]
         public void ARaiseKeepsThem()
         {
