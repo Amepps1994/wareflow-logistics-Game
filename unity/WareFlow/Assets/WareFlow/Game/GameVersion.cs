@@ -11,7 +11,7 @@ namespace WareFlow.Game
     public static class GameVersion
     {
         /// <summary>This copy's version (semantic: major.minor.patch, an optional -pre-release after it).</summary>
-        public const string Version = "2.6.0";
+        public const string Version = "2.6.1";
 
         /// <summary>The product name: the shortcuts and the installer, and Player Settings' product (Unity's Player.log folder). The saves folder does not follow it: Game/DataFolder pins it to WareFlow\WareFlow.</summary>
         public const string ProductName = "WareFlow";
