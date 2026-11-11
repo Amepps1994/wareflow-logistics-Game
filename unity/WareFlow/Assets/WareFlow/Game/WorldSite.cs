@@ -638,6 +638,8 @@ namespace WareFlow.Game
             // catches the sun on top and has a soft shadow under it. Trees across the road are built coarser, and the
             // Graphics setting's detail coarsens all of them (fewer lobes and facets).
             var rand = Rng(7);
+            // the broadleaves' crowns, their bare branches and their fallen leaves go to the seasons' own meshes (WorldSeasons)
+            BeginSeasons(detail);
             int crownW = detail >= 2 ? 10 : detail == 1 ? 8 : 7, crownH = detail >= 2 ? 8 : detail == 1 ? 6 : 5;
             int trunkSeg = detail == 0 ? 5 : 7;
             var crown = Opt(ao: 0.68f, top: 1.06f);
@@ -681,16 +683,21 @@ namespace WareFlow.Game
                 }
                 if (kind < 0.3)
                 {
-                    // a columnar tree: a tall narrow crown of stacked lobes up a short trunk
+                    // a columnar tree: a tall narrow crown of stacked lobes up a short trunk (a poplar: its stem runs on up
+                    // through the crown, bare in winter)
                     b.Cyl(0.11f * sc, 0.16f * sc, 1.5f * sc, trunkSeg, x, 0.75f * sc, z, trunk, bark);
                     string cc = Shade(col, 0.92);
+                    SeasonTreeBegin(2, cc, seed);
                     int n = far ? 3 : 5;
                     for (int k = 0; k < n; k++)
                     {
                         float t = (float)k / (n - 1);
                         float r = Mathf.Lerp(0.95f, 0.5f, t) * sc;
-                        b.Blob(r, x + 0.06f * sc * Mathf.Sin(k * 2.1f), (2.1f + t * 3.6f) * sc, z + 0.06f * sc * Mathf.Cos(k * 1.7f), Shade(cc, 1 + 0.04f * k), 0.1f, seed + k, cw2, ch2, crown);
+                        SeasonLobe(r, x + 0.06f * sc * Mathf.Sin(k * 2.1f), (2.1f + t * 3.6f) * sc, z + 0.06f * sc * Mathf.Cos(k * 1.7f), Shade(cc, 1 + 0.04f * k), 0.1f, seed + k, cw2, ch2, crown, 0.3f + 0.7f * t);
                     }
+                    b.Cyl(0.05f * sc, 0.11f * sc, 4.6f * sc, trunkSeg, x, 3.8f * sc, z, trunk, bark);
+                    SeasonBranches(2, x, z, 1.9f * sc, 3.8f * sc, sc, turn, far);
+                    SeasonLeavesUnder(x, z, sc * 0.7f, far);
                     return;
                 }
                 if (kind < 0.42)
@@ -702,13 +709,16 @@ namespace WareFlow.Game
                     if (detail >= 2 && !far) foreach (float my in new[] { 0.7f, 1.35f, 1.9f, 2.6f, 3.2f }) b.Cyl(0.1f * sc, 0.1f * sc, 0.05f * sc, trunkSeg, x, my * sc, z, "#4a4640");
                     if (!far) for (int k = 0; k < 2; k++) Limb(x, 2.6f * sc, z, 1.3f * sc, 0.06f * sc, 0.03f * sc, 0.6f, turn + k * 2.8f);
                     string bc = Shade(treeLight, 1.04);
+                    SeasonTreeBegin(1, bc, seed);
                     int n = Mathf.Max(3, lobes - 2);
                     for (int k = 0; k < n; k++)
                     {
                         float a = turn + k * 2.4f, rr = (0.55f + 0.25f * (k % 2)) * sc;
                         float py = (3.4f + 1.4f * ((k * 0.37f) % 1)) * sc;
-                        b.Blob(rr, x + Mathf.Cos(a) * 0.65f * sc, py, z + Mathf.Sin(a) * 0.65f * sc, Shade(bc, 0.95 + 0.04 * (k % 3)), 0.14f, seed + k, cw2, ch2, crown);
+                        SeasonLobe(rr, x + Mathf.Cos(a) * 0.65f * sc, py, z + Mathf.Sin(a) * 0.65f * sc, Shade(bc, 0.95 + 0.04 * (k % 3)), 0.14f, seed + k, cw2, ch2, crown, (float)k / n);
                     }
+                    SeasonBranches(1, x, z, 2.7f * sc, 1.9f * sc, sc, turn, far);
+                    SeasonLeavesUnder(x, z, sc * 0.8f, far);
                     return;
                 }
                 // a broadleaf
@@ -717,17 +727,22 @@ namespace WareFlow.Game
                 if (!far && detail >= 1) b.Cyl(0.21f * sc, 0.32f * sc, 0.28f * sc, trunkSeg, x, 0.14f * sc, z, trunk, bark);
                 if (!far) for (int k = 0; k < 3; k++) Limb(x, th - 0.1f * sc, z, 1.6f * sc, 0.11f * sc, 0.05f * sc, 0.55f, turn + k * 2.1f);
                 // the crown: lobes round an oval about the limbs' ends, the biggest in the middle, lighter towards the top
+                // (each lobe its own part of the seasons' crown mesh: it thins away in autumn and fills again in spring)
                 float cy = th + 1.75f * sc;
-                b.Blob(1.25f * sc, x, cy, z, col, 0.1f, seed, cw, ch, crown);
+                SeasonTreeBegin(0, col, seed);
+                SeasonLobe(1.25f * sc, x, cy, z, col, 0.1f, seed, cw, ch, crown, 0);
                 for (int k = 0; k < lobes - 1; k++)
                 {
                     float a = turn + k * (Mathf.PI * 2 / (lobes - 1)) + 0.4f * Mathf.Sin(k * 1.3f);
                     bool upper = k % 2 == 1;
                     float rad = (upper ? 0.85f : 1.25f) * sc, rr = (upper ? 0.8f : 0.92f) * sc;
                     float py = cy + (upper ? 0.75f : -0.15f) * sc;
-                    b.Blob(rr, x + Mathf.Cos(a) * rad, py, z + Mathf.Sin(a) * rad, Shade(col, upper ? 1.08 : 0.94), 0.11f, seed + 1 + k, cw2, ch2, crown);
+                    SeasonLobe(rr, x + Mathf.Cos(a) * rad, py, z + Mathf.Sin(a) * rad, Shade(col, upper ? 1.08 : 0.94), 0.11f, seed + 1 + k, cw2, ch2, crown, upper ? 0.8f : 0.45f);
                 }
-                if (kind > 0.7) b.Blob(0.7f * sc, x + 0.1f * sc, cy + 1.25f * sc, z + 0.1f * sc, Shade(col, 1.1), 0.1f, seed + 9, cw2, ch2, crown);
+                if (kind > 0.7) SeasonLobe(0.7f * sc, x + 0.1f * sc, cy + 1.25f * sc, z + 0.1f * sc, Shade(col, 1.1), 0.1f, seed + 9, cw2, ch2, crown, 1);
+                // the branches and twigs the leaves hide in summer, out to the crown's edge
+                SeasonBranches(0, x, z, th - 0.1f * sc, 2.0f * sc, sc, turn, far);
+                SeasonLeavesUnder(x, z, sc, far);
             }
             for (float x = rx0; x <= rx1; x += 9)
             {
@@ -744,6 +759,7 @@ namespace WareFlow.Game
                 if (hub && ((x == -58 && z < 4) || (x == 16 && z == -50))) continue;
                 Tree(x, z, 1);
             }
+            EndSeasons(staticRoot);
             // the town's blocks round the site: each in one of five pale tones, its roof darker behind a parapet with a plant
             // room or two on it, a band of windows round every floor; after dark single windows or short runs of them are
             // lit here and there on the faces the site sees (they glow in their own colour, warm or cool), in place of

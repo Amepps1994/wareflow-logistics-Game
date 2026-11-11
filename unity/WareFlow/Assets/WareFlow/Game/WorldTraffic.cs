@@ -291,6 +291,8 @@ namespace WareFlow.Game
                     if (busHours && EntryClear(ln, 16)) Spawn(ln, TrafficModels.Kind.bus);
                     ln.nextBus = NextBus(now, ln.dir) + ((hour < 7 || hour > 20) ? BUS_EVERY : 0);
                 }
+                // the council's gritter on a freezing night or in snow (WorldWinter)
+                if (ln.road && GritterDue(s, li, now, hour) && EntryClear(ln, 16)) Spawn(ln, TrafficModels.Kind.gritter);
                 if (now >= ln.nextSpawn)
                 {
                     float rate = ln.peakFlow * share / 3600f;
@@ -497,7 +499,8 @@ namespace WareFlow.Game
         void Spawn(TrafficLane ln, TrafficModels.Kind kind)
         {
             bool lorry = TrafficModels.Lorry(kind);
-            string paint = lorry ? TrafficModels.LORRY_ACCENT[trafficRng.Next(TrafficModels.LORRY_ACCENT.Length)]
+            string paint = kind == TrafficModels.Kind.gritter ? "gritter"
+                : lorry ? TrafficModels.LorryPaint(kind, TrafficModels.LORRY_ACCENT[trafficRng.Next(TrafficModels.LORRY_ACCENT.Length)], trafficRng.NextDouble())
                 : kind == TrafficModels.Kind.bus ? "bus"
                 : kind == TrafficModels.Kind.van ? (trafficRng.NextDouble() < 0.6 ? TrafficModels.CAR_PAINT[0] : TrafficModels.CAR_PAINT[trafficRng.Next(TrafficModels.CAR_PAINT.Length)])
                 : TrafficModels.CAR_PAINT[trafficRng.Next(TrafficModels.CAR_PAINT.Length)];
@@ -561,6 +564,8 @@ namespace WareFlow.Game
                 v.root.localRotation = Quaternion.Euler(0, v.heading * Mathf.Rad2Deg, 0);
                 int lamps = (lampsOn ? 1 : 0) | (v.brakeHold > 0 ? 2 : 0);
                 if (TrafficModels.Lorry(v.kind)) lamps &= 1;
+                // a gritter runs with its lamps on and its beacons flashing (WorldWinter)
+                if (v.kind == TrafficModels.Kind.gritter) lamps = 1 | (GritterBeacon(v.id) ? 4 : 0);
                 if (lamps != v.lamps)
                 {
                     v.lamps = lamps;

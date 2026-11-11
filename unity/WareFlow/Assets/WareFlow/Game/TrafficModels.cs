@@ -14,7 +14,8 @@ namespace WareFlow.Game
     /// </summary>
     public static class TrafficModels
     {
-        public enum Kind { hatch, saloon, suv, van, bus, rigid, luton, artic }
+        /// <summary>The kinds on the road; the gritter (real-world pass 7) comes out on freezing nights and in snow (WorldWinter).</summary>
+        public enum Kind { hatch, saloon, suv, van, bus, rigid, luton, artic, gritter }
 
         /// <summary>Paint a car or van comes in (the UK's commonest: white, grey and black first, then blue, red, silver).</summary>
         public static readonly string[] CAR_PAINT = { "#f2f3f5", "#8e959e", "#1d2026", "#2d4f8a", "#a2242b", "#c4c8cd", "#3b4652", "#e9e5dc", "#1f5a46", "#d58a2a" };
@@ -56,9 +57,10 @@ namespace WareFlow.Game
 
         static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
 
-        /// <summary>A vehicle's mesh: `lamps` bit 1 the head and tail lamps on, bit 2 the brake lamps.</summary>
+        /// <summary>A vehicle's mesh: `lamps` bit 1 the head and tail lamps on, bit 2 the brake lamps, bit 4 a gritter's beacons lit.</summary>
         public static Mesh Get(Kind k, string paint, int lamps)
         {
+            if (k == Kind.gritter) return VehicleModels.Gritter((lamps & 1) != 0, (lamps & 4) != 0);
             int detail = GraphicsQuality.Detail;
             string key = $"{k}:{paint}:{lamps}:{detail}";
             if (cache.TryGetValue(key, out var hit) && hit != null) return hit;
@@ -211,11 +213,25 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // Lorries: the game's truck models, wheels and all, made into one mesh
 
-        static Mesh LorryMesh(Kind k, string accent, bool night, string key)
+        /// <summary>
+        /// A passing lorry's paint: its carrier's colour, and for a rigid lorry or an artic the body it carries after a slash
+        /// ("#c8262c/curtain": a curtain-sider; "/reefer"; none a box van), as the game's own trucks have them (TrailerBodies).
+        /// </summary>
+        public static string LorryPaint(Kind k, string accent, double r)
+        {
+            if (k != Kind.rigid && k != Kind.artic) return accent;
+            double curtain = k == Kind.artic ? 0.55 : 0.4;
+            return r < curtain ? accent + "/curtain" : r < curtain + 0.12 ? accent + "/reefer" : accent;
+        }
+
+        static Mesh LorryMesh(Kind k, string paint, bool night, string key)
         {
             var tk = TruckKindOf(k);
             var spec = Sim.Config.Vehicles.TRUCK_SPECS[tk];
-            var m = VehicleModels.Truck(tk, accent, k == Kind.artic && Hash(accent) % 2 == 0, 1);
+            int slash = paint.IndexOf('/');
+            string accent = slash < 0 ? paint : paint.Substring(0, slash);
+            var body = slash < 0 ? TrailerBody.box : paint.EndsWith("/curtain") ? TrailerBody.curtain : TrailerBody.reefer;
+            var m = VehicleModels.Truck(tk, accent, k == Kind.artic && Hash(accent) % 2 == 0, 1, body);
             var parts = new List<CombineInstance>();
             // the model's origin is its front axle; the front bumper is frontOverhang ahead of it
             var toFront = Matrix4x4.Translate(new Vector3(-(float)spec.frontOverhang, 0, 0));
@@ -233,6 +249,8 @@ namespace WareFlow.Game
                 carrier = king;
             }
             if (m.shutter != null) parts.Add(new CombineInstance { mesh = m.shutter, transform = carrier * Matrix4x4.Translate(new Vector3(0, VehicleModels.ShutterTop(tk), 0)) });
+            // a curtain-sider's or a reefer's barn doors, shut
+            VehicleModels.ClosedDoors(tk, m, carrier, parts);
             var mesh = new Mesh { name = $"traffic {key}", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.CombineMeshes(parts.ToArray(), true, true);
             mesh.RecalculateBounds();
