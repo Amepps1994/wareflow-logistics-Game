@@ -128,6 +128,10 @@ namespace WareFlow.Game.EditorTools
                     var kv = what.Split(new[] { ':' }, 2);
                     if (kv[0] == "tab" && Enum.TryParse<HudTab>(kv[1], out var t)) hud.ShowTab(t);
                     else if (kv[0] == "run") runner.FastForward(int.Parse(kv[1], CultureInfo.InvariantCulture));
+                    // the game running for the pictures that follow ("speed:1", 0 pauses it again), and a step held for
+                    // as many real seconds before its picture ("wait:20"), so what moves and sounds gets to happen
+                    else if (kv[0] == "speed") runner.speed = int.Parse(kv[1], CultureInfo.InvariantCulture);
+                    else if (kv[0] == "wait") holdFor = double.Parse(kv[1], CultureInfo.InvariantCulture);
                     else if (kv[0] == "look")
                     {
                         // the panel closed, nothing selected, the camera on a plan point (x:z:distance)
@@ -279,7 +283,7 @@ namespace WareFlow.Game.EditorTools
                     else if (Enum.TryParse<EntityKind>(kv[0], out var kind)) hud.Select(new EntityRef(kind, kv[1] == "first" ? First(runner.Net.Active.state, kind) : kv[1] == "picked" ? picked ?? "" : kv[1]));
                     return;
                 }
-                if (frame < nextAt + 45 || EditorApplication.timeSinceStartup < nextAtTime + 1.5) return;
+                if (frame < nextAt + 45 || EditorApplication.timeSinceStartup < nextAtTime + holdFor) return;
                 // the picture is named after its step, made safe for a file name (a step can hold a path)
                 string name = shots[next];
                 foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '-');
@@ -287,6 +291,7 @@ namespace WareFlow.Game.EditorTools
                 if (name.Length > 48) name = name.Substring(0, 24) + "-" + name.Substring(name.Length - 20);
                 string file = shots.Count == 1 ? outPath : Path.Combine(Path.GetDirectoryName(outPath) ?? ".", $"{Path.GetFileNameWithoutExtension(outPath)}-{name}.png");
                 Capture(runner, file, width, height);
+                holdFor = 1.5;
                 next++;
                 nextAt = frame + 1;
                 nextAtTime = EditorApplication.timeSinceStartup;
@@ -461,6 +466,8 @@ namespace WareFlow.Game.EditorTools
         static bool hudOff;
         static int next, nextAt;
         static double nextAtTime;
+        /// <summary>How long (real seconds) a step is held before its picture: 1.5, or a wait step's own.</summary>
+        static double holdFor = 1.5;
 
         /// <summary>The world camera and the HUD's texture laid one over the other into a PNG.</summary>
         static void Capture(GameRunner runner, string outPath, int width, int height)

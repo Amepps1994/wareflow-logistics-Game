@@ -51,6 +51,12 @@ namespace WareFlow.Game
             [WorldView.LifeSound.horn] = (0.3f, 0.5f),
             [WorldView.LifeSound.leveller] = (0.6f, 0.5f),
             [WorldView.LifeSound.chock] = (0.2f, 0.4f),
+            // world pass 5 (GameAudioWorld5)
+            [WorldView.LifeSound.scanBeep] = (0.12f, 0.2f),
+            [WorldView.LifeSound.levellerCross] = (0.25f, 0.5f),
+            [WorldView.LifeSound.pullAway] = (0.6f, 0.45f),
+            [WorldView.LifeSound.wings] = (2.0f, 0.5f),
+            [WorldView.LifeSound.barrier] = (1.0f, 0.4f),
         };
 
         const int ALARMS = 3;

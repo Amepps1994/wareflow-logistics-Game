@@ -326,7 +326,8 @@ namespace WareFlow.Game
                 entryArm = Arm("Entry barrier arm", (float)LANES.spine.x + 5.0f, (float)LANES.gateZ + 0.3f, true);
                 exitArm = Arm("Exit barrier arm", (float)LANES.spine.x - 5.0f, (float)LANES.gateZ - 0.3f, false);
             }
-            entryArm.localRotation = Quaternion.Euler(0, 0, (float)(-s.gate.entryOpen * 0.46 * 180));
+            // (lifted for a member of staff's car coming in or going out too: WorldCarPark)
+            entryArm.localRotation = Quaternion.Euler(0, 0, (float)(-Math.Max(s.gate.entryOpen, carArm) * 0.46 * 180));
             exitArm.localRotation = Quaternion.Euler(0, 0, (float)(s.gate.exitOpen * 0.46 * 180));
         }
     }
