@@ -70,10 +70,16 @@ namespace WareFlow.Sim.Tests.Office7
                 Assert.Equal(DeskRoom.people, d.room);
                 Assert.True(d.x > room.x0 && d.x < room.x1 && d.z > room.z0 && d.z < room.z1, "in the people office");
             }
-            // hired with both floors rented, the HR advisor walks to their own desk there
+            // they come with the people office: not before both floors are rented (and not listed until then)
             var h = Create();
             var s = h.s;
             Quiet(s);
+            s.upgrades[UpgradeId.siteOffice] = 2;
+            var refused = h.cmd.SetOfficeCount(OfficeRole.hr, 1);
+            Assert.False(refused.ok);
+            Assert.Contains("people office", refused.message);
+            Assert.DoesNotContain(StaffViews.View(s).office.rows, r => r.role == OfficeRole.hr || r.role == OfficeRole.safety);
+            // hired with both floors rented, the HR advisor walks to their own desk there
             s.upgrades[UpgradeId.siteOffice] = 3;
             Assert.True(h.cmd.SetOfficeCount(OfficeRole.hr, 1).ok);
             Assert.False(h.cmd.SetOfficeCount(OfficeRole.hr, 2).ok);
@@ -93,7 +99,7 @@ namespace WareFlow.Sim.Tests.Office7
             var h = Create();
             var s = h.s;
             Quiet(s);
-            s.upgrades[UpgradeId.siteOffice] = 1;
+            s.upgrades[UpgradeId.siteOffice] = 3;
             var fx = OfficeEffects.Of(s);
             Assert.Equal(1.0, fx.sick);
             Assert.Equal(1.0, fx.quit);
@@ -130,7 +136,7 @@ namespace WareFlow.Sim.Tests.Office7
             var h = Create();
             var s = h.s;
             Quiet(s);
-            s.upgrades[UpgradeId.siteOffice] = 1;
+            s.upgrades[UpgradeId.siteOffice] = 3;
             var op = StaffSystem.Members(s).First(m => m.role == StaffRole.@operator);
             double before = SafetySystem.SiteSafety(s).score;
             Assert.Equal(PolicySystem.NearMissCooldown(s), PolicySystem.NearMissCooldown(s, op));
@@ -204,7 +210,7 @@ namespace WareFlow.Sim.Tests.Office7
                 s.carPark.overflowToday = 2;
                 if (withHr)
                 {
-                    s.upgrades[UpgradeId.siteOffice] = 1;
+                    s.upgrades[UpgradeId.siteOffice] = 3;
                     Assert.True(h.cmd.SetOfficeCount(OfficeRole.hr, 1).ok);
                 }
                 StaffSystem.WelfareChanged(s);

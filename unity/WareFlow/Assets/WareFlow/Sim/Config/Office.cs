@@ -37,6 +37,12 @@ namespace WareFlow.Sim.Config
 
         public static bool IsOfficeRole(StaffRole role) => StaffRoles.IsOffice(role);
 
+        /// <summary>The office level whose people office takes the HR and safety advisors (round 7: both floors).</summary>
+        public const int PEOPLE_OFFICE_LEVEL = 3;
+
+        /// <summary>A role that works from the people office (round 7), hired once both floors are rented.</summary>
+        public static bool InPeopleOffice(OfficeRole role) => role == OfficeRole.hr || role == OfficeRole.safety;
+
         public static readonly Dictionary<OfficeRole, OfficeRoleDef> OFFICE_ROLE_DEFS = new Dictionary<OfficeRole, OfficeRoleDef>
         {
             [OfficeRole.manager] = new OfficeRoleDef

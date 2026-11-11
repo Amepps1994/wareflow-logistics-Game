@@ -565,6 +565,8 @@ namespace WareFlow.Sim.UiModel
             {
                 var def = Config.Office.OFFICE_ROLE_DEFS[role];
                 int count = office.Get(role);
+                // (the HR and safety advisors come with the people office, both floors: round 7)
+                if (count == 0 && level < Config.Office.PEOPLE_OFFICE_LEVEL && Config.Office.InPeopleOffice(role)) continue;
                 rows.Add(new OfficeRoleRow { role = role, label = def.label, plural = def.plural, count = count, max = Math.Min(def.max, count + Math.Max(0, desks - used)), text = count > 0 ? OfficeEffectText(role, fx) : def.does });
             }
             return new OfficeView

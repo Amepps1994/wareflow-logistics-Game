@@ -205,6 +205,8 @@ namespace WareFlow.Sim.Commands
             int desks = Office.OfficeDesks(s.upgrades.Get(UpgradeId.siteOffice));
             if (desks == 0) return Fail("Rent the site office first (Upgrades → Site).");
             var def = Office.OFFICE_ROLE_DEFS[role];
+            if (Office.InPeopleOffice(role) && count >= 1 && s.upgrades.Get(UpgradeId.siteOffice) < Office.PEOPLE_OFFICE_LEVEL)
+                return Fail($"{def.plural} work from the people office, which comes with {Office.OFFICE_LEVELS[Office.PEOPLE_OFFICE_LEVEL - 1].name.ToLowerInvariant()} of the office block (Upgrades → Site).");
             var office = s.staffing.office ??= StaffSystem.EmptyOffice();
             int others = 0;
             foreach (var kv in office) others += kv.Key == role ? 0 : kv.Value;
