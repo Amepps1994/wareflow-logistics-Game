@@ -4,8 +4,10 @@
 
 .DESCRIPTION
     Reads the player that Editor/BuildTools built (unity/Build/WareFlow by default), lists its files for WareFlow.nsi
-    (what the installer copies and the uninstaller removes), and runs makensis from electron-builder's cache (NSIS
-    3.0.4, already on the PC from the original's builds) with warnings as errors. The list is a fixed one: the exe,
+    (what the installer copies and the uninstaller removes), and runs makensis with warnings as errors: the NSIS 3 that
+    NSIS's own installer put on the PC when there is one (Program Files; the newest NSIS, 3.13 in November 2026, whose
+    installers no longer use the low-integrity temp folder when elevated), else electron-builder's cached NSIS 3.0.4
+    from the original's builds. The list is a fixed one: the exe,
     Unity's runtime beside it (UnityPlayer.dll, MonoBleedingEdge, and UnityCrashHandler64.exe, D3D12, the
     DirectStorage runtime and the DLSS and FSR 2 plugins when the build has them), WareFlow_Data, and the credits and licences BuildTools writes. Any
     other file or folder in the player's folder is named in a warning and left out (Unity's "don't ship" folders
@@ -25,7 +27,8 @@
     The version to stamp on the installer. Default: GameVersion.Version.
 
 .PARAMETER MakeNsis
-    makensis.exe. Default: electron-builder's cached NSIS 3.0.4 under %LOCALAPPDATA%\electron-builder\Cache.
+    makensis.exe. Default: an installed NSIS (Program Files (x86)\NSIS, then Program Files\NSIS), else electron-builder's
+    cached NSIS 3.0.4 under %LOCALAPPDATA%\electron-builder\Cache.
 
 .PARAMETER LatestYml
     Also write latest.yml beside the installer, in electron-builder's format (version, file name, size and SHA-512),
@@ -39,7 +42,7 @@ param(
     [string] $PlayerDir,
     [string] $OutDir,
     [string] $Version,
-    [string] $MakeNsis = (Join-Path $env:LOCALAPPDATA 'electron-builder\Cache\nsis\nsis-3.0.4.1\makensis.exe'),
+    [string] $MakeNsis,
     [switch] $LatestYml
 )
 
@@ -56,8 +59,18 @@ $OutDir = [IO.Path]::GetFullPath($OutDir)
 if (-not (Test-Path -LiteralPath (Join-Path $PlayerDir 'WareFlow.exe'))) {
     throw "There is no player build in $PlayerDir (WareFlow.exe is missing). Build it first: WareFlow > Build Windows player, or Unity.exe -batchmode -quit -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows."
 }
+# makensis: the one given, else an installed NSIS (Program Files), else electron-builder's cached 3.0.4
+if (-not $MakeNsis) {
+    $candidates = @(
+        (Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),
+        (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'),
+        (Join-Path $env:LOCALAPPDATA 'electron-builder\Cache\nsis\nsis-3.0.4.1\makensis.exe')
+    )
+    $MakeNsis = @($candidates | Where-Object { Test-Path -LiteralPath $_ })[0]
+    if (-not $MakeNsis) { $MakeNsis = $candidates[-1] }
+}
 if (-not (Test-Path -LiteralPath $MakeNsis)) {
-    throw "makensis.exe is not at $MakeNsis. electron-builder downloads NSIS there the first time it builds the original's installer (npm.cmd run desktop:win); or pass -MakeNsis with another NSIS 3."
+    throw "makensis.exe is not at $MakeNsis. Install NSIS 3 (winget install NSIS.NSIS), or electron-builder downloads NSIS 3.0.4 to its cache the first time it builds the original's installer (npm.cmd run desktop:win); or pass -MakeNsis with another NSIS 3."
 }
 
 # the version: GameVersion.cs's, unless given

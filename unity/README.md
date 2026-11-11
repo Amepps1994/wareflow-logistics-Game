@@ -264,7 +264,7 @@ pwsh unity/Steam/steam-selftest.ps1                                      # the s
 pwsh unity/Sim/test.ps1
 ```
 
-The .NET 9 SDK is all it needs. `pwsh unity/Sim/test.ps1 --filter LayoutTests` runs one class. The tests compare the
+The .NET 11 SDK is all it needs (the tests run on xUnit v3 through `dotnet test`). `pwsh unity/Sim/test.ps1 --filter LayoutTests` runs one class. The tests compare the
 C# simulation with the TypeScript game: the layouts, the maths, seven whole-game scenarios over up to three game days
 (every value of the game state at every snapshot), and four saved careers from 1.4.0 to 1.11.0 loaded and played on as
 a network of sites.
@@ -328,7 +328,7 @@ originals start copies of themselves):
 
 ```
 dotnet build unity/Sim/WareFlow.Sim.Tools -c Release
-$sim = "unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe"
+$sim = "unity/Sim/WareFlow.Sim.Tools/bin/Release/net11.0/wareflow-sim.exe"
 & $sim acceptance                                    # npm run sim:test: the opening's 19 checks, exit 1 on a failure
 & $sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json   # npm run sim:peaks: the 36-run suite and its gates
 & $sim soak 60                                       # npm run sim:soak

@@ -44,7 +44,7 @@ test('a pallet keeps its look wherever it goes, and a part-used one shows fewer 
     let last = 0;
     for (const f of [0.05, 0.25, 0.5, 0.75, 0.99]) {
       const part = loadOf(p.style, 0.3, f);
-      const shown = part.pieces === Infinity ? all : part.pieces;
+      const shown: number = part.pieces === Infinity ? all : part.pieces;
       assert.ok(shown >= 1 && shown <= all && shown >= last, `${p.sku} at ${f}: ${shown} of ${all}`);
       last = shown;
     }
