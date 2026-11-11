@@ -71,6 +71,8 @@ namespace WareFlow.Game
         readonly Dictionary<string, StaffCar> staffCars = new Dictionary<string, StaffCar>();
         Transform carRoot;
         string carSite;
+        /// <summary>The career the cars belong to: another one on the same site (a game loaded, a new game) starts the car park afresh.</summary>
+        GameState carState;
         /// <summary>How far a staff car at the gate lifts the entry barrier (WorldVehicleDetail's arm takes the larger of this and the simulation's).</summary>
         float carBarrier;
         /// <summary>The entry arm's lift for the staff's cars, eased towards carBarrier (0..1).</summary>
@@ -87,11 +89,14 @@ namespace WareFlow.Game
                 carRoot = new GameObject("Staff cars").transform;
                 carRoot.SetParent(transform, false);
             }
-            if (carSite != s.siteId)
+            // another site, or another career on this one (keyed by staff id, the last career's cars would otherwise stay
+            // and drive away from under the new one's people as it starts): every car where it should be, at once
+            if (carSite != s.siteId || carState != s)
             {
                 foreach (var c in staffCars.Values) if (c.root != null) Drop(c.root);
                 staffCars.Clear();
                 carSite = s.siteId;
+                carState = s;
             }
             double level = s.upgrades.Get(UpgradeId.carPark);
             double now = s.time;
