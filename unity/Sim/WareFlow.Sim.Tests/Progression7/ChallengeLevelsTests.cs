@@ -16,7 +16,9 @@ namespace WareFlow.Sim.Tests.Progression7
         [Fact(DisplayName = "two more challenges after the nine, at levels 5 and 8, opened by 14 and 17 stars")]
         public void TheTwo()
         {
-            Assert.Equal(new[] { "national-account", "flagship" }, Challenges.ALL.Skip(9).Select(c => c.id));
+            // after the nine of rounds 3 and 5, in unlock order with any other round's (the list is ordered by the stars it asks)
+            var ids = Challenges.ALL.Select(c => c.id).ToList();
+            Assert.True(ids.IndexOf("national-account") >= 9 && ids.IndexOf("flagship") > ids.IndexOf("national-account"), string.Join(", ", ids));
             var a = Challenges.ById("national-account");
             var b = Challenges.ById("flagship");
             Assert.Equal((5, 8), (a.level, b.level));

@@ -176,6 +176,27 @@ evidence in the [implementation log](implementation-log.md), section 14.
 | SITE-5 | A fifth site type (a port, airport or e-commerce fulfilment site) and new equipment (reach trucks, a pallet wrapper): left out, as they need world models from the rendering and models threads | open |
 
 
+## 3h. Round 7: levels and progression (2026-11-11)
+
+On branch `claude/project-thread-3tv72q` in `.worktrees\progression-7`, off main 76fd3ce (2.6.1): more levels, more
+to unlock and more to work towards. Report and pictures in [briefs/progression-7/README.md](../../briefs/progression-7/README.md);
+evidence in the [implementation log](implementation-log.md), section 15.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| LEVELS-10 | Network levels 5 to 10 (the national stage), levels 1 to 4 unchanged; several levels reached at once come up in one check | done |
+| TIER-5-6 | National (level 5) and Flagship (level 8) contracts at a distribution centre | done |
+| LEAGUE-PREMIER | The Premier Logistics League from level 6 | done |
+| FOCUS-2 | A second company focus in the research programme from level 7 | done |
+| OFFERS-4 | Four contract offers open at a time from level 9 | done |
+| PERKS-1 | Perks: a point with each level from 2, a board of fifteen in three rows | done |
+| CAREER-ROAD | The Goals tab's Career section (level card with pace, perk board, the road of all ten levels); level-up card and network menu read the same road | done |
+| CHALLENGE-3 | Two challenges for the national stage: National account and The flagship | done |
+| ACH-LEVELS | Five achievements: levels 6, 8 and 10, five perks, the Premier league | done |
+| PERKS-PLAY | A person plays a career past level 5 and says whether the perks and the national contracts feel right | open, needs a person |
+| ACH-LEVELS-STEAM | The five new achievement ids in Steamworks (with ACCRED-ACH) | open |
+
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |
