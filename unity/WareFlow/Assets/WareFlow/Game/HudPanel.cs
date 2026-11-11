@@ -31,7 +31,7 @@ namespace WareFlow.Game
             (HudTab.staff, "Staff", "Operators, dock checkers, gate clerks and sorters on each shift, and the site office"),
             (HudTab.upgrades, "Upgrades", "Grow the warehouse, build the sorting area, rent the site office, buy forklifts, docks and racks"),
             (HudTab.performance, "Performance", "Money, on-time record and where time went"),
-            (HudTab.goals, "Goals", "Career goals and their rewards"),
+            (HudTab.goals, "Goals", "Career levels, perks, goals and their rewards"),
             (HudTab.schedule, "Dock schedule", "Booked arrivals you can move to quieter quarter-hours"),
             (HudTab.company, "Company", "The company's accounts (a real business), the research programme, the trade league against rival firms, and your trophies"),
         };
@@ -446,10 +446,14 @@ namespace WareFlow.Game
             Set(HudTab.upgrades, upgrades, false);
             // a research project the company could start now, with none in hand (the Company tab)
             Set(HudTab.company, CompanyBadge(s), false);
-            // Goals carries its count in a grey pill after the label (NavTabs .count)
+            // Goals carries its count in a grey pill after the label (NavTabs .count), or the perk points waiting there in
+            // white on the darker green (round 7: HudCareer)
             var (_, goalsCount) = tabButtons[HudTab.goals];
             goalsCount.style.display = DisplayStyle.Flex;
-            goalsCount.text = $"{goals.done}/{goals.total}";
+            int perks = PerkBadge();
+            goalsCount.text = perks > 0 ? $"{perks} perk{(perks == 1 ? "" : "s")}" : $"{goals.done}/{goals.total}";
+            goalsCount.style.backgroundColor = perks > 0 ? Theme.Green700 : Theme.Ink100;
+            goalsCount.style.color = perks > 0 ? Color.white : Theme.Ink600;
         }
 
         // -------------------------------------------------------------------------------------------------------------

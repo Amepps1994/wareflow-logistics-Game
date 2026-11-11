@@ -866,8 +866,9 @@ namespace WareFlow.Game
         {
             List<OvMilestone> news = null;
             int level = net.progress.level;
-            if (level > seenLevel)
-                for (int l = seenLevel + 1; l <= level; l++) (news ??= new List<OvMilestone>()).Add(LevelMilestone(l));
+            // several levels at once (a career saved at the old top coming up to the national stage, round 7) make one card
+            if (level > seenLevel + 1) (news ??= new List<OvMilestone>()).Add(LevelsMilestone(seenLevel, level));
+            else if (level > seenLevel) (news ??= new List<OvMilestone>()).Add(LevelMilestone(level));
             seenLevel = level;
             // in network order, as the original's states
             foreach (var def in Sites.SITES)
@@ -878,7 +879,7 @@ namespace WareFlow.Game
                 if (seenSizes.TryGetValue(st.siteId, out var before))
                 {
                     // a site opened since is not a growth
-                    if (before > 0 && size > before) (news ??= new List<OvMilestone>()).Add(GrowthMilestone(st.siteId, size, st.docks.Count));
+                    if (before > 0 && size > before) (news ??= new List<OvMilestone>()).Add(GrowthMilestone(st.siteId, size, st.docks.Count, level));
                     if (before != size) seenSizes[st.siteId] = size;
                 }
                 else seenSizes[st.siteId] = size;
@@ -890,22 +891,24 @@ namespace WareFlow.Game
             RenderMilestone();
         }
 
-        /// <summary>What a new network level brings: growing a building, a site to open, new upgrades and new kinds of goods.</summary>
-        static OvMilestone LevelMilestone(int level)
+        /// <summary>
+        /// What a new network level brings, as the Goals tab's road lists it (round 7: Sim/UiModel/CareerViews.Unlocks, every
+        /// opening from sites and sizes to the league, the research and the perk point). The card's button opens the Goals
+        /// tab while a perk point waits there, the Upgrades tab otherwise.
+        /// </summary>
+        OvMilestone LevelMilestone(int level)
         {
             var def = Levels.LevelDef(level);
-            var lines = new List<string>();
-            foreach (var z in Warehouse.SIZES)
-                if (z.requiresLevel == level && z.size > 1)
-                    lines.Add($"Grow into a {z.name.ToLowerInvariant()} for {Warehouse.SizeNames(new[] { z.trucks[z.trucks.Length - 1] })} ({Js.S(z.requiresReputation)} reputation, {Format.FmtMoney(z.cost)})");
-            foreach (var site in Sites.SITES)
-                if (site.unlockLevel == level && site.openCost > 0)
-                    lines.Add($"{site.name} can open ({Js.S(site.minReputation)} reputation, {Format.FmtMoney(site.openCost)})");
-            var ups = Upgrades.UPGRADES.Filter(u => u.requiresLevel == level).Map(u => u.name.ToLowerInvariant());
-            if (ups.Count > 0) lines.Add($"New upgrades: {string.Join(" and ", ups)}");
-            // (the specialist clients' goods come with an accreditation, not with a level: Config/Accreditation)
-            var goods = Products.PRODUCTS.Filter(p => p.unlockLevel == level && !Accreditation.SPECIALIST_SKUS.Contains(p.sku)).Map(p => p.name.ToLowerInvariant());
-            if (goods.Count > 0) lines.Add($"Clients for {string.Join(", ", goods)}");
+            var lines = CareerViews.Unlocks(level);
+            // a long list is cut to its first lines and the perk point, which the button is for
+            const int MAX_LINES = 6;
+            if (lines.Count > MAX_LINES + 1)
+            {
+                var perk = lines[lines.Count - 1];
+                lines = lines.GetRange(0, MAX_LINES);
+                lines.Add(perk);
+            }
+            bool perks = PerkBadge() > 0;
             return new OvMilestone
             {
                 key = $"level:{level}",
@@ -913,13 +916,22 @@ namespace WareFlow.Game
                 eyebrow = "Network level up",
                 title = $"Level {level}: {def.name}",
                 lines = lines,
-                open = HudTab.upgrades,
-                openLabel = "Open Upgrades",
+                open = perks ? HudTab.goals : HudTab.upgrades,
+                openLabel = perks ? "Pick a perk" : "Open Upgrades",
             };
         }
 
         /// <summary>What growing a building brought.</summary>
-        static OvMilestone GrowthMilestone(string siteId, int size, int docks)
+        /// <summary>Several network levels reached at once: the last one's card, saying which came with it.</summary>
+        OvMilestone LevelsMilestone(int from, int to)
+        {
+            var m = LevelMilestone(to);
+            m.eyebrow = $"{to - from} network levels up";
+            m.lines.Insert(0, $"Levels {from + 1} to {to} came at once: the Goals tab shows what each opens, and their perk points wait there");
+            return m;
+        }
+
+        static OvMilestone GrowthMilestone(string siteId, int size, int docks, int level)
         {
             var def = Warehouse.SizeDef(size);
             return new OvMilestone
@@ -932,7 +944,8 @@ namespace WareFlow.Game
                 {
                     $"It takes {Warehouse.SizeNames(def.trucks)} now",
                     $"{docks} docks, with {def.adds.rackFaces} more rack line{(def.adds.rackFaces == 1 ? "" : "s")}",
-                    $"Contract offers up to {Contracts.TierDef(def.maxTier).label.ToLowerInvariant()} size",
+                    // (a distribution centre takes up to major contracts below network level 5, national and flagship ones after: Contracts.TopTier)
+                    $"Contract offers up to {Contracts.TierDef(Math.Min(def.maxTier, Math.Max(4, Contracts.TopTier(level)))).label.ToLowerInvariant()} size",
                     "The new door needs a dock checker on each shift (Staff tab)",
                 },
                 open = HudTab.staff,
@@ -1447,9 +1460,13 @@ namespace WareFlow.Game
             return m;
         }
 
-        /// <summary>Every goal by chapter, done or not, and the achievements under them (the original GoalsDialog: the G key, the Overview's goals, a goal's notice).</summary>
+        /// <summary>
+        /// The career's level, perks and road (round 7: HudCareer), then every goal by chapter, done or not, and the
+        /// achievements under them (the original GoalsDialog: the G key, the Overview's goals, a goal's notice).
+        /// </summary>
         void GoalsPage(VisualElement c)
         {
+            CareerSections(c, runner.Net.Active.state);
             var v = GoalViews.View(runner.Net.States, runner.Net.progress);
             string carried = v.carried > 0
                 ? $" {(v.carried == 1 ? "One goal was" : $"{v.carried} goals were")} already met when this career first loaded with goals, so {(v.carried == 1 ? "it counts" : "they count")} as done without a reward."
@@ -1489,7 +1506,7 @@ namespace WareFlow.Game
                         why.style.marginTop = 2;
                         text.Add(why);
                     }
-                    var detail = StyleOv.T(g.detail, Theme.FsMeta, Theme.Ink600);
+                    var detail = StyleOv.T(CareerViews.GoalDetail(g), Theme.FsMeta, Theme.Ink600);
                     detail.style.marginTop = 2;
                     text.Add(detail);
                     if (!string.IsNullOrEmpty(g.progress)) text.Add(GoalMeter(g));
