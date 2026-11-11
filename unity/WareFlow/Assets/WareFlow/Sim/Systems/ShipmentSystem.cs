@@ -57,7 +57,8 @@ namespace WareFlow.Sim.Systems
                 int planned = s.shipments.CountWhere(o => o.plannedDock == d.id && o.type == ShipmentType.outbound && (o.status == ShipmentStatus.orderConfirmed || o.status == ShipmentStatus.picked));
                 double busy = !string.IsNullOrEmpty(d.truckId) ? 0.6 : 0;
                 double offline = d.status == DockStatus.offline ? 5 : 0;
-                double score = planned + busy + offline + d.number * 0.01;
+                // (round 7: an express door stages the hot loads: ExpressDoor)
+                double score = planned + busy + offline + d.number * 0.01 + ExpressDoor.PlanScore(d, sh);
                 if (score < bestScore)
                 {
                     bestScore = score;

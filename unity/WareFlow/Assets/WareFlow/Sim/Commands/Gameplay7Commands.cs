@@ -26,5 +26,17 @@ namespace WareFlow.Sim.Commands
                 ? $"{c.client}: an order that leaves short is followed by a back order for the rest ({Format.FmtMoney(Config.BACK_ORDER.fee)} a second truck)."
                 : $"{c.client}: an order that leaves short ships what is ready, and the rest is dropped.");
         }
+
+        /// <summary>Keep a door for express and rush orders, or not (Systems/ExpressDoor).</summary>
+        public CommandResult SetExpressDoor(string dockId, bool on)
+        {
+            var s = S();
+            string why = ExpressDoor.Set(s, dockId, on);
+            if (why != null) return Fail(why);
+            string name = Layout.Site.DockName(s.docks[dockId]);
+            return Ok(on
+                ? $"{name} is kept for express and rush orders: other trucks use it only while none is due within {Js.S(Config.EXPRESS_DOOR.lookaheadMinutes)} min."
+                : $"{name} takes any truck again.");
+        }
     }
 }

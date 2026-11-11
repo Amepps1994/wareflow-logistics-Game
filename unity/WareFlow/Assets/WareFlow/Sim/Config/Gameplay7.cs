@@ -52,4 +52,23 @@ namespace WareFlow.Sim.Config
         /// <summary>The share of a short order's usual reputation loss it costs when the rest follows as a back order.</summary>
         public const double partialShare = 0.5;
     }
+
+    /// <summary>
+    /// An express door (Systems/ExpressDoor), the dock panel's choice for a door that loads orders. Yards keep a door for
+    /// their hot loads, so the same-day and express trucks never queue behind a slow load: the yard autopilot sends express
+    /// and rush orders and the trucks the player has prioritised there first, and lets any other truck have it only while
+    /// none of those is in the yard or due at the gate within `lookaheadMinutes`. Their orders are staged at it too. The
+    /// player's own door orders are not held to it.
+    /// </summary>
+    public static class EXPRESS_DOOR
+    {
+        /// <summary>How far ahead (game minutes) the yard looks for an express or rush order's truck before it lets another truck use the door.</summary>
+        public const double lookaheadMinutes = 40;
+        /// <summary>
+        /// Choosing where an order is staged (ShipmentSystem.ChoosePlannedDock, lower is better): an express or rush order
+        /// counts an express door this much better, any other order this much worse.
+        /// </summary>
+        public const double planFor = 10;
+        public const double planAgainst = 3;
+    }
 }

@@ -1446,6 +1446,9 @@ namespace WareFlow.Game
                 FloorUi.Hint(use, "The yard autopilot respects this. Your own assignments can still use any dock." + (sortingArea ? " A conveyor (Actions below) carries this door’s deliveries straight to the sorting area." : ""));
             }
 
+            // round 7: keep it for express and rush orders (HudGameplay7)
+            ExpressDoorBlock(c, s, d);
+
             var queue = Ui.Section(c, "Queue", d.queue.Count > 0 ? $"{d.queue.Count} waiting" : "empty");
             if (d.queue.Count == 0) FloorUi.Sub(queue, "No trucks queued for this dock.");
             for (int i = 0; i < d.queue.Count; i++)

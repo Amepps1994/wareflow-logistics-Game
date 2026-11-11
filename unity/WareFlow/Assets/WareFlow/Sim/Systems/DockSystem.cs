@@ -530,6 +530,8 @@ namespace WareFlow.Sim.Systems
                 var sh = s.shipments[t.shipmentId];
                 if (t.direction == TruckDirection.outbound && sh != null && sh.@short > 0 && readyWaiting && !ReadyToLoad(s, t) && s.time < Helpers.LeaveBy(sh)) continue;
                 var fits = free.Filter(d => ModeFits(d, t));
+                // round 7: an express door goes to the hot loads first, and to nobody else while one is due (ExpressDoor)
+                fits = ExpressDoor.Fits(s, fits, t);
                 if (t.direction == TruckDirection.inbound)
                 {
                     bool @short = outboundWaiting && t.cargo.Count > 0 && StorageRoom(ctx, t) < t.cargo.Count;
@@ -543,7 +545,8 @@ namespace WareFlow.Sim.Systems
                 if (mods.planned && sh != null)
                 {
                     var planned = sh.plannedDock != null ? fits.FindFirst(d => d.id == sh.plannedDock) : null;
-                    if (planned != null) dock = planned;
+                    // (an express order's truck takes the express door it was given first over its staging door)
+                    if (planned != null && !(ExpressDoor.Kept(dock) && !ExpressDoor.Kept(planned) && ExpressDoor.Urgent(s, t))) dock = planned;
                 }
                 t.assignedDock = dock.id;
                 if (dock.truckId != null) dock.queue.Add(t.id);

@@ -49,6 +49,17 @@ namespace WareFlow.Sim.UiModel
         public bool listed;
     }
 
+    /// <summary>A dock panel's express door switch (Systems/ExpressDoor).</summary>
+    public sealed class ExpressDoorView
+    {
+        public bool on;
+        /// <summary>The line beside the switch, and the hint under it.</summary>
+        public string text;
+        public string hint;
+        /// <summary>An express or rush order's truck due within the look-ahead (others are kept off it now).</summary>
+        public bool due;
+    }
+
     /// <summary>Round 7's views (Config/Gameplay7) for the HUD.</summary>
     public static class Gameplay7Views
     {
@@ -67,6 +78,21 @@ namespace WareFlow.Sim.UiModel
             double left = Helpers.LeaveBy(sh) - s.time;
             if (left <= PROMISE.offerWithin * MIN) return true;
             return left <= PROMISE.heldWithin * MIN && OrderViews.Lines(s, sh).hold != null;
+        }
+
+        /// <summary>A dock panel's express door line (Systems/ExpressDoor); null for a door that cannot be one (it does not load orders).</summary>
+        public static ExpressDoorView Express(GameState s, Dock d)
+        {
+            if (!ExpressDoor.Eligible(d)) return null;
+            bool on = ExpressDoor.Kept(d);
+            bool due = on && ExpressDoor.UrgentDue(s);
+            return new ExpressDoorView
+            {
+                on = on,
+                due = due,
+                text = on ? (due ? "Express door: kept clear, an express or rush truck is due" : "Express door: open to any truck until an express or rush one is due") : "Express door: off",
+                hint = $"An express door goes to express and rush orders and the trucks you prioritise before any other door, and their orders are staged at it. Other trucks use it last, and not at all while one of those is in the yard or due within {Js.S(EXPRESS_DOOR.lookaheadMinutes)} min. Your own door orders can still use it.",
+            };
         }
 
         /// <summary>A client card's back orders line (Systems/BackOrders); null for a client not under contract here.</summary>

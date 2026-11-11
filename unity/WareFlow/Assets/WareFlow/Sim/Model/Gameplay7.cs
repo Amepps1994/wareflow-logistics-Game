@@ -33,6 +33,12 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? backOrders;
     }
 
+    public sealed partial class Dock
+    {
+        /// <summary>Kept for express and rush orders (Config.EXPRESS_DOOR, Systems/ExpressDoor); missing on every other door.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? express;
+    }
+
     /// <summary>A later time agreed with a customer for one order (Config.PROMISE).</summary>
     public sealed class AgreedTime
     {

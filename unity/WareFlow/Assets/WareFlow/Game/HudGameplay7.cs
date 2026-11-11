@@ -39,6 +39,24 @@ namespace WareFlow.Game
             c.Add(row);
         }
 
+        /// <summary>A dock panel's express door switch (Systems/ExpressDoor), for a door that loads orders.</summary>
+        void ExpressDoorBlock(VisualElement c, GameState s, Dock d)
+        {
+            var v = Gameplay7Views.Express(s, d);
+            if (v == null) return;
+            var cmd = runner.Commands;
+            string id = d.id;
+            var sec = Ui.Section(c, "Express door", v.on ? (v.due ? "kept clear" : "on") : "off");
+            var row = Ui.Row(8);
+            row.style.marginTop = 4;
+            var text = StylePa.Text(v.text, Theme.FsCaption, v.on ? Theme.Blue700 : Theme.Ink500, v.on ? 700 : 500, false);
+            bool on = v.on;
+            var toggle = StylePa.Switch(on, () => Ping(cmd.SetExpressDoor(id, !on)), "Keep for express and rush orders");
+            Ui.Kids(row, Ui.Grow(text), toggle);
+            sec.Add(row);
+            FloorUi.Hint(sec, v.hint, 6);
+        }
+
         /// <summary>A client card's back orders switch (Systems/BackOrders), under its key account line.</summary>
         void BackOrderLine(VisualElement box, string contractId)
         {
