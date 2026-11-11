@@ -65,6 +65,17 @@ namespace WareFlow.Sim.Config
         /// <summary>How far ahead (game minutes) the yard looks for an express or rush order's truck before it lets another truck use the door.</summary>
         public const double lookaheadMinutes = 40;
         /// <summary>
+        /// A yard backed up this far (trucks waiting for a door, at the gate or in staging) opens an express door to any
+        /// truck (still last): a yard manager does not keep a door empty while the queue grows, which would hold the hot loads
+        /// up at the gate too. Old careers run with every round 7 choice on showed small sites jamming without it.
+        /// </summary>
+        public const int openToQueue = 3;
+        /// <summary>
+        /// Doors that load orders a site needs before it can keep one for express: with fewer, the other trucks would be left
+        /// too few (old careers at two-door hubs, run with an express door, lost a third of their reputation to late orders).
+        /// </summary>
+        public const int minDoors = 3;
+        /// <summary>
         /// Choosing where an order is staged (ShipmentSystem.ChoosePlannedDock, lower is better): an express or rush order
         /// counts an express door this much better, any other order this much worse.
         /// </summary>

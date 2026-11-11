@@ -72,6 +72,12 @@ namespace WareFlow.Sim.Tests.Gameplay7
             // a truck the player prioritised counts as one
             t.priority = true;
             Assert.Equal(express, ExpressDoor.Fits(h.s, new List<Dock>(docks), t)[0]);
+            // a queue of EXPRESS_DOOR.openToQueue trucks waiting for a door opens it to any truck (still last)
+            t.priority = false;
+            var queued = Enumerable.Range(0, EXPRESS_DOOR.openToQueue).Select(i => h.s.trucks[Order(h, c, Priority.standard, 5).truckId]).ToList();
+            foreach (var q in queued) { q.status = TruckStatus.queued; q.assignedDock = null; }
+            Assert.Equal(express, ExpressDoor.Fits(h.s, new List<Dock>(docks), t).Last());
+            foreach (var q in queued) q.status = TruckStatus.scheduled;
             // an express truck due beyond the look-ahead does not keep it yet
             h.s.trucks[rush.truckId].eta = h.s.time + (EXPRESS_DOOR.lookaheadMinutes + 20) * MIN;
             t.priority = false;
@@ -95,20 +101,48 @@ namespace WareFlow.Sim.Tests.Gameplay7
         {
             var (h, c) = Game();
             h.s.settings.autopilot = true;
-            var express = h.s.docks.Values.Where(x => ExpressDoor.Eligible(x)).OrderBy(x => x.number).First();
+            // a door with nothing at it or booked for it (the opening's trucks hold the others)
+            var express = h.s.docks.Values.Where(x => ExpressDoor.Eligible(x) && x.truckId == null && x.queue.Count == 0).OrderBy(x => x.number).Last();
             h.cmd.SetExpressDoor(express.id, true);
-            var standards = Enumerable.Range(0, 4).Select(i => Order(h, c, Priority.standard, 2 + i)).ToList();
+            // (two standard trucks: fewer than EXPRESS_DOOR.openToQueue ever wait, so the door stays kept)
+            var standards = Enumerable.Range(0, 2).Select(i => Order(h, c, Priority.standard, 2 + i)).ToList();
             var e = Order(h, c, Priority.express, 20);
             var et = h.s.trucks[e.truckId];
-            var onExpress = new HashSet<string>();
+            // every truck the express door was given, with the yard's queue then; and the express door when the express truck got its door
+            var given = new List<(string truck, int queue)>();
+            string last = null;
+            bool keptFree = false;
             h.Run(90 * MIN, () =>
             {
                 var d = h.s.docks[express.id];
-                if (d.truckId != null) onExpress.Add(d.truckId);
+                if (d.truckId != null && d.truckId != last) given.Add((d.truckId, ExpressDoor.Queue(h.s)));
+                last = d.truckId;
+                if (et.assignedDock == null) keptFree = d.truckId == null;
                 return et.assignedDock != null;
             });
-            Assert.Equal(express.id, et.assignedDock);
-            Assert.DoesNotContain(onExpress, id => standards.Any(o => o.truckId == id));
+            Assert.NotNull(et.assignedDock);
+            // a truck other than an urgent one had the express door only with the yard backed up
+            foreach (var (truck, queue) in given)
+                if (truck != et.id && !ExpressDoor.Urgent(h.s, h.s.trucks[truck] ?? et)) Assert.True(queue >= EXPRESS_DOOR.openToQueue - 1, $"{truck} given the express door with {queue} waiting");
+            // and the express truck took it whenever it stood free
+            if (keptFree) Assert.Equal(express.id, et.assignedDock);
+        }
+
+        [Fact(DisplayName = "a site needs three doors that load orders to keep one for express")]
+        public void ThreeDoors()
+        {
+            var (h, _) = Game();
+            var docks = h.s.docks.Values.Where(ExpressDoor.Eligible).ToList();
+            Assert.True(docks.Count >= EXPRESS_DOOR.minDoors);
+            // all but two to receiving only
+            foreach (var d in docks.Skip(2)) h.cmd.SetDockMode(d.id, DockMode.inbound);
+            Assert.Equal(2, ExpressDoor.OrderDoors(h.s));
+            var r = h.cmd.SetExpressDoor(docks[0].id, true);
+            Assert.False(r.ok);
+            Assert.Contains("takes 3 or more", r.message);
+            var v = Gameplay7Views.Express(h.s, docks[0]);
+            Assert.False(v.can);
+            Assert.Contains("needs 3", v.text);
         }
 
         [Fact(DisplayName = "saved and loaded, an express door stays one; a game without one saves no such field")]

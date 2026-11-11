@@ -67,6 +67,7 @@ namespace WareFlow.Game
             var text = StylePa.Text(v.text, Theme.FsCaption, v.on ? Theme.Blue700 : Theme.Ink500, v.on ? 700 : 500, false);
             bool on = v.on;
             var toggle = StylePa.Switch(on, () => Ping(cmd.SetExpressDoor(id, !on)), "Keep for express and rush orders");
+            toggle.SetEnabled(v.can);
             Ui.Kids(row, Ui.Grow(text), toggle);
             sec.Add(row);
             FloorUi.Hint(sec, v.hint, 6);

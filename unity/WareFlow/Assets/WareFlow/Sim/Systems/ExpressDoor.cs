@@ -7,8 +7,8 @@ namespace WareFlow.Sim.Systems
     /// <summary>
     /// An express door (round 7, Config.EXPRESS_DOOR): a door that loads orders, kept for the hot loads. The yard autopilot
     /// (DockSystem.YardAutopilot) gives it to an express or rush order's truck, or one the player prioritised, ahead of any
-    /// other door; another truck may have it only while none of those waits in the yard or is due at the gate within
-    /// EXPRESS_DOOR.lookaheadMinutes. Orders are staged by it the same way (ShipmentSystem.ChoosePlannedDock). The player's own
+    /// other door; another truck may have it last, and only while none of those waits in the yard or is due at the gate
+    /// within EXPRESS_DOOR.lookaheadMinutes, or once EXPRESS_DOOR.openToQueue trucks wait for a door. Orders are staged by it the same way (ShipmentSystem.ChoosePlannedDock). The player's own
     /// door orders are not held to it. A site with no express door plays as before.
     /// </summary>
     public static class ExpressDoor
@@ -17,6 +17,14 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>Can this door be an express door: one that loads orders (not a delivery-only or conveyor door, nor a hub's north door)?</summary>
         public static bool Eligible(Dock d) => d != null && d.conveyor == null && d.side != DockSide.north && d.mode != DockMode.inbound;
+
+        /// <summary>Doors at the site that could be express doors (they load orders).</summary>
+        public static int OrderDoors(GameState s)
+        {
+            int n = 0;
+            foreach (var x in s.docks.ValuesInPlace) if (Eligible(x)) n++;
+            return n;
+        }
 
         /// <summary>Is it kept for express and rush orders now?</summary>
         public static bool Kept(Dock d) => d?.express == true && Eligible(d);
@@ -64,8 +72,17 @@ namespace WareFlow.Sim.Systems
                 kept.AddRange(others);
                 return kept;
             }
-            if (!UrgentDue(s)) others.AddRange(kept);
+            if (!UrgentDue(s) || Queue(s) >= EXPRESS_DOOR.openToQueue) others.AddRange(kept);
             return others;
+        }
+
+        /// <summary>Trucks waiting for a door: queued in staging or on a hub's dock lane, or at the gate with none given.</summary>
+        public static int Queue(GameState s)
+        {
+            int n = 0;
+            foreach (var t in s.trucks.ValuesInPlace)
+                if (t.status == TruckStatus.queued || (t.status == TruckStatus.waitingAtGate && string.IsNullOrEmpty(t.assignedDock))) n++;
+            return n;
         }
 
         /// <summary>What an express door adds to a door's score for staging an order there (ShipmentSystem.ChoosePlannedDock; lower is better).</summary>
@@ -80,6 +97,9 @@ namespace WareFlow.Sim.Systems
                 return d.conveyor != null || d.side == DockSide.north
                     ? $"{Layout.Site.DockName(d)} takes deliveries only: an express door loads orders."
                     : $"{Layout.Site.DockName(d)} only receives: set it to Outbound or Both first.";
+            int doors = 0;
+            foreach (var x in s.docks.ValuesInPlace) if (Eligible(x)) doors++;
+            if (on && doors < EXPRESS_DOOR.minDoors) return $"With {doors} doors that load orders, keeping one for express would leave the other trucks too few: it takes {EXPRESS_DOOR.minDoors} or more.";
             d.express = on ? true : (bool?)null;
             return null;
         }

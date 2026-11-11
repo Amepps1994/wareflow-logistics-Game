@@ -58,6 +58,8 @@ namespace WareFlow.Sim.UiModel
         public string hint;
         /// <summary>An express or rush order's truck due within the look-ahead (others are kept off it now).</summary>
         public bool due;
+        /// <summary>Can it be switched on here (enough doors that load orders), or off when it is on.</summary>
+        public bool can;
     }
 
     /// <summary>A forklift panel's work role (Systems/ForkliftRoles): the choice and what it means at the site now.</summary>
@@ -121,12 +123,14 @@ namespace WareFlow.Sim.UiModel
             if (!ExpressDoor.Eligible(d)) return null;
             bool on = ExpressDoor.Kept(d);
             bool due = on && ExpressDoor.UrgentDue(s);
+            bool enough = ExpressDoor.OrderDoors(s) >= EXPRESS_DOOR.minDoors;
             return new ExpressDoorView
             {
                 on = on,
                 due = due,
-                text = on ? (due ? "Express door: kept clear, an express or rush truck is due" : "Express door: open to any truck until an express or rush one is due") : "Express door: off",
-                hint = $"An express door goes to express and rush orders and the trucks you prioritise before any other door, and their orders are staged at it. Other trucks use it last, and not at all while one of those is in the yard or due within {Js.S(EXPRESS_DOOR.lookaheadMinutes)} min. Your own door orders can still use it.",
+                can = on || enough,
+                text = on ? (due ? "Express door: kept clear, an express or rush truck is due" : "Express door: open to any truck until an express or rush one is due") : enough ? "Express door: off" : $"Express door: needs {EXPRESS_DOOR.minDoors} doors that load orders",
+                hint = $"An express door goes to express and rush orders and the trucks you prioritise before any other door, and their orders are staged at it. Other trucks use it last, and not at all while one of those is in the yard or due within {Js.S(EXPRESS_DOOR.lookaheadMinutes)} min, unless {EXPRESS_DOOR.openToQueue} or more trucks are waiting for a door. Your own door orders can still use it. A site needs {EXPRESS_DOOR.minDoors} or more doors that load orders to keep one.",
             };
         }
 
