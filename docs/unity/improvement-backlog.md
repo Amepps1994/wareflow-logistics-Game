@@ -157,6 +157,24 @@ Report and pictures in [briefs/elements-3/README.md](../../briefs/elements-3/REA
 | CHALLENGE-PLAY | A person plays the six challenges and says whether the stars feel fair (the targets come from bots) | open, needs a person |
 | LEAGUE-ACH | Steam achievements for the league, the awards and the challenges, once there is a Steam App ID | open |
 
+## 3g. Round 5: new features (2026-11-10)
+
+On branch `claude/project-thread-hblbs0` in `.worktrees\features-5`, off main 6a746dc (2.5.0): features that grow the
+game, chosen by research. Report and pictures in [briefs/features-5/README.md](../../briefs/features-5/README.md);
+evidence in the [implementation log](implementation-log.md), section 14.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| ACCRED-1 | Accreditations and audits: ISO 9001, BRCGS, TAPA, GDP and ADR earned site by site in a graded audit (announced or unannounced), certificates that renew and lapse, a Company tab card each | done |
+| SPECIALIST-1 | Five specialist clients and goods, offered only at accredited sites at specialist rates; trades' premiums at certified sites | done |
+| ACH-COMPANY | Thirteen company achievements (research, league, trophies, accreditations, specialist clients, key accounts, courses) | done |
+| HANDBOOK-1 | The Handbook in the help dialog: thirteen pages, figures from the game's configuration | done |
+| ADVISOR-1 | First-time advisor tips for the newer systems, once each on the computer, switchable | done |
+| CHALLENGE-2 | Three more challenges: Audit day (scored on the grade), The pharma contract, Dangerous goods | done |
+| ACCRED-PLAY | A person books audits in a running career and says whether the fees, the findings and the grades feel fair | open, needs a person |
+| ACCRED-ACH | The 13 new achievement ids in Steamworks (with LEAGUE-ACH) | open |
+| SITE-5 | A fifth site type (a port, airport or e-commerce fulfilment site) and new equipment (reach trucks, a pallet wrapper): left out, as they need world models from the rendering and models threads | open |
+
 
 ## 4. Next stages (recommended order, after stage 2)
 

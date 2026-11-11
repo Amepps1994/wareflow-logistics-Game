@@ -44,7 +44,7 @@ do. A staff car park and a breakroom look after them.
 season before Christmas, with its own report. Book arrivals in the Dock schedule, ask clients for off-peak
 deliveries, and service the forklifts before they break down.
 
-**Play at your pace.** A ten-step guided first shift; 18 career goals with cash rewards and 30 achievements to earn
+**Play at your pace.** A ten-step guided first shift; 18 career goals with cash rewards and 43 achievements to earn
 in the game; decisions for rush orders, breakdowns and damaged pallets; pause and 1× to 8× speed, with optional pauses
 for decisions and while you read; a day report at midnight; three save slots with export and import.
 
@@ -57,7 +57,7 @@ for decisions and while you read; a day report at midnight; three save slots wit
 - Staff in three shifts with traits, experience and training
 - Weather, day and night, and a peak season every year
 - A cause for every delay, the Operations view, a traffic heat map and a day report that names the one worth fixing
-- A guided first shift, 18 goals, 30 in-game achievements and events that ask for a decision
+- A guided first shift, 18 goals, 43 in-game achievements and events that ask for a decision
 - Four graphics presets, AMD FSR 1 upscaling, a frame-rate limit, interface sizes from 90 % to 150 %, fullscreen or windowed
 - High contrast, reduced motion, camera speed, pause while reading, and every single-key shortcut movable
 - Plays offline; saves on your PC (three slots, export and import)
@@ -117,7 +117,7 @@ controller support.
 - **Languages?** English only.
 - **Graphics settings?** Ultra, High, Balanced and Low; AMD FSR 1 upscaling with a render scale and sharpening; a
   frame-rate limit of 60 or 30; day and night, and the weather, on or off; interface size from 90 % to 150 %.
-- **Achievements?** 30, kept in the game on the Goals page. They are not Steam achievements. (Change this only once
+- **Achievements?** 43, kept in the game on the Goals page. They are not Steam achievements. (Change this only once
   they are.)
 - **Controller, Steam overlay, Mac or Linux?** Not in this version.
 - **Something went wrong?** Settings → Advanced → Problem report saves a zip of the game's log, version and settings

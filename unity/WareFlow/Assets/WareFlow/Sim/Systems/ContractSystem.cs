@@ -342,7 +342,8 @@ namespace WareFlow.Sim.Systems
             var taken = new HashSet<string>();
             foreach (var c in s.contracts.active.ValuesInPlace) if (c.status == ContractStatus.active) taken.Add(c.client);
             foreach (var o in s.contracts.offers) taken.Add(o.client);
-            var pool = Clients.CLIENTS.Filter(c => c.minLevel <= level && !taken.Contains(c.name) && !Away(s, c.name) && c.skus.Any(k => Products.Product(k).unlockLevel <= level));
+            // (a specialist client offers only where its accreditation is held: AccreditationSystem.Opens)
+            var pool = Clients.CLIENTS.Filter(c => c.minLevel <= level && !taken.Contains(c.name) && !Away(s, c.name) && c.skus.Any(k => Products.Product(k).unlockLevel <= level) && AccreditationSystem.Opens(s, c));
             if (pool.Count == 0) return null;
             // the site's specialities come up more often
             double Weight(ClientDef c)
@@ -361,7 +362,7 @@ namespace WareFlow.Sim.Systems
             var terms = BuildTerms(s, tier, client, 1);
             // the real business prices it as a fixed daily charge plus a rate per pallet, at its price list and the client's credit
             if (Business.On(s)) BusinessSystem.PriceTerms(s, terms, client.name);
-            return new ContractOffer
+            var offer = new ContractOffer
             {
                 id = $"OF-{++book.offerSeq}",
                 client = client.name,
@@ -373,6 +374,9 @@ namespace WareFlow.Sim.Systems
                 expiresAt = s.time + Minutes(Rng.Rand(s, OFFERS.expires[0], OFFERS.expires[1])),
                 renewalOf = null,
             };
+            // a certified site's premium, or a specialist client's rate (no change at a site with no certificate)
+            AccreditationSystem.Price(s, offer);
+            return offer;
         }
 
         static ContractOffer RenewalOffer(GameState s, Contract c)
@@ -687,7 +691,8 @@ namespace WareFlow.Sim.Systems
                 if (!c.renewalOffered && s.time >= c.endsAt - Minutes(RENEWAL.lead))
                 {
                     c.renewalOffered = true;
-                    if (c.warnedAt < 0 && !BelowService(c))
+                    // (a specialist client renews only while the site still holds its accreditation: AccreditationSystem.Renews)
+                    if (c.warnedAt < 0 && !BelowService(c) && AccreditationSystem.Renews(ctx, c))
                     {
                         var renewal = RenewalOffer(s, c);
                         book.offers.Add(renewal);
