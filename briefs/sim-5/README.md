@@ -116,7 +116,8 @@ far one changed tick carries over 25 days than about either.
 
 ## Checks
 
-- Unit tests: (filled in below).
+- Unit tests at the tip: 1,300 passed, 0 failed, 25 skipped (1,325). Main 6a746dc: 1,276 passed, 0 failed, 25 skipped (1,301).
+  The 24 new tests are this round's.
 - New tests: `unity/Sim/WareFlow.Sim.Tests/Sim5/StockControlTests.cs` (24): goods in against the advice note, counted
   at the door or left for the sort scan, returns loads and their grading, cycle counts (booked in quiet moments, at most
   three an hour, one at a time, off with the switch), the immediate recount of a flagged variance, record accuracy,
@@ -135,8 +136,9 @@ far one changed tick carries over 25 days than about either.
 - Player: the Windows player built (183 MB, 0 errors, 0 warnings, commit ea9863e, the sim as it is now), its smoke run
   wrote its picture with 0 errors logged, and the save check passed 5 of 5.
 - Not checked: a person playing it; a frame-rate bench (nothing new is drawn in the world, only panel text and a card).
-- Four existing tests switch the cycle counts off in their set-up (039f3b5): the pre-use check test and three ported
-  staff tests expect the forklifts idle or the walkway clear at a moment a quiet site now spends counting. The ported
+- Six existing tests switch the cycle counts off in their set-up (039f3b5 and the commit after it): the pre-use check
+  test, three ported staff tests and two ported forklift tests (the idle fleet, a holding forklift at the shift change)
+  expect the forklifts idle or the walkway clear at a moment a quiet site now spends counting. The ported
   "mismatch left as it was" test now checks the system's free recount instead of a paid one.
 
 ## Open questions for Andrew
