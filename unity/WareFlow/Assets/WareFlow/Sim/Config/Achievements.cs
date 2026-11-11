@@ -200,7 +200,7 @@ namespace WareFlow.Sim.Config
             // the company (round 5): research, the trade league, accreditations, clients and people (CompanyFacts)
             A("research-first", AchievementGroup.company, "Research and development", "Finish a research project.", f => CompanyFacts.Researched(f) >= 1),
             A("research-focus", AchievementGroup.company, "A company with a focus", "Finish a company focus in the research programme.", f => CompanyFacts.FocusDone(f)),
-            A("research-ten", AchievementGroup.company, "Fully researched", "Finish ten research projects, the most one company can.", f => CompanyFacts.Researched(f) >= 10),
+            A("research-ten", AchievementGroup.company, "Fully researched", "Finish ten research projects.", f => CompanyFacts.Researched(f) >= 10),
             A("league-win", AchievementGroup.company, "Top of the table", "Win a month of the trade league.", f => CompanyFacts.Trophies(f, true) >= 1),
             A("league-national", AchievementGroup.company, "The big league", "Play a month in the National Logistics League.", f => CompanyFacts.National(f)),
             A("trade-award", AchievementGroup.company, "Award winner", "Win one of the quarterly trade awards.", f => CompanyFacts.Trophies(f, false) >= 1),

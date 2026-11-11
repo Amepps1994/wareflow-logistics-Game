@@ -49,8 +49,14 @@ namespace WareFlow.Sim.Systems
         // What the other systems ask
         // -------------------------------------------------------------------------------------------------------------
 
-        /// <summary>Off work on a sick call (their shift runs without them, or with an agency temp in their place).</summary>
-        public static bool Away(GameState s, StaffMember m) => (m.offUntil ?? -1) > s.time;
+        /// <summary>
+        /// Away from work now: off sick (their shift runs without them, or with an agency temp in their place), or on the
+        /// shift a rest day or a course takes (from offFrom, its start: they work the rest of the shift they are on).
+        /// </summary>
+        public static bool Away(GameState s, StaffMember m) => (m.offUntil ?? -1) > s.time && (m.offFrom ?? double.NegativeInfinity) <= s.time;
+
+        /// <summary>Away now, or with a shift off booked (a rest day or a course still to come).</summary>
+        public static bool OffBooked(GameState s, StaffMember m) => (m.offUntil ?? -1) > s.time;
 
         /// <summary>Agency temps standing in on a shift in a role for sick calls now.</summary>
         public static int CoverExtra(GameState s, ShiftId shift, StaffRole role)
@@ -313,7 +319,7 @@ namespace WareFlow.Sim.Systems
                 case EventKind.sickCall:
                 {
                     var crew = StaffSystem.Members(s).Filter(m => m.shift == w.shift && StaffRoles.IsFloor(m.role) && !m.dismissed && m.agency != true && m.status == StaffStatus.offsite
-                        && !Away(s, m) && !SafetySystem.Injured(s, m));
+                        && !OffBooked(s, m) && !SafetySystem.Injured(s, m));
                     if (crew.Count == 0) return null;
                     crew.StableSort((a, b) => string.CompareOrdinal(a.id, b.id));
                     int n = crew.Count >= WARN.sickTwoFrom && Roll(s.seed, w.day, 6) < 0.5 ? 2 : 1;
@@ -327,6 +333,7 @@ namespace WareFlow.Sim.Systems
                     foreach (var m in sick)
                     {
                         m.offUntil = w.until;
+                        m.offFrom = null;
                         m.off = StaffOff.sick;
                     }
                     w.staffIds = sick.Map(m => m.id);
@@ -532,6 +539,7 @@ namespace WareFlow.Sim.Systems
                         var m = s.staff?[id];
                         if (m == null || Away(s, m)) continue;
                         m.offUntil = null;
+                        m.offFrom = null;
                         m.off = null;
                     }
                     break;

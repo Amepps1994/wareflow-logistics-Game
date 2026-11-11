@@ -68,6 +68,7 @@ namespace WareFlow.Sim.UiModel
                 v.raiseHint = $"About ${Js.S(perDay)} a day more; it takes longer to wear them down again";
             }
             if (WarningSystem.Away(s, m) && m.off == StaffOff.rest) v.restText = $"On a rest day until {MoraleSystem.When(s, m.offUntil.Value)}.";
+            else if (WarningSystem.OffBooked(s, m) && m.off == StaffOff.rest && m.offFrom != null) v.restText = $"A rest day booked: the shift from {MoraleSystem.When(s, m.offFrom.Value)} off.";
             return v;
         }
     }

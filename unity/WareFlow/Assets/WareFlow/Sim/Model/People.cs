@@ -207,6 +207,11 @@ namespace WareFlow.Sim
         /// <summary>Away from work until this sim time (their shift runs without them), and why: off sick (WarningSystem) or a rest day (MoraleSystem).</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? offUntil;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public StaffOff? off;
+        /// <summary>
+        /// When a rest day (MoraleSystem) or a course (CourseSystem) starts: the start of the shift they take off, so they work
+        /// the rest of the shift they are on. Missing: away from when offUntil was set (a sick call).
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? offFrom;
         /// <summary>An Expert's strain from shifts at a site that looks after its crews badly (MoraleSystem); missing at none.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? strain;
         /// <summary>They have handed in their notice: they leave once home after this sim time (the end of their next shift).</summary>

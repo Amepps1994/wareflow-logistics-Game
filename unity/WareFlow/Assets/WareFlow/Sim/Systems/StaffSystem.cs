@@ -1454,7 +1454,9 @@ namespace WareFlow.Sim.Systems
             {
                 // scanned and counted: the records are right from here on
                 p.recordedUnits = p.units;
-                s.metrics.shrinkToday += diff;
+                // a delivery's short or over is noted on its delivery note for the supplier to make good, as a dock
+                // checker's count at the door is (StockSystem.Sorted): no stock lost here, so none for an auditor to read
+                if (!StockSystem.SupplierVariance(s, p)) s.metrics.shrinkToday += diff;
             }
             // round 5: a short or over noted against the supplier, a customer return graded (StockSystem)
             StockSystem.Sorted(ctx, p, diff);
@@ -1562,6 +1564,16 @@ namespace WareFlow.Sim.Systems
                         f.holdX = null;
                         f.idleSince = Math.Min(f.idleSince, s.time - 2);
                         Helpers.Notify(ctx, NotificationSeverity.info, $"{f.id} parked at the shift change", $"Nobody came to take over from {m.name}, so it stopped holding position and was parked.", new EntityRef(EntityKind.forklift, f.id));
+                        continue;
+                    }
+                    // Its last job only just done, standing where it set the pallet down, with nobody to take over (at the
+                    // end of the shift, or leaving during it): the driver parks it in a free bay before going home (the
+                    // idle parking, at once; a bay booked for it ends the wait), as above. Left on the cross aisle with
+                    // nobody aboard it would stand in the way of the forklifts still at work, for hours. With no bay free
+                    // it is left where it stands.
+                    if (relief == null && string.IsNullOrEmpty(f.parkedAt) && string.IsNullOrEmpty(f.chargerId) && f.brokenUntil <= s.time && FreeBay(s, L, f))
+                    {
+                        f.idleSince = Math.Min(f.idleSince, s.time - 2);
                         continue;
                     }
                     Alight(s, m, f);

@@ -12,8 +12,9 @@ namespace WareFlow.Sim.Systems
     /// welfare and safety are looked at for the Experts on the floor of the crew at work: welfare well below neutral, or an
     /// accident in the last hours, strains them a step or two; a site that looks after them well (welfare at MORALE.good)
     /// eases them a step. At MORALE.notice steps (more after a raise) an Expert hands in their notice on a card: they leave
-    /// once home at the end of their next shift, unless the player gives them a rest day (their next shift off, the crew a
-    /// person short) or a raise (MORALE.raise an hour; it takes more to strain them again), from the card or their panel. A
+    /// once home at the end of their next shift, unless the player gives them a rest day (a shift off, staggered with their
+    /// crew's others: RestStart; the crew a person short) or a raise (MORALE.raise an hour; it takes more to strain them
+    /// again), from the card or their panel. A
     /// leaver is struck off and the roster takes on a rookie in their place. One notice stands at a time at a site (the next
     /// Expert past their strain waits for it to be settled). Nothing is drawn at random; a site with no
     /// strained Expert keeps nothing new in its state. Runs after the staff and safety systems.
@@ -35,6 +36,30 @@ namespace WareFlow.Sim.Systems
             double t = WarningSystem.TimeAt(Format.DayOf(s.time), SHIFT_BY_ID[shift].start);
             while (t <= s.time) t += 24 * HOUR;
             return t;
+        }
+
+        /// <summary>
+        /// The shift a rest day is taken on: their next one on which nobody else of their role and shift is off already (a
+        /// rest day, a course, a sick call), so that rest days given one after another are staggered, as a shift manager
+        /// would, and never leave a crew with none of a role (three evening operators all resting the same evening stopped
+        /// every forklift for the shift). A week ahead at most; failing that, their next shift.
+        /// </summary>
+        public static double RestStart(GameState s, StaffMember m)
+        {
+            double first = NextStart(s, m.shift);
+            for (int d = 0; d < 7; d++)
+            {
+                double start = first + d * 24 * HOUR;
+                bool spare = true;
+                foreach (var o in StaffSystem.Members(s))
+                    if (o != m && o.shift == m.shift && o.role == m.role && !o.dismissed && (o.offUntil ?? -1) > start && (o.offFrom ?? double.NegativeInfinity) < start + 8 * HOUR)
+                    {
+                        spare = false;
+                        break;
+                    }
+                if (spare) return start;
+            }
+            return first;
         }
 
         /// <summary>When someone handing in their notice now leaves: the end of their next shift.</summary>
@@ -128,7 +153,7 @@ namespace WareFlow.Sim.Systems
                 EventSeverity.warning,
                 new List<EventOption>
                 {
-                    EventSystem.Option("rest", "Give a rest day", OptionTone.primary, $"Free; they take their next shift off and the {shift} shift runs one short"),
+                    EventSystem.Option("rest", "Give a rest day", OptionTone.primary, $"Free; they take a shift off (their next, unless another of their crew is off then) and the {shift} shift runs one short"),
                     EventSystem.Option("raise", $"Give a raise · +${Js.S(MORALE.raise)}/h", OptionTone.primary, $"About ${Js.S(perDay)} a day more; it takes longer to wear them down again"),
                     EventSystem.Option("later", "Decide later", OptionTone.neutral, "Their panel keeps both offers until they go"),
                 },
@@ -187,7 +212,8 @@ namespace WareFlow.Sim.Systems
             }
             else
             {
-                double start = NextStart(s, m.shift);
+                double start = RestStart(s, m);
+                m.offFrom = start;
                 m.offUntil = start + 8 * HOUR;
                 m.off = StaffOff.rest;
                 m.strain = MORALE.afterRest;
