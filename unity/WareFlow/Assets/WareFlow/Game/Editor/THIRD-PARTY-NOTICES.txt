@@ -165,7 +165,7 @@ and licensed under the Unity Companion License (http://www.unity3d.com/legal/lic
   Universal Render Pipeline Config (com.unity.render-pipelines.universal-config) 17.6.0
   Scriptable Render Pipeline Core (com.unity.render-pipelines.core) 17.6.0
   Shader Graph, for its shader library (com.unity.shadergraph) 17.6.0
-  Input System (com.unity.inputsystem) 1.20.0
+  Input System (com.unity.inputsystem) 1.20.1
   Collections (com.unity.collections) 6.6.0
   uGUI, with TextMesh Pro (com.unity.ugui) 2.6.0
   Unity Profiling Core API (com.unity.profiling.core) 1.0.3

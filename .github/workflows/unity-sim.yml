@@ -45,7 +45,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 11.0.x
 
       - name: The runner
         run: Write-Host "$([Environment]::ProcessorCount) processors, $([Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)) GB"
@@ -54,7 +54,7 @@ jobs:
         run: dotnet build unity/Sim/WareFlow.Sim.Tools -c Release -nologo
 
       - name: Acceptance scenario
-        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe acceptance'
+        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net11.0/wareflow-sim.exe acceptance'
 
       # every test but the eight whole-game comparisons with the TypeScript game's recorded runs (SimTests, ViewTests,
       # StorageViewsTests, TrafficViewsTests, TrafficCauseTests, DayReportTests, ServiceAdviceTests and
@@ -113,7 +113,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 11.0.x
 
       - name: The runner
         run: Write-Host "$([Environment]::ProcessorCount) processors, $([Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)) GB"
@@ -123,7 +123,7 @@ jobs:
         run: dotnet build unity/Sim/WareFlow.Sim.Tools -c Release -nologo
 
       - name: Acceptance scenario
-        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe acceptance'
+        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net11.0/wareflow-sim.exe acceptance'
 
       - name: Tests (the whole suite)
         if: ${{ !cancelled() }}
@@ -134,7 +134,7 @@ jobs:
       - name: Peaks suite against the parcel hub's baseline
         id: peaks
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe peaks --par=$([Environment]::ProcessorCount) --baseline=tests/fixtures/peaks/baseline-hub.json --baseline-out="$env:RUNNER_TEMP/peaks-hub.json"'
+        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net11.0/wareflow-sim.exe peaks --par=$([Environment]::ProcessorCount) --baseline=tests/fixtures/peaks/baseline-hub.json --baseline-out="$env:RUNNER_TEMP/peaks-hub.json"'
 
       # the simulation is deterministic, so the suite reproduces the recorded numbers exactly (only "made" differs) until
       # its behaviour changes, and a deliberate change re-records the baseline in a reviewed commit

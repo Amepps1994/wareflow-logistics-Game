@@ -614,12 +614,16 @@ namespace WareFlow.Game
                 if (detail >= 1) foreach (int sd in new[] { -1, 1 }) r.Box(2.0f, 0.5f, 0.02f, hx, RY + 0.5f, hz + sd * 0.905f, hvacDark);
                 if (detail >= 2) r.Box(2.7f, 0.06f, 1.9f, hx, RY + 0.03f, hz, "#7d858e");
                 roofShade.AroundBox(hx, hz, 2.6f, 1.8f, 0.9f, 0.3f, SHADE_Y);
+                // the fans' plumes in cold, damp air (WorldEffects)
+                RoofPlant(W(hx - 0.6f, H + 1.55f, hz), 1);
+                RoofPlant(W(hx + 0.6f, H + 1.55f, hz), 1);
             }
             foreach (float vx in vents)
             {
                 r.Cyl(0.28f, 0.28f, 0.6f, Seg(10, detail), vx, H + 0.35f, VENT_Z, P.hvac);
                 r.Cone(0.36f, 0.2f, Seg(10, detail), vx, H + 0.75f, VENT_Z, hvacDark);
                 roofShade.Disc(vx, VENT_Z, 0.75f, 0.26f, SHADE_Y, 8);
+                RoofPlant(W(vx, H + 0.8f, VENT_Z), 0.5f);
             }
             // the hub's solar array over the east half of its roof (WorldShellDetail)
             if (L.hub) HubSolar(r, L, H, hatchX);

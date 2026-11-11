@@ -33,7 +33,7 @@ write (title screen → Import a save), or play to day 3 or later:
 
 ```powershell
 dotnet build unity/Sim/WareFlow.Sim.Tools -c Release
-$sim = "unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe"
+$sim = "unity/Sim/WareFlow.Sim.Tools/bin/Release/net11.0/wareflow-sim.exe"
 & $sim peaks save grow 1 4 10 $env:TEMP\wareflow-busy.json --busy=2
 ```
 

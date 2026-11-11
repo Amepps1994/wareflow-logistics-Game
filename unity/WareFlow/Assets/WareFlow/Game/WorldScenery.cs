@@ -16,20 +16,38 @@ namespace WareFlow.Game
         /// <summary>The water's edge: this far north of the site's north fence.</summary>
         const float BANK_OFFSET = 9;
 
-        /// <summary>The surfaces (receiving shadows only) and what stands on them (casting too), under one parent.</summary>
-        void SceneryMeshes(string name, GeoBuilder g, GeoBuilder b)
+        /// <summary>The surfaces (receiving shadows only) and what stands on them (casting too), under one parent; the open water (if any) in a material of its own (WaterMaterial).</summary>
+        void SceneryMeshes(string name, GeoBuilder g, GeoBuilder b, GeoBuilder water = null)
         {
             var root = new GameObject(name).transform;
             root.SetParent(staticRoot, false);
             if (!g.Empty) OwnedChild(root, "surface", g.Build($"{name} surface"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (water != null && !water.Empty) OwnedChild(root, "water", water.Build($"{name} water"), WaterMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (!b.Empty) OwnedChild(root, "structures", b.Build($"{name} structures"), VertexMaterial());
         }
 
-        /// <summary>Water to the north of the site with a paved quay along its edge (`bankZ`: the quay's edge).</summary>
-        static void Waterfront(GeoBuilder g, GeoBuilder b, float bankZ, float farZ)
+        static Material waterMat;
+
+        /// <summary>
+        /// Open water (graphics round 7): VertexLit's water (_Water): waves running downwind with the site's wind, the sky and
+        /// the sun's glitter on them, darker and clearer than the old flat blue, rain ringing on it in a shower; never wet
+        /// or snowy itself (_Weather -1: the rain's rings only).
+        /// </summary>
+        static Material WaterMaterial()
         {
-            g.Flat(900, bankZ - farZ, 0, 0.015f, (bankZ + farZ) / 2, water);
-            g.Flat(900, (bankZ - farZ) * 0.45f, 0, 0.018f, farZ + (bankZ - farZ) * 0.22f, waterDeep);
+            if (waterMat != null) return waterMat;
+            waterMat = MakeVertexMaterial("WareFlow water", 0.9f, 0);
+            waterMat.SetFloat("_Water", 1);
+            waterMat.SetFloat("_Weather", -1);
+            waterMat.SetFloat("_KindGloss", 0);
+            return waterMat;
+        }
+
+        /// <summary>Water to the north of the site with a paved quay along its edge (`bankZ`: the quay's edge).</summary>
+        static void Waterfront(GeoBuilder g, GeoBuilder b, GeoBuilder w, float bankZ, float farZ)
+        {
+            w.Flat(900, bankZ - farZ, 0, 0.015f, (bankZ + farZ) / 2, water);
+            w.Flat(900, (bankZ - farZ) * 0.45f, 0, 0.018f, farZ + (bankZ - farZ) * 0.22f, waterDeep);
             g.Flat(900, 4.2f, 0, 0.03f, bankZ + 2.1f, quay);
             b.Block(900, 0.5f, 0.6f, 0, -0.2f, bankZ, quayEdge);
             for (float x = -150; x <= 150; x += 12) b.Cyl(0.22f, 0.28f, 0.6f, 8, x, 0.3f, bankZ + 0.7f, "#3a414f");
@@ -90,7 +108,8 @@ namespace WareFlow.Game
             float bankZ = siteZ0 - BANK_OFFSET;
             var g = new GeoBuilder();
             var b = new GeoBuilder();
-            Waterfront(g, b, bankZ, -150);
+            var w = new GeoBuilder();
+            Waterfront(g, b, w, bankZ, -150);
             g.Flat(900, 3, 0, 0.02f, -150, grass);
             // the far bank: park and low buildings; the trees coarse (they are a long way off), each crown over its own
             // trunk, darker underneath; the buildings in the town's pale tones
@@ -117,7 +136,7 @@ namespace WareFlow.Game
             foreach (float z in new[] { -70f, -100f, -130f }) b.Block(3, 6, 3, -120, 0, z, quayEdge);
             b.Box(0.3f, 1, 120, -126.8f, 7.7f, -100, barrier);
             b.Box(0.3f, 1, 120, -113.2f, 7.7f, -100, barrier);
-            SceneryMeshes("River", g, b);
+            SceneryMeshes("River", g, b, w);
         }
 
         /// <summary>Eastport: the harbour north of the site, a ship alongside worked by two gantry cranes, the container terminal to the east, a breakwater with its lighthouse far out.</summary>
@@ -126,7 +145,8 @@ namespace WareFlow.Game
             float bankZ = siteZ0 - BANK_OFFSET;
             var g = new GeoBuilder();
             var b = new GeoBuilder();
-            Waterfront(g, b, bankZ, -260);
+            var w = new GeoBuilder();
+            Waterfront(g, b, w, bankZ, -260);
             // the container terminal east of the site
             g.Flat(110, 120, 112, 0.012f, -6, quay);
             ContainerStack(b, 62, -40, 6, 4, 4, 51);
@@ -141,7 +161,7 @@ namespace WareFlow.Game
             b.Block(240, 1.6f, 6, -40, -0.5f, -235, quayEdge);
             b.Cyl(1.4f, 1.8f, 12, 12, 78, 6, -235, craneWhite);
             b.Cyl(1.0f, 1.2f, 2.2f, 12, 78, 13.1f, -235, hullRed);
-            SceneryMeshes("Harbour", g, b);
+            SceneryMeshes("Harbour", g, b, w);
         }
 
         static readonly int[] HIGHWAY_LANES = { 3, 9, 15, 21, 27, 33 };
