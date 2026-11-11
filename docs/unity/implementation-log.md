@@ -375,7 +375,7 @@ as good as they can be. The findings, the before/after pictures and the bench ar
 | Check | Result | Status |
 | --- | --- | --- |
 | Full suite on `c4a8078` (the tip) | **925 passed, 23 skipped, 0 failed of 948** (27 min); 905 of 928 on `51040d5`, 917 of 940 on `79b6b21` | VERIFIED |
-| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 426 of 426 values equal the baseline | VERIFIED |
 | Prompt-player parity (P5) | state hash every 30 ticks for 129,600 ticks identical to `4b71661`, hub and classic, seeds 20481, 4, 5 (and 11, 1, 2, 77 in the last rounds), ignoring the tutorial's own bookkeeping | VERIFIED (scratch probe) |
 | Day-1 advice (last review) | 344 guided games, hub and classic, four seeds, to day 2 14:00: the advice every half hour and in day 1's report matches an independent count of each order's wait for a door; 136 games hash-identical to the commit before apart from the tutorial's bookkeeping | VERIFIED (scratch probe) |
@@ -432,7 +432,7 @@ in `.worktrees\next-2.3` (off main `80ca2c3`), built on Andrew's PC. Report and 
 | --- | --- | --- |
 | Full suite on the tip (`b60b317`) | **974 passed, 23 skipped, 0 failed of 997** (27 min); 2.2.0 had 925 | VERIFIED |
 | Full suite before the review fixes (`9860952`) | 965 passed, 23 skipped, 0 failed of 988 (30 min) | VERIFIED |
-| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 426 of 426 values equal the baseline | VERIFIED |
 | Game code compiles against Unity 6000.6.8f1 | 0 warnings, 0 errors | VERIFIED |
 | Windows player build and `-wareflowSmoke` | 103 MB; picture written, 0 errors logged | VERIFIED |
@@ -483,7 +483,7 @@ Steamworks code; nothing uploaded, published or pushed.
 | Check | Result | Status |
 | --- | --- | --- |
 | Full suite on the review fixes (`c0fc573`) | **1051 passed, 23 skipped, 0 failed of 1074** (28 min); phase 1 ended at 974 | VERIFIED |
-| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 426 of 426 values equal the baseline | VERIFIED |
 | `unity/Steam/steam-selftest.ps1` | 111 of 111 cases | VERIFIED |
 | Game code compiles against Unity 6000.6.8f1 | 0 warnings, 0 errors | VERIFIED |
@@ -537,7 +537,7 @@ and rendering). Report and pictures: [briefs/enhance-2/README.md](../../briefs/e
 | Check | Result | Status |
 | --- | --- | --- |
 | Full suite on the tip (`7d67e79`) | **1127 passed, 25 skipped, 0 failed of 1152** (37 min); main `1f3457f` had 1114 | VERIFIED |
-| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; a fresh `--baseline-out` matches the baseline in all 427 numbers (only its free-text `made` note differs) | VERIFIED |
 | Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
 | Windows player build, `-wareflowSmoke` | 167.5 MB; picture written, 0 errors logged | VERIFIED |
@@ -584,7 +584,7 @@ session. Report and pictures: [briefs/gameplay-2/README.md](../../briefs/gamepla
 | Full suite with the warned incidents (41346ac) | 1128 passed, 25 skipped, 0 failed of 1153 (35 min); no recording moved | VERIFIED |
 | Full suite at the tip (34634a7) | 1140 passed, 2 failed, 25 skipped of 1167 (36 min): two old saves the Expert strain moves; re-recorded from C# (15cce41, only `strain` differs), SaveTests 6 passed | VERIFIED |
 | `Gameplay2/` tests | 26 passed | VERIFIED |
-| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; grow, grow-reload and grown move (from day 4), the Regional runs do not; the tip equals the warned-incidents run (427 of 427 values) and is the new baseline | VERIFIED |
 | 14-day career, seed 20481, grow | no stuck or quiet spell, no game over; 36 Experts, 35 strained, one notice standing | VERIFIED |
 | Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
@@ -634,7 +634,7 @@ in one session beside three sibling threads (graphics, realism, gameplay depth).
 | Full suite (2750ad2) | 1189 passed, 25 skipped, 0 failed of 1214 (39 min); no recording moved | VERIFIED |
 | Full suite on the finished branch (8c9b9dc) | 1191 passed, 25 skipped, 0 failed of 1216 (31 min); acceptance 19/19; peaks 36 of 36 identical; player, smoke, save check and Steam self-test pass | VERIFIED |
 | `Elements/` tests at the tip | 38 passed | VERIFIED |
-| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 36 of 36 runs identical to the baseline | VERIFIED |
 | `wareflow-sim challenge all --seeds=3` | turnaround, profit and volume targets set from it (brief) | VERIFIED |
 | Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
@@ -684,7 +684,7 @@ things" half of round 5. Report, research and pictures in [briefs/features-5/REA
 | Full suite (6d71bb7) | 1304 passed, 25 skipped, 0 failed of 1329 (43 min); no recording moved, none re-recorded | VERIFIED |
 | Earlier full suite (da7227e) | 1302 passed, 2 failed (SteamDocsTests: the Steam docs counted 30 achievements; now 43) | VERIFIED |
 | `Features5/` tests | 25 passed | VERIFIED |
-| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 130 of 130 summary values and 36 of 36 runs equal to the baseline | VERIFIED |
 | `wareflow-sim challenge audit-day|pharma|dangerous-goods --seeds=4` | targets set from it (brief) | VERIFIED |
 | Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
@@ -699,3 +699,59 @@ Revert newest first. 2.5 ignores the new optional records (`Progress.accreditati
 holding a specialist client's goods (AUT-P, CNF-S, PHN-X, VAC-F, BAT-L) cannot be read by 2.5, which does not know
 those products, so end those contracts and let the stock go back first. `advisorTips` and `advisorSeen` in
 settings.json are ignored by 2.5.
+
+## 15. Round 7: gameplay feature enhancements (2026-11-11)
+
+On branch `claude/project-thread-wfyrp5` in `.worktrees\gameplay-7`, off main `76fd3ce` (2.6.1): the play systems
+(orders, clients, docks, forklifts, stock, challenges) extended with what real sites do when work runs tight. Report
+and pictures in [briefs/gameplay-7/README.md](../../briefs/gameplay-7/README.md).
+
+### 15.1 How the work was done
+
+1. Read the backlog, the 2.3 plan and every round's report since 2.2 so nothing already built was built again (terms
+   choices, key accounts, slow stock, the dock schedule, the task policy and the expedited reorder exist), and kept to
+   this thread's lane: no staff, office, progression, world or rendering code.
+2. Each feature is the player's choice and off as built; its save fields are optional (missing until used); the
+   trucks and deliveries it books leave the game's random stream as it was (saved and restored around the booking,
+   or hashed from the seed), so a career that never uses them, the recordings and the peaks suite play as before.
+3. Each feature with its own tests (`unity/Sim/WareFlow.Sim.Tests/Gameplay7/`), the Game code compiled against Unity
+   6000.6.8f1 with the compile-only check after every change, then HudShot pictures, then the gates.
+4. The two challenges' targets from `wareflow-sim challenge --player=all` (idle, grow, and grow with round 7's choices).
+
+### 15.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Ask the customer for a later time | `Sim/Config/Gameplay7.cs` PROMISE, `Sim/Model/Gameplay7.cs` (Shipment.agreed, GameState.promises), `Sim/Systems/Promises.cs`; `ShipmentSystem` (no bonus, half the on-time reputation, no perfect order); `Sim/UiModel/Gameplay7Views.cs`; `Game/HudGameplay7.cs` (order and truck panels; Round7Orders in YardOrders.TruckActions); `Gameplay7/PromiseTests` | VERIFIED (tests, pictures) |
+| Back orders | BACK_ORDER, Contract.backOrders, Shipment.backOrder/backOrderOf, `Sim/Systems/BackOrders.cs`; `TruckSystem.LeaveSite` (one line), `ShipmentSystem.RecordOutcome` (half the short reputation, judged on time); client card switch (`HudPages2`), order panel link (`HudSelectionTrucks`); `Gameplay7/BackOrderTests` | VERIFIED (tests, pictures) |
+| An express door | EXPRESS_DOOR, Dock.express, `Sim/Systems/ExpressDoor.cs` (three order doors needed; open to a queue of three); `DockSystem.YardAutopilot` (two lines), `ShipmentSystem.ChoosePlannedDock` (one term); dock panel (`HudSelectionFloor`); `Gameplay7/ExpressDoorTests` | VERIFIED (tests, pictures) |
+| Forklift work roles | FORKLIFT_ROLE, Forklift.role, `Sim/Systems/ForkliftRoles.cs`; `TaskSystem.Run` (both dispatch loops); `Views.Bottlenecks` (one line); forklift panel; `Gameplay7/ForkliftRoleTests` | VERIFIED (tests, pictures) |
+| Reorder levels | REORDER_LEVEL, GameState.reorders, `Sim/Systems/ReorderLevels.cs` (day-shift arrivals, eight a day, held while the yard backs up: from the challenge play-outs); `Simulation.Tick` (after the inventory); Stock tab section (`HudPages`); `Gameplay7/ReorderLevelTests` | VERIFIED (tests, pictures) |
+| Challenges | `Sim/Config/Challenges.cs` (ChallengeDef express, stock; two appended), `Sim/Systems/ChallengeFeatures7.cs`, `ChallengeSystem.Create` (one line); `Tools/Lib/Round7Player.cs`, `Tools/Commands/Challenge.cs` (`--player=grow7|all`); `Gameplay7/Challenge7Tests`; `Features5/ChallengeFeatureTests` pins the first nine | VERIFIED (tests, play-outs) |
+| Handbook and advisor | `Sim/UiModel/Handbook.cs` (page "tight"), `Sim/UiModel/Advisor.cs` (tip "tight"); `Features5/HandbookTests` counts thirteen pages or more | VERIFIED (tests, pictures) |
+| Pictures | `Game/HudGameplay7Shot.cs` (HudShot `g7:` steps), `HudShotHooks.cs` | VERIFIED |
+| Model classes made `partial` | `Contract` (Site.cs), `Dock` and `Forklift` (Vehicles.cs) | VERIFIED |
+
+### 15.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (d058e18, every feature in) | 1371 passed, 25 skipped, 0 failed of 1396 (55 min on a busy PC); no recording moved, none re-recorded | VERIFIED |
+| Full suite (7cdaedc) | 1373 passed, 25 skipped, 0 failed of 1398 (41 min) | VERIFIED |
+| `Gameplay7/` tests on the tip (b244ddc) | 37 passed; with Features5, Elements and the save tests 111 of 112 (1 skipped) | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 129 of 129 summary values and 216 of 216 run values (36 runs) equal to the baseline | VERIFIED |
+| `wareflow-sim challenge express-lane|empty-shelves --player=all --seeds=4` | targets set from it (brief) | VERIFIED |
+| Old careers (16 saves made by 2.1-2.5 and Andrew's 2.1.0 copy), 24 game hours each with every view built hourly, invariants every second, save and reload every 6 h | plain and with every round 7 choice on at every site: no exception, no invariant broken, no reload failed | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 errors (compile-only check after every change; the player build too) | VERIFIED |
+| Windows player (1486477; later commits change only round 7 code that is off as built), smoke, save check, Steam self-test | 183.8 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+| HudShot pictures | 13 in `briefs/gameplay-7/pictures` | VERIFIED |
+
+Not run: a person playing the features and the two challenges; a frame-rate bench (nothing new is drawn in the world, and
+the bench slot was closed for the PC's tool installs).
+
+### 15.4 Rollback
+
+Revert newest first. 2.6.1 reads a save made with any of the features and ignores their fields (`Shipment.agreed`,
+`.backOrder`, `.backOrderOf`; `Contract.backOrders`; `Dock.express`; `Forklift.role`; `GameState.promises`, `.reorders`):
+the choices are dropped, a back order already booked stays an ordinary order, and a moved deadline stays moved.

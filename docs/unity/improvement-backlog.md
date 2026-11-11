@@ -187,9 +187,9 @@ evidence in the [implementation log](implementation-log.md), section 15.
 | --- | --- | --- |
 | PROMISE-1 | Ask an order's customer for a later time (30 min for 5 %, an hour for 10 %; no bonus, half the reputation; rush, an unhappy client and a third ask a day refused) | done |
 | BACKORDER-1 | Back orders, a client's choice: what a short order leaves without follows on a second truck ($250) once the stock is in | done |
-| EXPRESS-DOOR | An express door: express, rush and prioritised trucks first; others last and kept off while one is due within 40 min | done |
+| EXPRESS-DOOR | An express door (sites with three or more doors that load orders): express, rush and prioritised trucks first; others last, kept off while one is due within 40 min unless three trucks queue | done |
 | FL-ROLE | Forklift work roles: any work, goods in, goods out; Needs attention when a side has no forklift | done |
-| REORDER-LEVEL | Reorder levels on the Stock tab (goods only): a standard delivery ($200, about an hour) below the level | done |
+| REORDER-LEVEL | Reorder levels on the Stock tab (goods only): a standard delivery ($200, about an hour, 06:00-18:00, eight a day at most, none while the yard backs up) below the level | done |
 | CHALLENGE-3 | Two challenges: The express lane (on time), Empty shelves (reputation); targets from `wareflow-sim challenge --player=all` | done |
 | HANDBOOK-7 | Handbook page "When work runs tight" and an advisor tip | done |
 | R7-PLAY | A person plays the five features and the two challenges and says whether the costs and stars feel fair | open, needs a person |
