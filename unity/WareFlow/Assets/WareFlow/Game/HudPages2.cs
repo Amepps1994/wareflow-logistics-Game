@@ -222,6 +222,8 @@ namespace WareFlow.Game
             var termRows = new List<(string, string)> { ("Loads", $"{o.pallets} · {o.trucks}"), ("Windows", o.windows), ("Pay", $"{o.pay} · {o.xp}"), ("Service", $"{o.sla} · {o.term}") };
             // a career that keeps the real books: the client's credit and payment terms (Config/Business)
             if (o.credit != null) termRows.Add(("Credit", o.credit));
+            // an accreditation priced it: a certified site's premium, or a specialist client (HudAccreditation)
+            AccreditedRow(termRows, o.id);
             foreach (var (label, value) in termRows)
             {
                 var r = Ui.Row(10, false);

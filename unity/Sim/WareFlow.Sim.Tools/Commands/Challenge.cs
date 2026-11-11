@@ -31,6 +31,8 @@ namespace WareFlow.Sim.Tools
             public double cash;
             public double reputation;
             public int shipments;
+            /// <summary>A challenge with an audit (round 5): each audit's grade and findings, for the calibration.</summary>
+            public string audit;
         }
 
         public static Result Play(ChallengeDef d, int seed, bool grow)
@@ -61,6 +63,7 @@ namespace WareFlow.Sim.Tools
             {
                 id = d.id, player = grow ? "grow" : "idle", seed = seed, best = Math.Max(run.best, peak), final = ChallengeSystem.Measure(d, run, net.States), stars = run.stars,
                 gameOver = net.GameOver, cash = lead.economy.cash, reputation = lead.reputation, shipments = net.progress.shipmentsCompleted,
+                audit = d.audit == null ? null : string.Join(" | ", (net.progress.accreditation?.history ?? new List<AuditRecord>()).Select(h => $"{h.grade ?? "fail"} ({h.majors}M {h.minors}m, {h.onTime}/{h.sampled} on time): {string.Join("; ", h.findings)}")),
             };
         }
 
@@ -100,7 +103,10 @@ namespace WareFlow.Sim.Tools
                     var rs = results.Where(r => r.id == d.id && r.player == p).ToList();
                     if (rs.Count == 0) continue;
                     foreach (var r in rs)
+                    {
                         Console.WriteLine($"  {p} seed {r.seed}: best {S(Math.Round(r.best))} (end {S(Math.Round(r.final))}), {r.stars} stars{(r.gameOver ? ", GAME OVER" : "")}; cash {S(Math.Round(r.cash))}, reputation {S(Math.Round(r.reputation, 1))}, {r.shipments} shipments");
+                        if (r.audit != null) Console.WriteLine($"    audit: {r.audit}");
+                    }
                     var sorted = rs.Select(r => r.best).OrderBy(x => x).ToList();
                     Console.WriteLine($"  {p}: median best {S(Math.Round(sorted[sorted.Count / 2]))}, min {S(Math.Round(sorted[0]))}, max {S(Math.Round(sorted[sorted.Count - 1]))}, stars {string.Join(",", rs.Select(r => r.stars))}");
                 }

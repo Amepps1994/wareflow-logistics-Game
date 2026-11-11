@@ -37,6 +37,8 @@ namespace WareFlow.Game
             // the league's table first (short, and it moves every day), then the programme, then the cabinet
             var league = LeagueSection(c, net, s);
             ResearchSection(c, s);
+            // the site on screen's accreditations and audits (round 5: HudAccreditation)
+            AccreditationSection(c, s);
             if (league != null) TrophySection(c, league);
             // a classic career's offer to keep real books (HudFinance)
             RealBusinessOfferSection(c, s);

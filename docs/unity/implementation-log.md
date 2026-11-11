@@ -647,3 +647,55 @@ Not run: a person playing the challenges; a frame-rate bench (only HUD pages are
 
 Revert newest first. 2.3 ignores the new optional records; a notice linked to the Company tab is the one thing it
 could not read (clear the bell first). The challenge save (`slot4.json`) and `challenges.json` are not read by 2.3.
+
+## 14. Round 5: new features (2026-11-10)
+
+On branch `claude/project-thread-hblbs0` in `.worktrees\features-5`, off main `6a746dc` (2.5.0): the "add extra
+things" half of round 5. Report, research and pictures in [briefs/features-5/README.md](../../briefs/features-5/README.md).
+
+### 14.1 How the work was done
+
+1. Read the round 3 and round 4 reports (new elements, gameplay depth, operations, business) and the backlog so the
+   features add to what is there; researched the real accreditation schemes (BRCGS grades and unannounced audits,
+   GDP, TAPA FSR levels, ISO 9001, ADR) and what players of tycoon games ask for (sandbox, scenarios, advisors,
+   content late in the game).
+2. Agreed the lane through the coordinator with the operations and business thread (sim-5): no shared tick slot,
+   no change to staff, economy, business, shipment or helper code here; shared files touched by a line or a few.
+3. Every new record is missing until used and every new draw is a hash, never the game's random stream; the
+   specialist clients are filtered out of the offer pool before the draw, so a classic career's draws do not move.
+4. Built each feature with its tests, the Game code compiled in the editor, HudShot pictures, then the gates; the
+   challenge targets from `wareflow-sim challenge` play-outs.
+
+### 14.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Accreditations and audits | `Sim/Config/Accreditation.cs`, `Sim/Model/Features5.cs` (Progress and ContractOffer `partial`), `Sim/Systems/AccreditationSystem.cs`, `Sim/Simulation/NetworkFeatures.cs` (tick slot 21, called from `NetworkElements.CheckElements`), `Sim/Commands/AccreditationCommands.cs`, `Sim/UiModel/AccreditationViews.cs`, `Game/HudAccreditation.cs`; `Features5/AccreditationTests` | VERIFIED (tests, pictures) |
+| Specialist clients and goods | appended to `Sim/Data/Clients.cs`, `Products.cs` (goods, colours), `Carriers.cs` (suppliers); `ContractSystem.MakeOffer` (pool filter, `AccreditationSystem.Price` after pricing), the renewal check (`AccreditationSystem.Renews`); `HudPages2` offer card row; `HudOverlays` level-up goods list | VERIFIED (tests, pictures) |
+| Company achievements | `Sim/Config/Achievements.cs` (group `company`, 13 appended, facts carry the progress and sites), `Sim/Config/CompanyFacts.cs`; `Ported/AchievementsTests` (counts the original thirty, pins the new ids), `Features5/CompanyAchievementTests` | VERIFIED (tests) |
+| Handbook and advisor | `Sim/UiModel/Handbook.cs`, `Sim/UiModel/Advisor.cs`, `Game/HudHandbook.cs`; `HudOverlays` (help page switch, advisor card in the left column); `Features5/HandbookTests` | VERIFIED (tests, pictures) |
+| Challenges | `Sim/Config/Challenges.cs` (measure `grade`; `certs`, `audit`, `sign`; three new), `Sim/Systems/ChallengeFeatures.cs`, `ChallengeSystem` (two hooks); `wareflow-sim challenge` prints an audit's findings; `Features5/ChallengeFeatureTests` | VERIFIED (tests, play-outs) |
+| Pictures | `Game/HudFeaturesShot.cs` (HudShot `f5:` steps), `HudShotHooks.cs` | VERIFIED |
+
+### 14.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (6d71bb7) | 1304 passed, 25 skipped, 0 failed of 1329 (43 min); no recording moved, none re-recorded | VERIFIED |
+| Earlier full suite (da7227e) | 1302 passed, 2 failed (SteamDocsTests: the Steam docs counted 30 achievements; now 43) | VERIFIED |
+| `Features5/` tests | 25 passed | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 130 of 130 summary values and 36 of 36 runs equal to the baseline | VERIFIED |
+| `wareflow-sim challenge audit-day|pharma|dangerous-goods --seeds=4` | targets set from it (brief) | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
+| Windows player (93146c5), smoke, save check, Steam self-test | 183.4 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+| HudShot pictures | 9 in `briefs/features-5/pictures` | VERIFIED |
+
+Not run: a person booking audits or playing the new challenges; a frame-rate bench (nothing new is drawn in the world).
+
+### 14.4 Rollback
+
+Revert newest first. 2.5 ignores the new optional records (`Progress.accreditation`, `ContractOffer.scheme`); a save
+holding a specialist client's goods (AUT-P, CNF-S, PHN-X, VAC-F, BAT-L) cannot be read by 2.5, which does not know
+those products, so end those contracts and let the stock go back first. `advisorTips` and `advisorSeen` in
+settings.json are ignored by 2.5.
