@@ -418,24 +418,27 @@ Shader "WareFlow/VertexLit"
                 s.pool = 1;
             }
 
-            // ---- leaves (graphics round 7): a crown, a hedge or a shrub is a mass of leaf clusters, not a smooth skin. Over
-            // it lie clusters some 30-40 cm across, each a shade of its own and tipped its own way (so the light breaks into
-            // lit and shaded clumps), with dark gaps between them where the light does not reach in, and a waxy glint on the
-            // leaves; laid in the part's own space, so they ride with its sway, and fading out where a pixel would hold
-            // several clusters (they could only shimmer there)
+            // ---- leaves (graphics round 7): a crown, a hedge or a shrub is a mass of leaves, not a smooth skin. Over it lie
+            // broad clumps some 70 cm across, lighter and darker masses as the leaves bunch; and in them leaves in small
+            // sprays of 15-20 cm, each a shade of its own and tipped its own way (so the light breaks up into flecks), with
+            // the darker gaps between them where the light does not reach in, and a waxy glint on the leaves. Laid in the
+            // part's own space, so they ride with its sway; the sprays fade out where a pixel would hold several (they could
+            // only shimmer there), the clumps stay
             if (kind == 12 && p.y > 0.25)
             {
-                half near = (half)saturate((0.22 - (length(dpx) + length(dpy)) * 0.5) * 7.0);
+                half clump = WfNoise(pOS.xz * 1.4 + pOS.y * 1.1 + 3.1).r;
+                albedo *= 0.86h + clump * 0.28h;
+                half near = (half)saturate((0.12 - (length(dpx) + length(dpy)) * 0.5) * 12.0);
                 if (near > 0.01h)
                 {
-                    float3 q = pOS * 2.8 + kindSeed.y * 13.1;
+                    float3 q = pOS * 5.5 + kindSeed.y * 13.1;
                     half2 a = WfNoise(q.xz + q.y * 0.71);
                     half2 b = WfNoise(q.zy * 1.13 + q.x * 0.53 + 7.3);
-                    half cluster = a.r * 0.6h + b.g * 0.4h;
-                    half lit = smoothstep(0.3h, 0.52h, cluster);
-                    albedo *= lerp(1.0h, lerp(0.5h, 1.0h + (a.g - 0.5h) * 0.4h, lit), near);
-                    normalWS = normalize(normalWS + half3(a.g - 0.5h, b.r - 0.5h, b.g - 0.5h) * (1.2h * near * lit));
-                    smoothness = lerp(smoothness, max(smoothness, 0.42h * lit), near);
+                    half spray = a.r * 0.55h + b.g * 0.45h;
+                    half lit = smoothstep(0.26h, 0.44h, spray);
+                    albedo *= lerp(1.0h, lerp(0.66h, 1.0h + (a.g - 0.5h) * 0.3h, lit), near);
+                    normalWS = normalize(normalWS + half3(a.g - 0.5h, b.r - 0.5h, b.g - 0.5h) * (0.9h * near * lit));
+                    smoothness = lerp(smoothness, max(smoothness, 0.4h * lit), near);
                 }
             }
 

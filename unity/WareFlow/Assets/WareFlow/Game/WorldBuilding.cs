@@ -623,7 +623,7 @@ namespace WareFlow.Game
                 r.Cyl(0.28f, 0.28f, 0.6f, Seg(10, detail), vx, H + 0.35f, VENT_Z, P.hvac);
                 r.Cone(0.36f, 0.2f, Seg(10, detail), vx, H + 0.75f, VENT_Z, hvacDark);
                 roofShade.Disc(vx, VENT_Z, 0.75f, 0.26f, SHADE_Y, 8);
-                RoofPlant(W(vx, H + 0.8f, VENT_Z), 0.4f);
+                RoofPlant(W(vx, H + 0.8f, VENT_Z), 0.5f);
             }
             // the hub's solar array over the east half of its roof (WorldShellDetail)
             if (L.hub) HubSolar(r, L, H, hatchX);

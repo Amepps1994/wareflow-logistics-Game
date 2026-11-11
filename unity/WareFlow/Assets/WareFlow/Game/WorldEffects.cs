@@ -59,6 +59,8 @@ namespace WareFlow.Game
         readonly List<int> emitterGone = new List<int>();
         readonly List<string> emitterGoneIds = new List<string>();
         int effectsFrame;
+        /// <summary>The world the puffs in the air belong to (a rebuild clears them).</summary>
+        Transform puffsFor;
 
         /// <summary>The roof's plant: each fan and vent that breathes out (where, how much), from the shell (WorldBuilding), and the world it was built for.</summary>
         readonly List<(Vector3 at, float size)> roofPlant = new List<(Vector3, float)>();
@@ -77,6 +79,9 @@ namespace WareFlow.Game
             roofPlant.Add((at, size));
             roofPlantOwed.Add(0);
         }
+
+        /// <summary>The bench's "puffs" switch (-wareflowBenchOff puffs): none are made, to measure what they cost.</summary>
+        public static bool BenchNoPuffs;
 
         /// <summary>How many puffs are in the air now (for checks and the pictures' log).</summary>
         public int PuffCount => puffCount;
@@ -137,9 +142,18 @@ namespace WareFlow.Game
         {
             EnsurePuffs();
             if (puffRenderer.sharedMaterial == null) return;
+            // a new world (another site, a load): nothing carries over from the old one
+            if (puffsFor != staticRoot)
+            {
+                puffsFor = staticRoot;
+                puffCount = 0;
+                truckEmitters.Clear();
+                trafficEmitters.Clear();
+                tractorEmitter.seen = false;
+            }
             float dt = paused ? 0 : Mathf.Min(0.1f, Time.unscaledDeltaTime);
             effectsFrame++;
-            bool on = !GameSettings.Calm;
+            bool on = !GameSettings.Calm && !BenchNoPuffs;
             if (!on) puffCount = 0;
             int detail = GraphicsQuality.Detail;
             float budget = detail >= 2 ? 1 : detail == 1 ? 0.75f : 0.5f;
@@ -322,10 +336,11 @@ namespace WareFlow.Game
                 var (at, size) = roofPlant[i];
                 if ((at - centre).sqrMagnitude > EFFECTS_RANGE * EFFECTS_RANGE) continue;
                 float owed = roofPlantOwed[i];
-                int n = Owed(ref owed, budget * size * (1.2f + 2.4f * k), dt);
+                // (as many puffs a second from a small vent as from a fan, each smaller, so its plume runs on unbroken)
+                int n = Owed(ref owed, budget * (2.8f + 4.5f * k), dt);
                 roofPlantOwed[i] = owed;
                 for (int j = 0; j < n; j++)
-                    AddPuff(at + Random3(0.15f) * size, Vector3.up * (1.6f + PuffRand()) * size, 2.5f + 2.5f * k, 0.6f * size, (2.4f + 1.6f * k) * size, 0.12f + 0.3f * k, new Color(0.93f, 0.94f, 0.96f), 0.35f, 0.9f);
+                    AddPuff(at + Random3(0.15f) * size, Vector3.up * (1.8f + PuffRand()) * size, 3.5f + 3f * k, 0.8f * size, (3.6f + 2.4f * k) * size, 0.28f + 0.4f * k, new Color(0.95f, 0.96f, 0.98f), 0.3f, 0.7f);
             }
         }
 

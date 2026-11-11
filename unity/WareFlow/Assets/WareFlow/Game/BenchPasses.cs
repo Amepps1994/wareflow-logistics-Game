@@ -21,7 +21,9 @@ namespace WareFlow.Game
     ///    gradeshade (the golden hour's cool shade), haze (the ground haze), ao (the ambient occlusion), ssr (the
     ///    screen-space reflections), msaa (multisampling), shadows (the sun's), surfaniso (the surface detail's anisotropic
     ///    filtering), macro (its large-scale tone), skyocc (the sky's occlusion, WorldSkyOcclusion); and depthprime, which
-    ///    turns depth priming on instead (it runs only with msaa off). The shader globals are set again just before each
+    ///    turns depth priming on instead (it runs only with msaa off); hall and air (WorldHallLight, Daylight's aerial
+    ///    haze); wind (the foliage held still, WorldWind) and puffs (no exhaust, spray, dust or vapour, WorldEffects),
+    ///    from graphics round 7. The shader globals are set again just before each
     ///    frame is drawn, after the systems that set them every frame.
     /// Neither is part of a normal game: both act only when the bench runs with them.
     /// </summary>
@@ -106,7 +108,7 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------ effects switched off
 
-        static readonly string[] SWITCHES = { "surf", "clouds", "fogsun", "gradeshade", "haze", "ao", "ssr", "msaa", "shadows", "surfaniso", "macro", "skyocc", "depthprime", "hall", "air" };
+        static readonly string[] SWITCHES = { "surf", "clouds", "fogsun", "gradeshade", "haze", "ao", "ssr", "msaa", "shadows", "surfaniso", "macro", "skyocc", "depthprime", "hall", "air", "wind", "puffs" };
         static HashSet<string> off;
         static bool hooked;
 
@@ -132,6 +134,8 @@ namespace WareFlow.Game
                 hooked = true;
                 RenderPipelineManager.beginContextRendering += (ctx, cams) => Frame();
             }
+            // the exhaust, spray, dust and vapour (WorldEffects) never made
+            WorldView.BenchNoPuffs = off.Contains("puffs");
             if (off.Count > 0) Debug.Log($"WareFlow bench: switched off for this run: {string.Join(", ", off)}.");
             return true;
         }
@@ -190,6 +194,13 @@ namespace WareFlow.Game
             // the hall lit as a building, the air's haze (WorldHallLight, Daylight)
             if (off.Contains("hall")) Shader.SetGlobalVector("_WfHall", Vector4.zero);
             if (off.Contains("air")) Shader.SetGlobalVector("_WfAir", Vector4.zero);
+            // the wind in the foliage (WorldWind): still, so the vertex shader skips its sway
+            if (off.Contains("wind"))
+            {
+                var w = Shader.GetGlobalVector("_WfWind");
+                w.y = 0;
+                Shader.SetGlobalVector("_WfWind", w);
+            }
             if (off.Contains("macro"))
             {
                 var c = Shader.GetGlobalVectorArray("_WfSurfC");
