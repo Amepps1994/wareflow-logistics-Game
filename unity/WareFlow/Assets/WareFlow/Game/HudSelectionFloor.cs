@@ -1128,6 +1128,8 @@ namespace WareFlow.Game
             FloorUi.Kv(det, "Lot", p.lot ?? "");
             FloorUi.Kv(det, "Received", received);
             FloorUi.Kv(det, "Storage type", storage);
+            // round 5 (HudSim5): signed for unchecked, last counted, its bay's racking
+            PalletStockNotes(det, s, p);
 
             // with no pick-up button to offer, say why instead of offering the other way ("Or …") on its own
             var move = Ui.Section(c, "Move it");
@@ -1159,6 +1161,8 @@ namespace WareFlow.Game
             string eyebrow = def.kind == SlotKind.rack ? $"Rack position · {zone}" : def.kind == SlotKind.sort ? "Sorting area" : $"Staging lane · Dock {(def.dockId != null ? Describe.Slice(def.dockId, 1) : "?")}";
             string subtitle = def.kind == SlotKind.rack ? $"Level {def.level + 1}" : def.kind == SlotKind.sort ? "Deliveries wait here to be scanned and labelled by a sorter" : "Floor position by the dock door";
             FloorUi.Head(c, "grid", Tone.neutral, eyebrow, def.label, subtitle, p != null ? "Occupied" : reserved ? "Reserved" : "Empty", p != null ? Tone.info : reserved ? Tone.warn : Tone.good);
+            // round 5 (HudSim5): its bay's racking damaged and out of use
+            RackingNote(c, s, id);
             var body = Ui.Section(c, "Contents");
             if (p != null)
             {

@@ -376,6 +376,8 @@ namespace WareFlow.Sim.Systems
                 }
             }
             t.capacity = Math.Max(t.capacity, t.cargo.Count);
+            // what the supplier really loaded against the advice note (round 5: StockSystem)
+            StockSystem.Advise(s, t);
             return sh.id;
         }
 

@@ -16,7 +16,7 @@ namespace WareFlow.Sim.UiModel
         public int late;
     }
 
-    public sealed class DayReport
+    public sealed partial class DayReport
     {
         public int day;
         /// <summary>good, warn or bad.</summary>
@@ -264,6 +264,8 @@ namespace WareFlow.Sim.UiModel
                 sites = sites,
                 advice = advice,
                 floor = FloorLine(rows.Map(r => r.d.floor)),
+                // round 5: goods in, cycle counts, short shipments and the racking (StockControlViews)
+                stock = StockControlViews.DayLine(rows.Map(r => r.d.stock)),
             };
         }
 

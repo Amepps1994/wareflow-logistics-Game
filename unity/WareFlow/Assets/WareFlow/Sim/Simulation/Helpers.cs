@@ -134,7 +134,8 @@ namespace WareFlow.Sim
                 c.capacity++;
                 var st = s.slots[id];
                 if (st?.palletId != null) c.used++;
-                else if (st?.reservedBy != null) c.reserved++;
+                // (out of use for damaged racking counts as taken: Racking)
+                else if (st?.reservedBy != null || st?.isOut == true) c.reserved++;
             }
             return c;
         }
@@ -159,7 +160,8 @@ namespace WareFlow.Sim
         public static bool SlotFree(GameState s, string id)
         {
             var st = s.slots[id];
-            return st != null && st.palletId == null && st.reservedBy == null;
+            // (a rack position whose racking is damaged is out of use until it is repaired: Racking)
+            return st != null && st.palletId == null && st.reservedBy == null && st.isOut != true;
         }
 
         public static bool SlotAccepts(SlotDef def, string sku)

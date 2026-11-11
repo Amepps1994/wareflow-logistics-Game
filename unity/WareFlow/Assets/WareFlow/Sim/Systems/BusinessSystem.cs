@@ -17,7 +17,7 @@ namespace WareFlow.Sim.Systems
     /// client's invoice by Helpers.Earn and Helpers.Penalize. Every roll is a hash (Business.Roll), never the game's random
     /// stream. On a classic career it does nothing at all.
     /// </summary>
-    public static class BusinessSystem
+    public static partial class BusinessSystem
     {
         const double HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
         const double DAY = DAY_SIM_SECONDS;
@@ -592,6 +592,8 @@ namespace WareFlow.Sim.Systems
             var b = s.progress.business;
             if (b == null) return;
             var biz = Biz(s);
+            // round 5: a month's end settles the clients' stock losses over the allowance (BusinessSystem5)
+            SettleShrinkage(ctx, closingDay, newDay);
             foreach (var k in OVERHEAD_LINES) BookAccrual(s, biz, k, 1);
             BookAccrual(s, biz, BizLine.onCosts, 1);
             foreach (var c in s.contracts.active.ValuesInPlace)
@@ -647,6 +649,8 @@ namespace WareFlow.Sim.Systems
                 Add(Biz(s).lines, BizLine.interest, interest);
                 Helpers.AddLedger(ctx, LedgerKind.cost, -interest, "Bank interest (overdraft)");
             }
+            // round 5: corporation tax, set aside as each month closes and paid each quarter (BusinessSystem5)
+            Taxes(ctx, closingDay);
             PayReview(ctx, newDay);
             Troubles(ctx, closingDay);
             // settled invoices are kept a few days for the debtors list, then dropped
@@ -711,7 +715,7 @@ namespace WareFlow.Sim.Systems
             double fixedFees = o.Get(BizLine.fixedFees), other = o.Get(BizLine.otherRevenue);
             o[BizLine.handling] = Math.Max(0, e.revenueToday - fixedFees - other);
             double credits = o.Get(BizLine.credits), claims = o.Get(BizLine.claims);
-            o[BizLine.detention] = Math.Max(0, e.penaltiesToday - credits - claims);
+            o[BizLine.detention] = Math.Max(0, e.penaltiesToday - credits - claims - o.Get(BizLine.shrinkage));
             double agency = biz.agencyWages, office = biz.officeWages;
             o[BizLine.agencyWages] = agency;
             o[BizLine.officeWages] = office;

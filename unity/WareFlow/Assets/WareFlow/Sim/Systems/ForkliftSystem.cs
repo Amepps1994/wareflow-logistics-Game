@@ -1049,6 +1049,8 @@ namespace WareFlow.Sim.Systems
                 t.lastProgressAt = s.time;
                 var sh = s.shipments[t.shipmentId];
                 if (sh != null && sh.type == ShipmentType.inbound) sh.picked++;
+                // counted against its advice note by the dock checker at the door, or signed for unchecked (StockSystem)
+                StockSystem.Received(ctx, p, t.assignedDock);
             }
             else if (task.from is EndpointSlot es)
             {
@@ -1070,6 +1072,8 @@ namespace WareFlow.Sim.Systems
                     sh.picked++;
                     SlottingSystem.RecordDemand(s, p.sku); // slotting: every outbound pick counts towards the product's demand
                 }
+                // lifting it out of the racks may knock an upright (Racking)
+                Racking.Handled(ctx, f, es.slotId);
             }
             double px = f.x + JsMath.Cos(f.heading) * FORKLIFT.reach;
             double pz = f.z + JsMath.Sin(f.heading) * FORKLIFT.reach;
@@ -1119,6 +1123,8 @@ namespace WareFlow.Sim.Systems
                         ctx.fx.Add(new FloatEffect { x = def.x, y = def.y + 1.6, z = def.z, text = $"+{Js.S(p.recordedUnits)} {pr.name}", tone = FloatTone.info });
                     }
                 }
+                // setting it down in the racks may knock an upright (Racking)
+                Racking.Handled(ctx, f, task.destSlot);
             }
             else if (task.to is EndpointTruck et)
             {
@@ -1136,6 +1142,8 @@ namespace WareFlow.Sim.Systems
                         sh.loaded++;
                         if (sh.status == ShipmentStatus.orderConfirmed || sh.status == ShipmentStatus.picked) sh.status = ShipmentStatus.loading;
                         if (p.damaged) sh.damagedShipped++;
+                        // short of its records: the customer will find it so (StockSystem)
+                        StockSystem.Loaded(s, sh, p);
                     }
                 }
             }
@@ -1160,10 +1168,12 @@ namespace WareFlow.Sim.Systems
             if (p == null) return;
             double diff = p.recordedUnits - p.units;
             p.recordedUnits = p.units;
+            // a cycle count the warehouse system booked says its result quietly (StockSystem)
+            bool cycle = StockSystem.Counted(ctx, task, p, diff);
             if (diff != 0)
             {
                 s.metrics.shrinkToday += diff;
-                Helpers.Notify(ctx, NotificationSeverity.info, $"Recount done: {p.id}", $"{Products.Product(p.sku).name}: records corrected by {(diff > 0 ? "−" : "+")}{Js.S(Math.Abs(diff))} units.", new EntityRef(EntityKind.pallet, p.id));
+                if (!cycle) Helpers.Notify(ctx, NotificationSeverity.info, $"Recount done: {p.id}", $"{Products.Product(p.sku).name}: records corrected by {(diff > 0 ? "−" : "+")}{Js.S(Math.Abs(diff))} units.", new EntityRef(EntityKind.pallet, p.id));
             }
             p.taskId = null;
         }

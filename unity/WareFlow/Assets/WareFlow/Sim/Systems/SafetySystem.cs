@@ -96,14 +96,16 @@ namespace WareFlow.Sim.Systems
             m.blockedFor = 0;
             m.onSiteSince = -1;
             m.bay = null;
-            Helpers.Spend(ctx, SAFETY.claim, $"Injury claim: {m.name}", LedgerKind.fee);
+            // (on the real books the employer's liability insurer pays it above the excess: BusinessSystem.InjuryClaim)
+            double claim = BusinessSystem.InjuryClaim(s);
+            Helpers.Spend(ctx, claim, $"Injury claim: {m.name}", LedgerKind.fee);
             Helpers.AdjustReputation(s, SAFETY.reputation, ReputationCause.safety);
             string fix = !HasBarriers(s) ? " Pedestrian barriers (Upgrades → Site) keep people and forklifts apart." : !HasSafetyTraining(s) ? " Safety training (Upgrades → Site) makes an accident less likely." : "";
             Helpers.Notify(
                 ctx,
                 NotificationSeverity.warning,
                 "Accident on the floor",
-                $"{m.name} was struck by {forkliftId} {where} and is off work until {Format.ClockString(m.injuredUntil.Value)} tomorrow. The injury claim costs {Format.FmtMoney(SAFETY.claim)} and reputation {Js.S(SAFETY.reputation)}.{fix}",
+                $"{m.name} was struck by {forkliftId} {where} and is off work until {Format.ClockString(m.injuredUntil.Value)} tomorrow. The injury claim costs {Format.FmtMoney(claim)}{(Business.On(s) ? " (the insurer's excess: it pays the rest, and next month's premium rises)" : "")} and reputation {Js.S(SAFETY.reputation)}.{fix}",
                 new EntityRef(EntityKind.forklift, forkliftId),
                 true,
                 NotificationLink.upgrades);
