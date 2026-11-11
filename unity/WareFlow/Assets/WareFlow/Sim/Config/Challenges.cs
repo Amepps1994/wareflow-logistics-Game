@@ -48,6 +48,12 @@ namespace WareFlow.Sim.Config
         public string[] certs = new string[0];
         public string audit;
         public string sign;
+        /// <summary>
+        /// Round 7 (Systems/ChallengeFeatures7): every running client's share of express orders from the start (null: as
+        /// offered), and the share of the free stock left in storage at the start (null: all of it).
+        /// </summary>
+        public double? express;
+        public double? stock;
     }
 
     /// <summary>
@@ -59,8 +65,10 @@ namespace WareFlow.Sim.Config
     /// 20481, 7 and 99, 2026-11-10): one star, as a rule, for the autopilot left to itself; two for the career check's
     /// player; three asks for more than that player's best run (see briefs/elements-3/README.md for the figures). The
     /// three of round 5 were set the same way (seeds 20481, 7, 99 and 1; briefs/features-5/README.md); Audit day is
-    /// scored on the grade its audit earns, on the first day of peak season. Round 7's two for the national stage
-    /// likewise (seeds 20481, 7, 99 and 1; briefs/progression-7/README.md).
+    /// scored on the grade its audit earns, on the first day of peak season. Round 7's four the same way: the two for
+    /// the national stage (seeds 20481, 7, 99 and 1; briefs/progression-7/README.md), and the two for round 7's
+    /// gameplay choices, with a third player that also makes them (`--player=grow7`): three stars there ask for more
+    /// than the career check's player alone reached, which that player reaches with them (briefs/gameplay-7/README.md).
     /// </summary>
     public static class Challenges
     {
@@ -133,13 +141,28 @@ namespace WareFlow.Sim.Config
                 briefing = "The Regional Distribution Center holds its ADR approval and Voltcell Energy has moved its lithium batteries in. Move as much as you can on time in three days, safely: an accident with dangerous goods on site costs far more than a late load.",
                 measure = ChallengeMeasure.onTime, stars = new double[] { 90, 200, 275 }, unlock = 12,
             },
-            // round 7, the national stage (Config/Levels): the contracts above major, at the Regional Distribution Center
+            // round 7, in unlock order: the gameplay feature enhancements (Config/Gameplay7; unlocks 13 and 15) and the
+            // national stage (Config/Levels: the contracts above major, at the Regional Distribution Center; 14 and 17)
+            new ChallengeDef
+            {
+                id = "express-lane", title = "The express lane", site = "riverside", day = 3, cash = 25000, reputation = 76, level = 2, days = 3, express = 0.45,
+                blurb = "Nearly half the orders are express.",
+                briefing = "Riverside Hub's clients have moved their same-day work here: nearly half of every client's orders are express, with tighter windows and better pay. Keep a door for them, ring a customer for more time when a load will miss its time, and get as many shipments out on time as three days allow.",
+                measure = ChallengeMeasure.onTime, stars = new double[] { 120, 300, 380 }, unlock = 13,
+            },
             new ChallengeDef
             {
                 id = "national-account", title = "National account", site = "regional", cash = 50000, reputation = 84, level = 5, days = 3,
                 blurb = "The first national contracts, and the money in them.",
                 briefing = "The company has reached the national stage: the Regional Distribution Center is yours, and national clients are calling with contracts bigger and better paid than major ones, on tighter windows. Sign the ones the docks can carry and make the most of them: the stars go on the operating profit in three days.",
                 measure = ChallengeMeasure.profit, stars = new double[] { 20000, 60000, 100000 }, unlock = 14,
+            },
+            new ChallengeDef
+            {
+                id = "empty-shelves", title = "Empty shelves", site = "eastport", day = 2, cash = 25000, reputation = 70, level = 3, days = 3, stock = 0.3,
+                blurb = "A stock count gone wrong: two thirds of the stock is not there.",
+                briefing = "Eastport's stock take has found two thirds of the stock missing, and the clients' orders keep coming. Set reorder levels before the shelves run dry, have short orders followed by back orders, and win back the company's good name: the stars go on its reputation at its best in three days.",
+                measure = ChallengeMeasure.reputation, stars = new double[] { 80, 92, 97 }, unlock = 15,
             },
             new ChallengeDef
             {

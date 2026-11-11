@@ -20,11 +20,11 @@ namespace WareFlow.Sim.Tests.Features5
             return new Network(new List<GameState> { st });
         }
 
-        [Fact(DisplayName = "thirteen Handbook pages, ids unique, each a title, a line and full sentences with every figure filled in")]
+        [Fact(DisplayName = "thirteen Handbook pages or more (later rounds add theirs), ids unique, each a title, a line and full sentences with every figure filled in")]
         public void ThePages()
         {
             var all = Handbook.Topics;
-            Assert.Equal(13, all.Count);
+            Assert.True(all.Count >= 13);
             Assert.Equal(all.Count, all.Select(t => t.id).Distinct().Count());
             foreach (var t in all)
             {

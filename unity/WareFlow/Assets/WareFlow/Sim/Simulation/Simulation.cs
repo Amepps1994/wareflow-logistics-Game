@@ -94,6 +94,8 @@ namespace WareFlow.Sim
             MoraleSystem.Run(ctx);
             OfficeSystem.Run(ctx);
             InventorySystem.Run(ctx);
+            // round 7: deliveries booked by the products' reorder levels (ReorderLevels)
+            ReorderLevels.Run(ctx);
             ShipmentSystem.Run(ctx);
             EconomySystem.Run(ctx);
             BusinessSystem.Run(ctx);

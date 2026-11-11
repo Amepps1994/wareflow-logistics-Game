@@ -1342,6 +1342,9 @@ namespace WareFlow.Game
             if (driver != null) FloorUi.Kv(det, "Operator skill", $"{Staff.SkillLabel(Staff.SkillLevel(driver.xp))} · {StaffSystem.TraitOf(driver).label}");
             FloorUi.Kv(det, "Control", f.manual ? "Your orders" : "Automatic dispatch");
 
+            // round 7: its side of the work (HudGameplay7)
+            ForkliftRoleBlock(c, s, f);
+
             var orders = Ui.Section(c, "Orders");
             FloorOrdersView(orders, st => st.forklifts[id] != null ? FloorOrders.ForkliftActions(st, st.forklifts[id], cmd) : FloorNoOrders);
             FloorUi.Hint(orders, "Right-click a pallet to pick it up, a rack slot to store it, a dock to deliver it, or the floor to drive there.");
@@ -1445,6 +1448,9 @@ namespace WareFlow.Game
                 use.Add(seg);
                 FloorUi.Hint(use, "The yard autopilot respects this. Your own assignments can still use any dock." + (sortingArea ? " A conveyor (Actions below) carries this door’s deliveries straight to the sorting area." : ""));
             }
+
+            // round 7: keep it for express and rush orders (HudGameplay7)
+            ExpressDoorBlock(c, s, d);
 
             var queue = Ui.Section(c, "Queue", d.queue.Count > 0 ? $"{d.queue.Count} waiting" : "empty");
             if (d.queue.Count == 0) FloorUi.Sub(queue, "No trucks queued for this dock.");
