@@ -757,3 +757,59 @@ Revert newest first. 2.6 ignores `Progress.perks`; a career saved at level 5 or 
 level 4's name and offers, and an offer or contract of tier 5 or 6 reads as a major one there. A career whose league
 record holds a Premier month (division 3) should not be taken back to 2.6, which has three divisions and indexes them
 directly (`LeagueSystem`).
+
+## 16. Round 7: gameplay feature enhancements (2026-11-11)
+
+On branch `claude/project-thread-wfyrp5` in `.worktrees\gameplay-7`, off main `76fd3ce` (2.6.1): the play systems
+(orders, clients, docks, forklifts, stock, challenges) extended with what real sites do when work runs tight. Report
+and pictures in [briefs/gameplay-7/README.md](../../briefs/gameplay-7/README.md).
+
+### 16.1 How the work was done
+
+1. Read the backlog, the 2.3 plan and every round's report since 2.2 so nothing already built was built again (terms
+   choices, key accounts, slow stock, the dock schedule, the task policy and the expedited reorder exist), and kept to
+   this thread's lane: no staff, office, progression, world or rendering code.
+2. Each feature is the player's choice and off as built; its save fields are optional (missing until used); the
+   trucks and deliveries it books leave the game's random stream as it was (saved and restored around the booking,
+   or hashed from the seed), so a career that never uses them, the recordings and the peaks suite play as before.
+3. Each feature with its own tests (`unity/Sim/WareFlow.Sim.Tests/Gameplay7/`), the Game code compiled against Unity
+   6000.6.8f1 with the compile-only check after every change, then HudShot pictures, then the gates.
+4. The two challenges' targets from `wareflow-sim challenge --player=all` (idle, grow, and grow with round 7's choices).
+
+### 16.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Ask the customer for a later time | `Sim/Config/Gameplay7.cs` PROMISE, `Sim/Model/Gameplay7.cs` (Shipment.agreed, GameState.promises), `Sim/Systems/Promises.cs`; `ShipmentSystem` (no bonus, half the on-time reputation, no perfect order); `Sim/UiModel/Gameplay7Views.cs`; `Game/HudGameplay7.cs` (order and truck panels; Round7Orders in YardOrders.TruckActions); `Gameplay7/PromiseTests` | VERIFIED (tests, pictures) |
+| Back orders | BACK_ORDER, Contract.backOrders, Shipment.backOrder/backOrderOf, `Sim/Systems/BackOrders.cs`; `TruckSystem.LeaveSite` (one line), `ShipmentSystem.RecordOutcome` (half the short reputation, judged on time); client card switch (`HudPages2`), order panel link (`HudSelectionTrucks`); `Gameplay7/BackOrderTests` | VERIFIED (tests, pictures) |
+| An express door | EXPRESS_DOOR, Dock.express, `Sim/Systems/ExpressDoor.cs` (three order doors needed; open to a queue of three); `DockSystem.YardAutopilot` (two lines), `ShipmentSystem.ChoosePlannedDock` (one term); dock panel (`HudSelectionFloor`); `Gameplay7/ExpressDoorTests` | VERIFIED (tests, pictures) |
+| Forklift work roles | FORKLIFT_ROLE, Forklift.role, `Sim/Systems/ForkliftRoles.cs`; `TaskSystem.Run` (both dispatch loops); `Views.Bottlenecks` (one line); forklift panel; `Gameplay7/ForkliftRoleTests` | VERIFIED (tests, pictures) |
+| Reorder levels | REORDER_LEVEL, GameState.reorders, `Sim/Systems/ReorderLevels.cs` (day-shift arrivals, eight a day, held while the yard backs up: from the challenge play-outs); `Simulation.Tick` (after the inventory); Stock tab section (`HudPages`); `Gameplay7/ReorderLevelTests` | VERIFIED (tests, pictures) |
+| Challenges | `Sim/Config/Challenges.cs` (ChallengeDef express, stock; two appended), `Sim/Systems/ChallengeFeatures7.cs`, `ChallengeSystem.Create` (one line); `Tools/Lib/Round7Player.cs`, `Tools/Commands/Challenge.cs` (`--player=grow7|all`); `Gameplay7/Challenge7Tests`; `Features5/ChallengeFeatureTests` pins the first nine | VERIFIED (tests, play-outs) |
+| Handbook and advisor | `Sim/UiModel/Handbook.cs` (page "tight"), `Sim/UiModel/Advisor.cs` (tip "tight"); `Features5/HandbookTests` counts thirteen pages or more | VERIFIED (tests, pictures) |
+| Pictures | `Game/HudGameplay7Shot.cs` (HudShot `g7:` steps), `HudShotHooks.cs` | VERIFIED |
+| Model classes made `partial` | `Contract` (Site.cs), `Dock` and `Forklift` (Vehicles.cs) | VERIFIED |
+
+### 16.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (d058e18, every feature in) | 1371 passed, 25 skipped, 0 failed of 1396 (55 min on a busy PC); no recording moved, none re-recorded | VERIFIED |
+| Full suite (7cdaedc) | 1373 passed, 25 skipped, 0 failed of 1398 (41 min) | VERIFIED |
+| `Gameplay7/` tests on the tip (b244ddc) | 37 passed; with Features5, Elements and the save tests 111 of 112 (1 skipped) | VERIFIED |
+| `wareflow-sim acceptance` (tools built from the tip) | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 129 of 129 summary values and 216 of 216 run values (36 runs) equal to the baseline | VERIFIED |
+| `wareflow-sim challenge express-lane|empty-shelves --player=all --seeds=4` | targets set from it (brief) | VERIFIED |
+| Old careers (16 saves made by 2.1-2.5 and Andrew's 2.1.0 copy), 24 game hours each with every view built hourly, invariants every second, save and reload every 6 h | plain and with every round 7 choice on at every site: no exception, no invariant broken, no reload failed | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 errors (compile-only check after every change; the player build too) | VERIFIED |
+| Windows player (1486477; later commits change only round 7 code that is off as built), smoke, save check, Steam self-test | 183.8 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+| HudShot pictures | 13 in `briefs/gameplay-7/pictures` | VERIFIED |
+
+Not run: a person playing the features and the two challenges; a frame-rate bench (nothing new is drawn in the world, and
+the bench slot was closed for the PC's tool installs).
+
+### 16.4 Rollback
+
+Revert newest first. 2.6.1 reads a save made with any of the features and ignores their fields (`Shipment.agreed`,
+`.backOrder`, `.backOrderOf`; `Contract.backOrders`; `Dock.express`; `Forklift.role`; `GameState.promises`, `.reorders`):
+the choices are dropped, a back order already booked stays an ordinary order, and a moved deadline stays moved.

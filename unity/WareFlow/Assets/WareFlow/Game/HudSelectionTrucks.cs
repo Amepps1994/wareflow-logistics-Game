@@ -162,6 +162,9 @@ namespace WareFlow.Game
                     run = () => cmd.PrioritizeTruck(id),
                 });
             }
+            // round 7: its order's call to the customer for an hour more, while the order is at risk (HudGameplay7)
+            var call = Round7Orders.Call(s, sh, cmd);
+            if (call != null) o.Add(call);
             if (rest == TruckSystem.AtGate || rest == TruckSystem.AtDock)
                 o.Add(new YardOrder { id = "staging", label = "Move to staging", hint = "Park in a staging bay", run = () => cmd.MoveTruckToStaging(id) });
             // send it off: what that costs is in the label, and one that cannot be taken back asks first (DepartOrders)
@@ -570,6 +573,8 @@ namespace WareFlow.Game
             if (tutorialAssign) TruckUi.Note(c, TutorialContext.TruckNote(TutorialContext.Of(s)));
             if (plannedDock != "" && canDock) TruckUi.Note(c, $"This order is staged at Dock {plannedDock}{(stagedReady ? " and ready to load" : "")}. Docking there saves the forklifts a trip.");
             if (t.status == TruckStatus.waiting && !string.IsNullOrEmpty(t.note)) TruckUi.Note(c, t.note, Tone.warn);
+            // round 7: its order's call to the customer for a later time (HudGameplay7)
+            if (!inbound && sh != null) PromiseBlock(c, s, sh);
 
             var docks = canDock ? YardOrders.DockOptionsForTruck(s, t, cmd) : new List<DockOption>();
             if (canDock && docks.Count > 0)
@@ -711,6 +716,8 @@ namespace WareFlow.Game
             TruckUi.Head(c, "route", inbound ? Tone.info : Tone.accent, sh.collection ? "Collection of stock left behind" : $"{(inbound ? "Inbound" : "Outbound")} shipment · {sh.priority}", $"#{sh.id}", false, sh.customer,
                 Describe.ShipmentStatusText(sh, s), Describe.ShipmentTone(sh, s), track);
             if (v.hold != null) OrderHoldBlock(c, v.hold);
+            // round 7: ring the customer for a later time while it is at risk, or what was agreed (HudGameplay7)
+            PromiseBlock(c, s, sh);
 
             var route = TruckUi.Kvs(Ui.Section(c, "Route"));
             TruckUi.Kv(route, "From", inbound ? sh.origin : here);
@@ -722,6 +729,8 @@ namespace WareFlow.Game
             TruckUi.Kv(route, "ETA", Format.ClockString(sh.eta));
             TruckUi.Kv(route, clock.label, clock.text, clock.late ? Tone.bad : (Tone?)null);
             if (!string.IsNullOrEmpty(clock.due)) TruckUi.Kv(route, "Due at customer", clock.due);
+            // round 7: the back order that follows it, or the order it follows (HudGameplay7)
+            BackOrderKv(route, s, sh);
 
             var products = Ui.Section(c, "Products", Format.Plural(sh.totalPallets, "pallet"));
             // Panel .lines: rows 4 apart, 13 px, the quantity in bold

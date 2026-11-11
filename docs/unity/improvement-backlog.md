@@ -197,6 +197,24 @@ evidence in the [implementation log](implementation-log.md), section 15.
 | ACH-LEVELS-STEAM | The five new achievement ids in Steamworks (with ACCRED-ACH) | open |
 
 
+## 3i. Round 7: gameplay feature enhancements (2026-11-11)
+
+On branch `claude/project-thread-wfyrp5` in `.worktrees\gameplay-7`, off main 76fd3ce (2.6.1): the play systems the
+game has, extended with the answers real sites have for late and short orders, hot loads and stock-outs. Each is the
+player's choice and off as built. Report and pictures in [briefs/gameplay-7/README.md](../../briefs/gameplay-7/README.md);
+evidence in the [implementation log](implementation-log.md), section 16.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| PROMISE-1 | Ask an order's customer for a later time (30 min for 5 %, an hour for 10 %; no bonus, half the reputation; rush, an unhappy client and a third ask a day refused) | done |
+| BACKORDER-1 | Back orders, a client's choice: what a short order leaves without follows on a second truck ($250) once the stock is in | done |
+| EXPRESS-DOOR | An express door (sites with three or more doors that load orders): express, rush and prioritised trucks first; others last, kept off while one is due within 40 min unless three trucks queue | done |
+| FL-ROLE | Forklift work roles: any work, goods in, goods out; Needs attention when a side has no forklift | done |
+| REORDER-LEVEL | Reorder levels on the Stock tab (goods only): a standard delivery ($200, about an hour, 06:00-18:00, eight a day at most, none while the yard backs up) below the level | done |
+| CHALLENGE-3 | Two challenges: The express lane (on time), Empty shelves (reputation); targets from `wareflow-sim challenge --player=all` | done |
+| HANDBOOK-7 | Handbook page "When work runs tight" and an advisor tip | done |
+| R7-PLAY | A person plays the five features and the two challenges and says whether the costs and stars feel fair | open, needs a person |
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |

@@ -1101,6 +1101,8 @@ namespace WareFlow.Sim.UiModel
             }
             o.AddRange(CapacityIssue(s));
             o.AddRange(ClientIssues(s));
+            // round 7: a side of the work no forklift's role takes (Gameplay7Views)
+            o.AddRange(Gameplay7Views.Issues(s));
             int Order(Tone t) => t == Tone.bad ? 0 : t == Tone.warn ? 1 : t == Tone.info ? 2 : t == Tone.accent ? 3 : t == Tone.neutral ? 4 : 5;
             o.StableSort((a, b) => Order(a.tone) - Order(b.tone));
             if (o.Count > 6) o.RemoveRange(6, o.Count - 6);

@@ -502,6 +502,8 @@ namespace WareFlow.Sim.Systems
                 // shipping and documenting: logistics coordinators send its documents and tracking to the customer
                 if (OfficeEffects.Of(s).advised && !sh.collection) sh.tracking = true;
                 sh.deliverAt = s.time + sh.transitTime;
+                // round 7: a client with back orders has what a short order went without follow on a second truck (BackOrders)
+                BackOrders.OnDeparture(ctx, sh, t);
             }
             t.motion = MakeMotion(TruckRoutes.ExitToRoad(t.pts[0], t.exitSide), false, OnArrive.despawn);
             t.note = t.direction == TruckDirection.outbound ? $"On the way to {t.destination}" : "Returning to the carrier";

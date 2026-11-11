@@ -215,7 +215,7 @@ namespace WareFlow.Sim
         public double at;
     }
 
-    public sealed class Contract
+    public sealed partial class Contract
     {
         /// <summary>CT-101…</summary>
         public string id;
