@@ -137,6 +137,8 @@ namespace WareFlow.Sim.Tests.Operations4
         public void CheckedOnceAShift()
         {
             var h = Game();
+            // (round 5: the cycle counts switched off, so no forklift is on a count when the check is begun by hand)
+            h.cmd.SetCycleCounts(false);
             h.Run(1);
             var (f, m) = Crewed(h);
             Assert.Null(f.checkedAt);

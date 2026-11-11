@@ -27,6 +27,8 @@ namespace WareFlow.Sim.Tests.Ported
         {
             var h = Create();
             Quiet(h.s);
+            // (round 5: an idle fleet stays idle: the cycle counts, which a quiet site books for a free forklift, switched off)
+            h.cmd.SetCycleCounts(false);
             h.Run(240, () => h.s.forklifts.Values.All(f => Empty(f.taskId) && f.steps.Count == 0) && h.s.trucks["TRK-2206"] == null);
             foreach (var k in h.s.tasks.Values) h.s.tasks.Remove(k.id);
             foreach (var p in h.s.pallets.Values) p.taskId = null;
@@ -895,6 +897,8 @@ namespace WareFlow.Sim.Tests.Ported
             {
                 var h = Create();
                 Quiet(h.s);
+                // (round 5: the cycle counts switched off, so the quiet site's forklifts stand as this test's premise has them)
+                h.cmd.SetCycleCounts(false);
                 h.Run(At(13, 40));
                 if (!relief)
                 {

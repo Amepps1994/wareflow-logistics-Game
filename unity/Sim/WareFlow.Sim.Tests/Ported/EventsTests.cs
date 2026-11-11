@@ -221,13 +221,13 @@ namespace WareFlow.Sim.Tests.Ported
             h.Run(EVENTS.decisionTimeout + 1);
             Assert.Equal("ignore", ev.chosen);
             Assert.True(p.recordedUnits > p.units);
-            Assert.True(p.taskId == null, "the set-up: standing in the racks");
+            // round 5 (StockSystem.Recounts): a variance left as it was is recounted by the warehouse system on its own, so
+            // the pallet is booked for a free recount at once and a paid one is refused as already booked; before, it stood
+            // in the racks until the player paid for one
+            Assert.True(h.s.tasks[p.taskId]?.type == TaskType.recount, "the system booked its recount");
             double cash = h.s.economy.cash;
-            var r = h.cmd.RecountPallet(p.id);
-            Assert.True(r.ok, r.message);
-            Assert.Equal(cash - ECONOMY.recountCost, h.s.economy.cash);
             Assert.Equal($"A recount of {p.id} is already booked.", h.cmd.RecountPallet(p.id).message);
-            Assert.True(h.s.economy.cash == cash - ECONOMY.recountCost, "booked once, paid once");
+            Assert.True(h.s.economy.cash == cash, "nothing paid for it");
             Assert.True(h.Run(240, () => p.recordedUnits == p.units), "a forklift counted it");
             Assert.Equal($"{p.id} matches its records.", h.cmd.RecountPallet(p.id).message);
         }

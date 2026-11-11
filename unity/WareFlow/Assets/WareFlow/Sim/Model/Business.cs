@@ -41,10 +41,12 @@ namespace WareFlow.Sim
         fees, otherCosts, badDebts, interest,
         /// <summary>Investment: upgrades, growth, conveyors, research and new sites (kept out of the profit, written off over a year as depreciation).</summary>
         capex,
+        /// <summary>Round 5 (Config/StockControl): the clients' stock losses over the shrinkage allowance (off their invoices), and corporation tax (below the operating profit).</summary>
+        shrinkage, tax,
     }
 
     /// <summary>The company's business record (Config/Business): indices, invoices, the monthly accounts and the clients' troubles.</summary>
-    public sealed class BusinessState
+    public sealed partial class BusinessState
     {
         /// <summary>The career's seed when the books were opened: the clients' credit ratings and every roll are hashed from it.</summary>
         public int seed;

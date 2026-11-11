@@ -1065,7 +1065,8 @@ namespace WareFlow.Sim.Systems
             var cur = !string.IsNullOrEmpty(m.sorting) ? s.pallets[m.sorting] : null;
             if (cur != null && KindOf(L, cur) == SlotKind.sort && cur.sorted != true && string.IsNullOrEmpty(cur.taskId))
             {
-                if (s.time - m.timer >= STAFF.sortSeconds / SortPace(s, m))
+                // (a customer return is graded item by item: StockSystem.ScanFactor)
+                if (s.time - m.timer >= STAFF.sortSeconds * StockSystem.ScanFactor(cur) / SortPace(s, m))
                 {
                     FinishSort(ctx, m, cur);
                     if (L.hub)
@@ -1455,6 +1456,8 @@ namespace WareFlow.Sim.Systems
                 p.recordedUnits = p.units;
                 s.metrics.shrinkToday += diff;
             }
+            // round 5: a short or over noted against the supplier, a customer return graded (StockSystem)
+            StockSystem.Sorted(ctx, p, diff);
             s.metrics.sortedToday = (s.metrics.sortedToday ?? 0) + 1;
             m.sorting = null;
             m.timer = s.time;

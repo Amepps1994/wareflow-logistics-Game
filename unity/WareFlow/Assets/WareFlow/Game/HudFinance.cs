@@ -105,10 +105,10 @@ namespace WareFlow.Game
             table.Add(ForecastLine("Day", "In", "Out", "Balance", Theme.Ink400, 700));
             foreach (var f in v.forecast)
             {
-                double outs = f.payroll + f.bills + f.rent;
+                double outs = f.payroll + f.bills + f.rent + f.tax;
                 var ink = f.pastLimit ? Theme.Red700 : f.overdrawn ? Theme.Amber700 : Theme.Ink800;
                 var line = ForecastLine(f.label, f.cashIn > 0 ? Format.FmtMoney(f.cashIn) : "–", Format.FmtMoney(-outs), Format.FmtMoney(f.balance), ink, 600);
-                line.tooltip = $"In: invoices due to be paid. Out: payroll {Format.FmtMoney(f.payroll)}, bills {Format.FmtMoney(f.bills)}{(f.rent > 0 ? $", next month's rent, rates and insurance {Format.FmtMoney(f.rent)}" : "")}.";
+                line.tooltip = $"In: invoices due to be paid. Out: payroll {Format.FmtMoney(f.payroll)}, bills {Format.FmtMoney(f.bills)}{(f.rent > 0 ? $", next month's rent, rates and insurance {Format.FmtMoney(f.rent)}" : "")}{(f.tax > 0 ? $", the quarter's corporation tax {Format.FmtMoney(f.tax)}" : "")}.";
                 table.Add(line);
             }
             body.Add(table);

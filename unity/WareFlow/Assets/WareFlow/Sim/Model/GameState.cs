@@ -7,7 +7,7 @@ namespace WareFlow.Sim
     /// One site's whole simulation state: a plain, JSON-serialisable object the systems mutate in place on every fixed
     /// tick. A save is `Json.Stringify(state)`, field for field what the TypeScript game writes.
     /// </summary>
-    public sealed class GameState : Config.ISizedSite
+    public sealed partial class GameState : Config.ISizedSite
     {
         string Config.ISizedSite.SiteId => siteId;
         Dictionary<UpgradeId, int> Config.ISizedSite.Upgrades => upgrades;

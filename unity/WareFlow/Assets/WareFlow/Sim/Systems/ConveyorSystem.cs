@@ -88,7 +88,9 @@ namespace WareFlow.Sim.Systems
                 t.lastProgressAt = s.time;
                 var sh = s.shipments[t.shipmentId];
                 if (sh?.type == ShipmentType.inbound) sh.picked++;
-                d.beltAt = s.time + CONVEYOR.unloadSeconds / CrewPace(s, dockId);
+                // counted against its advice note by the dock checker at the door, or signed for unchecked (StockSystem)
+                StockSystem.Received(ctx, pal, dockId);
+                d.beltAt = s.time +CONVEYOR.unloadSeconds / CrewPace(s, dockId);
                 var at = PointAt(net.segments[feeder], 0);
                 ctx.fx.Add(new SoundEffect { id = SoundId.loadClunk, x = at.x, z = at.z });
             }
