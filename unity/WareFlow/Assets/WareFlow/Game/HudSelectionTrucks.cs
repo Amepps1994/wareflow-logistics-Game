@@ -726,6 +726,8 @@ namespace WareFlow.Game
             TruckUi.Kv(route, "ETA", Format.ClockString(sh.eta));
             TruckUi.Kv(route, clock.label, clock.text, clock.late ? Tone.bad : (Tone?)null);
             if (!string.IsNullOrEmpty(clock.due)) TruckUi.Kv(route, "Due at customer", clock.due);
+            // round 7: the back order that follows it, or the order it follows (HudGameplay7)
+            BackOrderKv(route, s, sh);
 
             var products = Ui.Section(c, "Products", Format.Plural(sh.totalPallets, "pallet"));
             // Panel .lines: rows 4 apart, 13 px, the quantity in bold

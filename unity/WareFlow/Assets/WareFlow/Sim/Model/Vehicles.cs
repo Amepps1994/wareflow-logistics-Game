@@ -362,7 +362,7 @@ namespace WareFlow.Sim
         public double since;
     }
 
-    public sealed class Forklift
+    public sealed partial class Forklift
     {
         public string id;
         public string @operator;
@@ -482,7 +482,7 @@ namespace WareFlow.Sim
     /// <summary>Which wall a parcel hub's door is in: the outbound doors face the yard (south), the inbound doors the north yard.</summary>
     public enum DockSide { south, north }
 
-    public sealed class Dock
+    public sealed partial class Dock
     {
         public string id;
         public int number;

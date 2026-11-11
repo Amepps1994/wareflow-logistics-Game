@@ -38,5 +38,31 @@ namespace WareFlow.Game
             }
             c.Add(row);
         }
+
+        /// <summary>A client card's back orders switch (Systems/BackOrders), under its key account line.</summary>
+        void BackOrderLine(VisualElement box, string contractId)
+        {
+            var v = Gameplay7Views.BackOrder(runner.Net.Active.state, contractId);
+            if (v == null) return;
+            var cmd = runner.Commands;
+            var row = Ui.Row(8);
+            row.style.marginTop = 6;
+            row.tooltip = v.hint;
+            var text = StylePa.Text(v.text, Theme.FsCaption, v.on ? Theme.Blue700 : Theme.Ink500, v.on ? 700 : 500, false);
+            bool on = v.on;
+            var toggle = StylePa.Switch(on, () => Ping(cmd.SetBackOrders(contractId, !on)), "Back orders");
+            Ui.Kids(row, Ui.Grow(text), toggle);
+            box.Add(row);
+        }
+
+        /// <summary>The order panel's line to its back order, or to the order it follows (Systems/BackOrders).</summary>
+        void BackOrderKv(VisualElement kvs, GameState s, Shipment sh)
+        {
+            var v = Gameplay7Views.BackOrderOf(s, sh);
+            if (v == null) return;
+            string id = v.id;
+            if (v.listed) TruckUi.KvLink(kvs, v.label, $"#{id} · {v.text}", () => FollowYardLink(new EntityRef(EntityKind.shipment, id)));
+            else TruckUi.Kv(kvs, v.label, $"#{id} · {v.text}");
+        }
     }
 }

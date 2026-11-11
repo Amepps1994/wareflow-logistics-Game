@@ -323,6 +323,8 @@ namespace WareFlow.Game
             ServiceLine(box, k);
             // gameplay depth, round 3 (HudDepth3): a key account, and the client asking to send more this term
             KeyAccountLine(box, id);
+            // round 7: back orders for its short orders (HudGameplay7)
+            BackOrderLine(box, id);
             VolumeAskBox(box, id);
             if (k.offPeak != null)
             {

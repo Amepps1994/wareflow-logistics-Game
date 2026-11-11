@@ -29,6 +29,26 @@ namespace WareFlow.Sim.UiModel
         public List<PromiseButton> buttons = new List<PromiseButton>();
     }
 
+    /// <summary>A client card's back orders switch (Systems/BackOrders): its line, its tooltip, and whether it is on.</summary>
+    public sealed class BackOrderView
+    {
+        public bool on;
+        public string text;
+        public string hint;
+    }
+
+    /// <summary>An order's link to the back order that follows it, or to the order it follows (Systems/BackOrders).</summary>
+    public sealed class BackOrderLink
+    {
+        /// <summary>"Back order", or "Back order of".</summary>
+        public string label;
+        /// <summary>The other order's id, and what the line says beside it.</summary>
+        public string id;
+        public string text;
+        /// <summary>Whether the other order is still in the site's list (a link can be followed).</summary>
+        public bool listed;
+    }
+
     /// <summary>Round 7's views (Config/Gameplay7) for the HUD.</summary>
     public static class Gameplay7Views
     {
@@ -47,6 +67,37 @@ namespace WareFlow.Sim.UiModel
             double left = Helpers.LeaveBy(sh) - s.time;
             if (left <= PROMISE.offerWithin * MIN) return true;
             return left <= PROMISE.heldWithin * MIN && OrderViews.Lines(s, sh).hold != null;
+        }
+
+        /// <summary>A client card's back orders line (Systems/BackOrders); null for a client not under contract here.</summary>
+        public static BackOrderView BackOrder(GameState s, string contractId)
+        {
+            var c = s.contracts.active[contractId];
+            if (c == null || c.status != ContractStatus.active) return null;
+            bool on = BackOrders.On(c);
+            return new BackOrderView
+            {
+                on = on,
+                text = on ? "Back orders: what a short order leaves without follows on a second truck" : "Back orders: off (a short order ships what is ready)",
+                hint = $"With back orders on, an order that has to leave short still leaves at its time, and the pallets it went without follow as a new order on a second truck ({Format.FmtMoney(BACK_ORDER.fee)}) once the stock is in. {c.client} pays for them when they arrive, and the short order costs half the reputation.",
+            };
+        }
+
+        /// <summary>The order panel's line to its back order, or to the order it follows; null for any other order.</summary>
+        public static BackOrderLink BackOrderOf(GameState s, Shipment sh)
+        {
+            if (sh == null) return null;
+            if (sh.backOrder != null)
+            {
+                var b = s.shipments[sh.backOrder];
+                return new BackOrderLink { label = "Back order", id = sh.backOrder, listed = b != null, text = b != null ? $"{Format.Plural(b.totalPallets, "pallet")} · {Describe.ShipmentStatusText(b, s)}" : "delivered" };
+            }
+            if (sh.backOrderOf != null)
+            {
+                var o = s.shipments[sh.backOrderOf];
+                return new BackOrderLink { label = "Back order of", id = sh.backOrderOf, listed = o != null, text = "the rest of that order" };
+            }
+            return null;
         }
 
         /// <summary>The order panel's call to its customer for a later time (Promises).</summary>

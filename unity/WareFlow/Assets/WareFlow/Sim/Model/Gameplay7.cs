@@ -17,6 +17,22 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public AgreedTime agreed;
     }
 
+    public sealed partial class Shipment
+    {
+        /// <summary>
+        /// Outbound: the back order that carries the pallets this order left without (Systems/BackOrders), and on a back order
+        /// the order it follows. Missing on every other order.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string backOrder;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string backOrderOf;
+    }
+
+    public sealed partial class Contract
+    {
+        /// <summary>The client has an order that leaves short followed by a back order for the rest (Config.BACK_ORDER); missing: what is missing is dropped.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? backOrders;
+    }
+
     /// <summary>A later time agreed with a customer for one order (Config.PROMISE).</summary>
     public sealed class AgreedTime
     {

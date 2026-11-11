@@ -207,12 +207,14 @@ namespace WareFlow.Sim.Systems
             // gains shrink towards the top, so reputation tracks the service instead of filling up; a loss grows with how late
             // it was (a few minutes late costs a third of an hour late)
             Helpers.AdjustReputation(s, onTime ? OnTimeReputation(s.reputation) * ResearchSystem.OnTimeReputationFactor(s) * Promises.OnTimeReputationShare(sh) : LateReputation(Format.GameMinutes(s.time - sh.deadline)) * ResearchSystem.LateReputationFactor(s), onTime ? ReputationCause.onTime : ReputationCause.late);
-            if (!inFull) Helpers.AdjustReputation(s, REPUTATION.partial * (1 - fraction), ReputationCause.@short);
+            // (half as much when the rest follows as a back order: BackOrders)
+            if (!inFull) Helpers.AdjustReputation(s, REPUTATION.partial * (1 - fraction) * BackOrders.PartialShare(sh), ReputationCause.@short);
             double xp = ShipmentXp(sh, onTime, fraction);
             s.progress.xp += xp;
             m.xpToday = (m.xpToday ?? 0) + xp;
             s.progress.shipmentsCompleted++;
-            ContractSystem.RecordContractOutcome(ctx, sh, onTime && inFull);
+            // (an order a back order follows is judged on its time alone: the rest is on its way)
+            ContractSystem.RecordContractOutcome(ctx, sh, onTime && (inFull || BackOrders.JudgedOnTime(sh)));
         }
 
         /// <summary>The delay that cost a late shipment the most time, when it is worth naming in a notice; null otherwise.</summary>
