@@ -699,3 +699,53 @@ Revert newest first. 2.5 ignores the new optional records (`Progress.accreditati
 holding a specialist client's goods (AUT-P, CNF-S, PHN-X, VAC-F, BAT-L) cannot be read by 2.5, which does not know
 those products, so end those contracts and let the stock go back first. `advisorTips` and `advisorSeen` in
 settings.json are ignored by 2.5.
+
+## 15. Round 7: the office and the staff (2026-11-11)
+
+On branch `claude/project-thread-80mleu` in `.worktrees\office-7`, off main `76fd3ce` (2.6.1): the "works for the office
+and staff" thread of round 7. Report and pictures in [briefs/office-7/README.md](../../briefs/office-7/README.md).
+
+### 15.1 How the work was done
+
+1. Read the office (`Config/Office`, `OfficeEffects`, `OfficeDesks`, `WorldOffice`) and the staff systems (morale,
+   breaks, pay, courses, recruitment, safety) to add to what is there without moving a recording.
+2. New roles appended to their enums, kept out of the empty office's keys; every new effect is a multiplier that is
+   exactly 1 (or an addition that is 0) without the role or a lead, so classic play, the scenarios and the peaks suite
+   do not move. The office's day is drawn only, from a hash and the sim clock.
+3. Each part with its tests, the Game code compiled against Unity's assemblies, HudShot pictures (before on a 2.6.1
+   copy), then the gates and an old-save run with the new things switched on.
+
+### 15.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| HR and health and safety advisors | `Model/People` (enums), `Config/Office` (defs, `OFFICE` constants, nine desks with both floors), `Config/Staff`, `Config/Courses`, `OfficeEffects` (fields), hooks in `WarningSystem`, `BusinessStaff`, `MoraleSystem`, `PolicySystem`, `SafetySystem`; `UiModel/StaffViews`; `Office7/OfficeRolesTests` | VERIFIED (tests) |
+| The people office | `Layout/OfficeDesks` (`DeskRoom.people`, desks 7 and 8, the route), `Game/WorldOffice` | VERIFIED (tests, pictures) |
+| Shift leads | `Model/People` (`lead`), `Config/Leads`, `Systems/LeadSystem`, `StaffBreaks.ShiftPace`, `Config/Staff.MemberWage`, `Commands/LeadCommands`, `UiModel/LeadViews`, `Game/HudOffice7`, `HudPages2`, `HudSelectionFloor`, `WorldPeople` (navy hat); `Office7/LeadTests` | VERIFIED (tests, pictures) |
+| The office's day | `Systems/OfficeDay` (plan, routes, places, cache), `StaffSystem.StaffActivity`, `Game/WorldPeople`, `Picking`, `Footprints`; `Office7/OfficeDayTests` | VERIFIED (tests, pictures) |
+| Office fit-out | `Game/WorldOffice` (kitchenette from level 1, filing, noticeboard, fire point, exit sign, certificates and trophies keyed into the site key) | VERIFIED (pictures) |
+| Handbook and advisor | `UiModel/Handbook` (people page), `UiModel/Advisor` (two tips), `Game/HudHandbook`; `Office7/AdvisorTipsTests` | VERIFIED (tests) |
+| Pictures | `Game/HudOffice7.ShotOffice7` (HudShot `o7:` steps), `HudShotHooks` | VERIFIED |
+
+### 15.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (c1a43e5, the final code) | 1352 passed, 25 skipped, 0 failed of 1377 (50 min); no recording moved, none re-recorded | VERIFIED |
+| Full suite (2295148, before the people-office gating) | 1345 passed, 25 skipped, 7 failed of 1377: the C# views recording lists the office's roles, and the two new rows broke it in all seven scenarios; fixed by listing HR and safety only with both floors, after which ViewTests and the office tests pass (60 passed, 1 skipped) | VERIFIED |
+| `Office7/` tests | 18 passed: roles, desks, effects, rollback-safe saves, leads, the office's day through a whole day (inside the block, never faster than walking, back at the desk between errands), the meeting, advisor tips | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 36 of 36 runs and all 138 gate and summary values equal to the baseline | VERIFIED |
+| Old careers (8 saves made by 2.1.0 to 2.5.0, Andrew's 2.1.0 slot among them) | each loaded, the office rented if not yet, HR and safety hired where desks allowed, a lead made on every shift; 30 game hours with every view built each hour, invariants every sim second and 5 saves and reloads: 0 findings | VERIFIED |
+| Save and reload with the new things on (3 careers, 18 game hours, a reload every 3) | the reloaded run identical to the straight one at all 18 points | VERIFIED |
+| Game code against Unity 6000.6.8f1 | compiles, 0 errors; HudShot runs log no game errors | VERIFIED |
+| Windows player (2295148), smoke, save check, Steam self-test | 183.8 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+| Frame-rate bench | not run: the bench scene has no office rented, so nothing new is drawn or computed there; with an office the new furniture is a few hundred boxes in the office's two meshes and the office's day is a cached plan per person | NOT RUN |
+
+Not done: a person playing a career with leads and the new roles by hand.
+
+### 15.4 Rollback
+
+Revert newest first. 2.6.1 cannot read a save holding an HR or a health and safety advisor (it does not know the
+roles): set both to none and let a day pass so they are struck off before going back. `StaffMember.lead` is ignored
+by 2.6.1. Nothing else new is kept in a save.
