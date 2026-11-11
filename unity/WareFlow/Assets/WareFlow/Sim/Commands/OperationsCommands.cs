@@ -216,7 +216,9 @@ namespace WareFlow.Sim.Commands
                 if (asked > n) return Fail(n >= def.max ? $"The office takes at most {def.max} {Words(def.max)}." : $"Every desk is taken ({desks}). Rent more of the office block in Upgrades.");
                 return Ok($"{n} {Words(n)} in the office");
             }
-            office[role] = n;
+            // (a round 7 role set to none leaves no key behind, so a save that tried one can still go back to 2.6.1)
+            if (n == 0 && (role == OfficeRole.hr || role == OfficeRole.safety)) office.Remove(role);
+            else office[role] = n;
             StaffSystem.SyncRoster(s);
             // an operations manager on the roster lifts the staff welfare, cached for the tick: the Staff tab follows at once
             StaffSystem.WelfareChanged(s);

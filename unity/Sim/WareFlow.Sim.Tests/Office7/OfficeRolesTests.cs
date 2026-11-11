@@ -150,6 +150,29 @@ namespace WareFlow.Sim.Tests.Office7
             Assert.Equal(Math.Min(100, before + OFFICE.safetyScore), score.score);
         }
 
+        [Fact(DisplayName = "set back to none, the new roles leave nothing in a save once the people are struck off, so it can go back to 2.6.1")]
+        public void LeavesNothingBehind()
+        {
+            var h = Create();
+            var s = h.s;
+            Quiet(s);
+            s.upgrades[UpgradeId.siteOffice] = 3;
+            Assert.True(h.cmd.SetOfficeCount(OfficeRole.hr, 1).ok);
+            Assert.True(h.cmd.SetOfficeCount(OfficeRole.safety, 1).ok);
+            Assert.Contains("\"hr\"", SaveSystem.Serialize(SaveSystem.MakeSaveFile(s, null)));
+            h.Run(2 * HOUR);
+            Assert.True(h.cmd.SetOfficeCount(OfficeRole.hr, 0).ok);
+            Assert.True(h.cmd.SetOfficeCount(OfficeRole.safety, 0).ok);
+            Assert.False(s.staffing.office.ContainsKey(OfficeRole.hr));
+            Assert.Equal(5, s.staffing.office.Count);
+            // a day on the books, then struck off
+            h.Run((Staff.STAFF.rehireHours + 10) * HOUR);
+            Assert.DoesNotContain(StaffSystem.Members(s), m => m.role == StaffRole.hr || m.role == StaffRole.safety);
+            string save = SaveSystem.Serialize(SaveSystem.MakeSaveFile(s, null));
+            Assert.DoesNotContain("\"hr\"", save);
+            Assert.DoesNotContain("\"safety\":", save.Replace("\"safety\":{", ""));
+        }
+
         /// <summary>A quiet classic game on day `day` at 09:00, its day crew Experts (as Gameplay2.MoraleTests does).</summary>
         static (Ported.SimHarness h, List<StaffMember> experts) Experts(int day = Morale.MORALE.firstDay)
         {

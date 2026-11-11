@@ -338,14 +338,45 @@ namespace WareFlow.Sim.Systems
         /// planned and left out if that does not help. Office levels: 1 a corner (no meeting room, lunch at the desk), 2
         /// the ground floor, 3 both floors (the IT room's racks).
         /// </summary>
+        /// <summary>
+        /// The plans made for a site's office today, kept until the day, the office's level or the payroll changes (the world,
+        /// the labels and the panel ask for every person every frame). A plan is the same whenever it is made again.
+        /// </summary>
+        sealed class PlanCache
+        {
+            public object members;
+            public int day = -1, level = -1;
+            public List<StaffMember> team;
+            public readonly Dictionary<string, (int slot, List<Errand> plan)> plans = new Dictionary<string, (int, List<Errand>)>();
+        }
+
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GameState, PlanCache> plans = new System.Runtime.CompilerServices.ConditionalWeakTable<GameState, PlanCache>();
+
         static List<Errand> Plan(GameState s, StaffMember m, int day)
         {
-            var plan = new List<Errand>();
             int level = s.upgrades.Get(UpgradeId.siteOffice);
-            if (level <= 0 || !(m.post is PostOffice po)) return plan;
+            if (level <= 0 || !(m.post is PostOffice po)) return new List<Errand>();
+            var c = plans.GetOrCreateValue(s);
+            lock (c)
+            {
+                var members = StaffSystem.Members(s);
+                if (!ReferenceEquals(c.members, members) || c.day != day || c.level != level)
+                {
+                    (c.members, c.day, c.level, c.team) = (members, day, level, InToday(s));
+                    c.plans.Clear();
+                }
+                if (c.plans.TryGetValue(m.id, out var hit) && hit.slot == po.slot) return hit.plan;
+                var made = Make(s, m, day, level, po, c.team);
+                c.plans[m.id] = (po.slot, made);
+                return made;
+            }
+        }
+
+        static List<Errand> Make(GameState s, StaffMember m, int day, int level, PostOffice po, List<StaffMember> team)
+        {
+            var plan = new List<Errand>();
             var desk = OfficeDeskAt(po.slot);
             var outOf = OutOf(desk);
-            var team = InToday(s);
             int rank = team.FindIndex(o => o.id == m.id);
             if (rank < 0) return plan;
             double first = Clock(day, 6.75), last = Clock(day, 13.8);
