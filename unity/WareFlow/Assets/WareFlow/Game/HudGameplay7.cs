@@ -80,6 +80,35 @@ namespace WareFlow.Game
             if (v.warning != null) FloorUi.Note(sec, v.warning, Tone.warn);
         }
 
+        /// <summary>The Stock tab's Reorder levels (Systems/ReorderLevels): a line per product, its free pallets and its level to choose.</summary>
+        void ReorderLevelsSection(VisualElement c, GameState s)
+        {
+            var v = Gameplay7Views.Reorders(s);
+            if (v.rows.Count == 0) return;
+            var cmd = runner.Commands;
+            var body = Ui.Section(c, "Reorder levels", v.aside);
+            foreach (var r in v.rows)
+            {
+                var row = Ui.Row(9);
+                StylePa.ListRow(row, body, 40);
+                var name = new VisualElement();
+                name.Add(StylePa.Text(r.name, Theme.FsMeta, Theme.Ink800, 600));
+                name.Add(StylePa.Text(r.text, Theme.FsCaption, r.tone == Tone.warn ? Theme.Amber700 : r.tone == Tone.good ? Theme.Green700 : Theme.Ink500, 500));
+                string sku = r.sku;
+                var options = new (int, string)[Sim.Config.REORDER_LEVEL.levels.Length];
+                for (int i = 0; i < options.Length; i++)
+                {
+                    int n = Sim.Config.REORDER_LEVEL.levels[i];
+                    options[i] = (n, n == 0 ? "Off" : $"{n}");
+                }
+                var seg = Ui.Segmented(r.level, options, n => Ping(cmd.SetReorderLevel(sku, n)));
+                seg.tooltip = "Book a delivery when fewer than this many pallets are free";
+                Ui.Kids(row, Ui.Grow(name), seg);
+                body.Add(row);
+            }
+            Hint(body, v.hint);
+        }
+
         /// <summary>A client card's back orders switch (Systems/BackOrders), under its key account line.</summary>
         void BackOrderLine(VisualElement box, string contractId)
         {

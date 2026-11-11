@@ -537,6 +537,8 @@ namespace WareFlow.Game
                 Ui.Kids(row, swatch, Ui.Grow(name), qty, end);
                 body.Add(row);
             }
+            // round 7 (HudGameplay7): the products' reorder levels
+            ReorderLevelsSection(c, s);
             // round 5 (HudSim5): record accuracy, goods in, cycle counts and the racking
             StockControlSection(c, s);
             // gameplay depth, round 3 (HudDepth3): a running client's products sitting unordered in the racks

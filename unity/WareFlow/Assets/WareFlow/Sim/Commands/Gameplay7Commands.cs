@@ -39,6 +39,18 @@ namespace WareFlow.Sim.Commands
                 : $"{name} takes any truck again.");
         }
 
+        /// <summary>Set a product's reorder level in free pallets (one of REORDER_LEVEL.levels; 0 takes it off): Systems/ReorderLevels.</summary>
+        public CommandResult SetReorderLevel(string sku, int pallets)
+        {
+            var s = S();
+            string why = ReorderLevels.Set(s, sku, pallets);
+            if (why != null) return Fail(why);
+            string name = Data.Products.Product(sku).name;
+            return Ok(pallets > 0
+                ? $"{name}: a delivery is booked whenever fewer than {Format.Plural(pallets, "pallet")} are free and none is coming ({Format.FmtMoney(Config.REORDER_LEVEL.fee)} each)."
+                : $"{name}: no reorder level.");
+        }
+
         /// <summary>Give a forklift its side of the work: any work, goods in or goods out (Systems/ForkliftRoles).</summary>
         public CommandResult SetForkliftRole(string forkliftId, ForkliftRole role)
         {

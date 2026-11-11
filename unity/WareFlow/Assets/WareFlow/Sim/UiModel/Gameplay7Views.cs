@@ -71,6 +71,27 @@ namespace WareFlow.Sim.UiModel
         public int[] counts = new int[3];
     }
 
+    /// <summary>One product's line in the Stock tab's Reorder levels: its free pallets, its level and what the level is doing.</summary>
+    public sealed class ReorderRow
+    {
+        public string sku;
+        public string name;
+        public int free;
+        public int level;
+        /// <summary>What it is doing, in a few words ("2 free · a delivery is coming"), and its tone.</summary>
+        public string text;
+        public Tone tone;
+    }
+
+    /// <summary>The Stock tab's Reorder levels section (Systems/ReorderLevels).</summary>
+    public sealed class ReorderLevelsView
+    {
+        public List<ReorderRow> rows = new List<ReorderRow>();
+        /// <summary>The section's aside: what the levels booked today.</summary>
+        public string aside;
+        public string hint;
+    }
+
     /// <summary>Round 7's views (Config/Gameplay7) for the HUD.</summary>
     public static class Gameplay7Views
     {
@@ -104,6 +125,33 @@ namespace WareFlow.Sim.UiModel
                 text = on ? (due ? "Express door: kept clear, an express or rush truck is due" : "Express door: open to any truck until an express or rush one is due") : "Express door: off",
                 hint = $"An express door goes to express and rush orders and the trucks you prioritise before any other door, and their orders are staged at it. Other trucks use it last, and not at all while one of those is in the yard or due within {Js.S(EXPRESS_DOOR.lookaheadMinutes)} min. Your own door orders can still use it.",
             };
+        }
+
+        /// <summary>The Stock tab's Reorder levels: every product a running client here keeps, with its free pallets and level.</summary>
+        public static ReorderLevelsView Reorders(GameState s)
+        {
+            var v = new ReorderLevelsView();
+            var inv = Helpers.ComputeInventory(s, Layout.Site.GetLayout(s));
+            foreach (var sku in s.activeSkus)
+            {
+                var e = inv[sku];
+                int free = e != null ? System.Math.Max(0, e.pallets - e.reserved) : 0;
+                int level = ReorderLevels.LevelOf(s, sku);
+                var due = Helpers.InboundFor(s, sku);
+                string refusal = level > 0 && free < level && due == null ? ReorderLevels.Refusal(s, sku) : null;
+                var row = new ReorderRow { sku = sku, name = Data.Products.Product(sku).name, free = free, level = level };
+                if (level == 0) (row.text, row.tone) = ($"{Format.Plural(free, "pallet")} free · no level", Tone.neutral);
+                else if (due != null) (row.text, row.tone) = ($"{free} free · {due.id} is coming", Tone.info);
+                else if (refusal != null) (row.text, row.tone) = ($"{free} free · {refusal}", Tone.warn);
+                else if (free < level) (row.text, row.tone) = ($"{free} free · booking a delivery", Tone.warn);
+                else (row.text, row.tone) = ($"{free} free · below {level} books one", Tone.good);
+                v.rows.Add(row);
+            }
+            var b = s.reorders;
+            int booked = b != null && b.day == s.day ? b.booked : 0;
+            v.aside = booked > 0 ? $"{Format.Plural(booked, "delivery", "deliveries")} today · {Format.FmtMoney(b.fees)}" : "none booked today";
+            v.hint = $"With a level set, the site books a delivery of the product (in about {Js.S(REORDER_LEVEL.etaMinutes)} min, {Format.FmtMoney(REORDER_LEVEL.fee)}) whenever fewer pallets than that are free in storage and none is already coming, bringing it {REORDER_LEVEL.over} over its level. The expedited Reorder on a short product is quicker and dearer.";
+            return v;
         }
 
         /// <summary>A forklift panel's work role (Systems/ForkliftRoles).</summary>

@@ -83,4 +83,23 @@ namespace WareFlow.Sim.Config
         /// <summary>The roles' names on the panel, in the enum's order (any work, goods in, goods out).</summary>
         public static readonly string[] names = { "Any work", "Goods in", "Goods out" };
     }
+
+    /// <summary>
+    /// Reorder levels (Systems/ReorderLevels), set product by product on the Stock tab. A warehouse system raises a
+    /// replenishment as soon as a product's free stock falls below its reorder point, instead of somebody noticing the gap
+    /// when an order comes up short: with a level set, the site books a delivery of the product from the client's
+    /// supplier (a standard one, not the expedited reorder) whenever its free pallets fall below it and none is booked.
+    /// </summary>
+    public static class REORDER_LEVEL
+    {
+        /// <summary>The levels the Stock tab offers (free pallets; 0 is off).</summary>
+        public static readonly int[] levels = { 0, 2, 4, 8 };
+        /// <summary>The booking fee for each delivery a level books, and how long (game minutes) it takes to come.</summary>
+        public const double fee = 200;
+        public const double etaMinutes = 60;
+        /// <summary>A delivery brings the product up to its level and this many pallets over (within the client's usual load).</summary>
+        public const int over = 4;
+        /// <summary>Ticks between looks at the levels (every two sim seconds).</summary>
+        public const int checkTicks = 60;
+    }
 }

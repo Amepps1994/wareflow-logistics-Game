@@ -48,6 +48,25 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public ForkliftRole? role;
     }
 
+    public sealed partial class GameState
+    {
+        /// <summary>The site's reorder levels and what they booked today (Systems/ReorderLevels); missing until a level is first set.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public ReorderBook reorders;
+    }
+
+    /// <summary>A site's reorder levels (Config.REORDER_LEVEL): free pallets by product below which a delivery is booked.</summary>
+    public sealed class ReorderBook
+    {
+        /// <summary>Product (sku) to its level in free pallets; a product without one has none.</summary>
+        public Dictionary<string, int> levels = new Dictionary<string, int>();
+        /// <summary>The game day of the counts below: deliveries the levels booked that day and their fees.</summary>
+        public int day;
+        public int booked;
+        public double fees;
+        /// <summary>The products whose level could not book a delivery (the credit line), told once until one is booked again.</summary>
+        public List<string> told = new List<string>();
+    }
+
     /// <summary>A later time agreed with a customer for one order (Config.PROMISE).</summary>
     public sealed class AgreedTime
     {

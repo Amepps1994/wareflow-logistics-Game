@@ -1,0 +1,100 @@
+using System;
+using WareFlow.Sim.Config;
+using WareFlow.Sim.UiModel;
+
+namespace WareFlow.Sim.Systems
+{
+    /// <summary>
+    /// Reorder levels (round 7, Config.REORDER_LEVEL). Every REORDER_LEVEL.checkTicks the site looks at the products it has a
+    /// level for: one a running client here keeps, whose free pallets in storage (ComputeInventory's pallets less those
+    /// reserved for orders) are below its level, with no delivery of it booked, gets a standard delivery booked from its
+    /// client's supplier in REORDER_LEVEL.etaMinutes for REORDER_LEVEL.fee, bringing it REORDER_LEVEL.over pallets over its
+    /// level (within the client's usual load). It books nothing while a decision keeps the guided shift's yard, a product
+    /// needs a cold room the site lacks, or the fee would pass the credit line (the player is told once). The game's random
+    /// stream is left as it was by the booking. A site with no levels does nothing here.
+    /// </summary>
+    public static class ReorderLevels
+    {
+        /// <summary>A product's level in free pallets (0: none).</summary>
+        public static int LevelOf(GameState s, string sku) => s.reorders != null && s.reorders.levels.TryGetValue(sku, out var n) ? n : 0;
+
+        /// <summary>Why a level could not book the product now (its storage, or the credit line); null when it could.</summary>
+        public static string Refusal(GameState s, string sku)
+        {
+            var pr = Data.Products.Product(sku);
+            if (pr.storage == StorageType.cold && !Sites.EffectiveFixtures(s).coldRoom) return "needs a cold room";
+            if (!s.activeSkus.Contains(sku)) return "no client here keeps it";
+            if (Blockers.CreditBlocker(s, REORDER_LEVEL.fee) != null) return "past the credit line";
+            return null;
+        }
+
+        /// <summary>Set a product's level (one of REORDER_LEVEL.levels; 0 takes it off). Returns why not, or null.</summary>
+        public static string Set(GameState s, string sku, int pallets)
+        {
+            if (Array.IndexOf(REORDER_LEVEL.levels, pallets) < 0) return $"Choose a level of {string.Join(", ", REORDER_LEVEL.levels)} pallets.";
+            if (pallets > 0 && !s.activeSkus.Contains(sku)) return $"No client here keeps {Data.Products.Product(sku).name}.";
+            var b = s.reorders ??= new ReorderBook { day = s.day };
+            if (pallets == 0) b.levels.Remove(sku);
+            else b.levels[sku] = pallets;
+            b.told.Remove(sku);
+            return null;
+        }
+
+        public static void Run(SimContext ctx)
+        {
+            var s = ctx.s;
+            var b = s.reorders;
+            if (b == null || b.levels.Count == 0 || s.tick % REORDER_LEVEL.checkTicks != 7) return;
+            if (s.tutorial.active) return;
+            if (b.day != s.day)
+            {
+                b.day = s.day;
+                b.booked = 0;
+                b.fees = 0;
+            }
+            OrderedMap<InventoryEntry> inv = null;
+            foreach (var kv in new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, int>>(b.levels))
+            {
+                string sku = kv.Key;
+                int level = kv.Value;
+                if (level <= 0 || !s.activeSkus.Contains(sku) || Helpers.InboundFor(s, sku) != null) continue;
+                inv ??= Helpers.ComputeInventory(s, ctx.L);
+                var e = inv[sku];
+                int free = e != null ? Math.Max(0, e.pallets - e.reserved) : 0;
+                if (free >= level) continue;
+                string why = Refusal(s, sku);
+                if (why != null)
+                {
+                    if (!b.told.Contains(sku))
+                    {
+                        b.told.Add(sku);
+                        Helpers.Notify(ctx, NotificationSeverity.warning, $"{Data.Products.Product(sku).name}: reorder level not met", $"Only {Format.Plural(free, "pallet")} free, below its level of {level}, but no delivery could be booked: {why}.", null, false);
+                    }
+                    continue;
+                }
+                Book(ctx, sku, level, free);
+            }
+        }
+
+        /// <summary>Book a standard delivery of `sku` to bring it over its level, with the game's random stream left as it was.</summary>
+        static void Book(SimContext ctx, string sku, int level, int free)
+        {
+            var s = ctx.s;
+            var booking = ScheduleSystem.BookingForSku(s, sku);
+            int pallets = Math.Max(booking.pallets[0], Math.Min(booking.pallets[1], level + REORDER_LEVEL.over - free));
+            int saved = s.rng;
+            string id = ScheduleSystem.ScheduleInbound(ctx, new InboundOpts { booking = booking, sku = sku, pallets = pallets, etaMinutes = REORDER_LEVEL.etaMinutes });
+            s.rng = saved;
+            if (id == null) return;
+            Helpers.Spend(ctx, REORDER_LEVEL.fee, $"Reorder level {sku}", LedgerKind.fee);
+            var b = s.reorders;
+            b.booked++;
+            b.fees += REORDER_LEVEL.fee;
+            b.told.Remove(sku);
+            var sh = s.shipments[id];
+            Helpers.Record(ctx, NotificationSeverity.info, $"{Data.Products.Product(sku).name}: delivery booked",
+                $"{Format.Plural(free, "pallet")} free, below its level of {level}: {id} brings {Format.Plural(sh?.totalPallets ?? pallets, "pallet")} at about {Format.ClockString(sh?.eta ?? s.time)} ({Format.FmtMoney(REORDER_LEVEL.fee)}).",
+                new EntityRef(EntityKind.shipment, id));
+        }
+    }
+}
