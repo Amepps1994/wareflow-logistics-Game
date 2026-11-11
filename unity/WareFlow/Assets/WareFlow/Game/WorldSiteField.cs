@@ -341,9 +341,10 @@ namespace WareFlow.Game
             foreach (var v in personViews.Values) sum += PersonBlob(v);
             foreach (var d in drivers.Values) sum += PersonBlob(d.person);
             foreach (var w in walkers) sum += PersonBlob(w.pv);
-            foreach (var c in cars)
-                if (c != null && c.gameObject.activeInHierarchy)
-                    sum += Blob(c.position, c.rotation * Vector3.right, (float)CarPark.CAR.length / 2, (float)CarPark.CAR.width / 2, SHADE_CAR);
+            // (each staff car at its own size: a van is longer and wider than a hatchback)
+            foreach (var c in staffCars.Values)
+                if (c.centre != null && c.centre.gameObject.activeInHierarchy)
+                    sum += Blob(c.centre.position, c.centre.rotation * Vector3.right, c.length / 2, TrafficModels.Width(c.kind) / 2, SHADE_CAR);
             foreach (var t in traffic)
             {
                 if (t.root == null || !t.root.gameObject.activeInHierarchy) continue;

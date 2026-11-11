@@ -46,7 +46,7 @@ namespace WareFlow.Game
         {
             public string id;
             public Transform root;
-            /// <summary>A point at the car's middle, turned with it (the model's origin is its front bumper).</summary>
+            /// <summary>A point at the car's middle, turned with it (the model's origin is its front bumper); the site field lays the car's shade there.</summary>
             public Transform centre;
             public MeshFilter filter;
             public TrafficModels.Kind kind;
@@ -76,19 +76,6 @@ namespace WareFlow.Game
         /// <summary>The entry arm's lift for the staff's cars, eased towards carBarrier (0..1).</summary>
         float carArm;
         double carArmAt;
-
-        /// <summary>
-        /// Each staff car's middle (shown or not: check activeInHierarchy), turned with it, for whatever lays something
-        /// under the cars (graphics round 5's site field reads it as the parked cars were read before).
-        /// </summary>
-        IEnumerable<Transform> cars
-        {
-            get
-            {
-                foreach (var c in staffCars.Values)
-                    if (c.centre != null) yield return c.centre;
-            }
-        }
 
         static readonly TrafficModels.Kind[] STAFF_KINDS = { TrafficModels.Kind.hatch, TrafficModels.Kind.saloon, TrafficModels.Kind.hatch, TrafficModels.Kind.suv, TrafficModels.Kind.saloon, TrafficModels.Kind.hatch, TrafficModels.Kind.suv, TrafficModels.Kind.van };
 
