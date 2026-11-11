@@ -121,9 +121,12 @@ namespace WareFlow.Sim.Config
         public const int holdQueue = 2;
         /// <summary>
         /// Suppliers deliver in the day: a delivery that would come between `nightFrom` and `nightTo` o'clock is booked for
-        /// `nightTo` instead, when the day crews are in (the play-outs again: a hub's sort hall swamped by deliveries at night).
+        /// `nightTo` instead, when the day crews are in (the play-outs again: a hub's sort hall swamped by deliveries in the
+        /// evening and the night, when fewer sorters are on).
         /// </summary>
-        public const double nightFrom = 22;
+        public const double nightFrom = 18;
         public const double nightTo = 6;
+        /// <summary>The most deliveries the levels book at a site in a game day (about one a product), however many are below.</summary>
+        public const int perDay = 8;
     }
 }

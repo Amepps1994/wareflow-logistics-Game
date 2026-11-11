@@ -154,6 +154,7 @@ namespace WareFlow.Sim.UiModel
                 else if (due != null) (row.text, row.tone) = ($"{has} · {due.id} is coming", Tone.info);
                 else if (refusal != null) (row.text, row.tone) = ($"{has} · {refusal}", Tone.warn);
                 else if (free < level && ReorderLevels.YardBacked(s)) (row.text, row.tone) = ($"{has} · held while the yard is backed up", Tone.warn);
+                else if (free < level && s.reorders != null && s.reorders.day == s.day && s.reorders.booked >= REORDER_LEVEL.perDay) (row.text, row.tone) = ($"{has} · today's {REORDER_LEVEL.perDay} deliveries are booked", Tone.warn);
                 else if (free < level) (row.text, row.tone) = ($"{has} · booking a delivery", Tone.warn);
                 else (row.text, row.tone) = ($"{has} · a delivery is booked below {level}", Tone.good);
                 v.rows.Add(row);
@@ -161,7 +162,7 @@ namespace WareFlow.Sim.UiModel
             var b = s.reorders;
             int booked = b != null && b.day == s.day ? b.booked : 0;
             v.aside = booked > 0 ? $"{Format.Plural(booked, "delivery", "deliveries")} today · {Format.FmtMoney(b.fees)}" : "none booked today";
-            v.hint = $"With a level set, the site books a delivery of the product (in about {Js.S(REORDER_LEVEL.etaMinutes)} min, {Format.FmtMoney(REORDER_LEVEL.fee)}) whenever fewer pallets than that are free in storage and none is already coming, bringing it {REORDER_LEVEL.over} over its level. One that would come in the night comes at {Js.S(REORDER_LEVEL.nightTo)}:00, and none is booked while {REORDER_LEVEL.holdQueue} or more trucks wait for a door or a delivery cannot unload. The expedited Reorder on a short product is quicker and dearer.";
+            v.hint = $"With a level set, the site books a delivery of the product (in about {Js.S(REORDER_LEVEL.etaMinutes)} min, {Format.FmtMoney(REORDER_LEVEL.fee)}) whenever fewer pallets than that are free in storage and none is already coming, bringing it {REORDER_LEVEL.over} over its level. One that would come between {Js.S(REORDER_LEVEL.nightFrom)}:00 and {Js.S(REORDER_LEVEL.nightTo)}:00 comes at {Js.S(REORDER_LEVEL.nightTo)}:00, at most {REORDER_LEVEL.perDay} are booked a day, and none while {REORDER_LEVEL.holdQueue} or more trucks wait for a door or a delivery cannot unload. The expedited Reorder on a short product is quicker and dearer.";
             return v;
         }
 

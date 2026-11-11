@@ -9,7 +9,8 @@ namespace WareFlow.Sim.Systems
     /// level for: one a running client here keeps, whose free pallets in storage (ComputeInventory's pallets less those
     /// reserved for orders) are below its level, with no delivery of it booked, gets a standard delivery booked from its
     /// client's supplier in REORDER_LEVEL.etaMinutes for REORDER_LEVEL.fee, bringing it REORDER_LEVEL.over pallets over its
-    /// level (within the client's usual load). It books nothing during the guided shift, while the yard is backed up
+    /// level (within the client's usual load), at most REORDER_LEVEL.perDay a day, arriving in the day (REORDER_LEVEL.nightFrom
+    /// to nightTo is moved to nightTo). It books nothing during the guided shift, while the yard is backed up
     /// (REORDER_LEVEL.holdQueue trucks waiting for a door), for a product that needs a cold room the site lacks, or when the
     /// fee would pass the credit line (the player is told once). The game's random
     /// stream is left as it was by the booking. A site with no levels does nothing here.
@@ -95,6 +96,8 @@ namespace WareFlow.Sim.Systems
                 string sku = kv.Key;
                 int level = kv.Value;
                 if (level <= 0 || !Levelled(sku) || !s.activeSkus.Contains(sku) || Helpers.InboundFor(s, sku) != null) continue;
+                // the day's share booked already
+                if (b.booked >= REORDER_LEVEL.perDay) return;
                 inv ??= Helpers.ComputeInventory(s, ctx.L);
                 var e = inv[sku];
                 int free = e != null ? Math.Max(0, e.pallets - e.reserved) : 0;
