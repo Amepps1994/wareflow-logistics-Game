@@ -167,6 +167,12 @@ namespace WareFlow.Sim.Systems
         /// The small hours (SMALL_HOURS): floor staff work a little slower in the circadian trough, a night owl as well as
         /// ever. 1 at any other hour, and for the office.
         /// </summary>
+        /// <summary>
+        /// What the hour and the shift's lead do to someone's own work: the small hours (SmallHours) and, while their shift's
+        /// lead is on site, LEADS.pace (round 7, LeadSystem). Exactly the small hours at a site with no lead.
+        /// </summary>
+        public static double ShiftPace(GameState s, StaffMember m) => SmallHours(s, m) * LeadSystem.Pace(s, m);
+
         public static double SmallHours(GameState s, StaffMember m)
         {
             if (m == null || !StaffRoles.IsFloor(m.role)) return 1;

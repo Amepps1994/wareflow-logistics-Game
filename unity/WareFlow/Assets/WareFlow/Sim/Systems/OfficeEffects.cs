@@ -33,6 +33,20 @@ namespace WareFlow.Sim.Systems
         public double replenish = 1;
         /// <summary>Share more each order earns for the tracking sent with it (0 without logistics coordinators).</summary>
         public double tracking;
+        /// <summary>HR (round 7): multiplier on a sick call's weight among the warned incidents (1 without HR).</summary>
+        public double sick = 1;
+        /// <summary>HR: multiplier on each person's chance of resigning on the real books (1 without HR).</summary>
+        public double quit = 1;
+        /// <summary>HR: multiplier on the hours a post takes to fill (1 without HR).</summary>
+        public double recruit = 1;
+        /// <summary>HR: a shift with nothing wrong eases its Experts' strain from MORALE.poor rather than MORALE.good.</summary>
+        public bool hr;
+        /// <summary>Health and safety (round 7): multiplier on the time before someone can be in another near miss (1 without).</summary>
+        public double nearMissCooldown = 1;
+        /// <summary>Health and safety: multiplier on the chance a near miss ends in an accident (1 without).</summary>
+        public double accident = 1;
+        /// <summary>Health and safety: what the advisor adds to the site's safety score (0 without).</summary>
+        public double safetyScore;
         /// <summary>People in each office role on the roster.</summary>
         public Dictionary<OfficeRole, int> staffed = Zeros<int>();
         /// <summary>Strength per role (people, weighted by skill and trait).</summary>
@@ -122,6 +136,8 @@ namespace WareFlow.Sim.Systems
             double sales = strength[OfficeRole.sales];
             double manager = strength[OfficeRole.manager];
             double logistics = strength[OfficeRole.logistics];
+            double hr = strength[OfficeRole.hr];
+            double safety = strength[OfficeRole.safety];
             return new OfficeFx
             {
                 dispute = Math.Min(OFFICE.disputeCap, OFFICE.disputeShare * a),
@@ -136,6 +152,14 @@ namespace WareFlow.Sim.Systems
                 checkIn = Math.Max(OFFICE.checkInFloor, 1 - OFFICE.checkInCut * logistics),
                 replenish = 1 / (1 + logistics),
                 tracking = Math.Min(OFFICE.trackingCap, OFFICE.trackingShare * logistics),
+                // (each 1 exactly, so the numbers they multiply stay the same, without the role)
+                sick = hr > 0 ? Math.Max(OFFICE.hrSickFloor, 1 - OFFICE.hrSickCut * hr) : 1,
+                quit = hr > 0 ? Math.Max(OFFICE.hrQuitFloor, 1 - OFFICE.hrQuitCut * hr) : 1,
+                recruit = hr > 0 ? Math.Max(OFFICE.hrRecruitFloor, 1 - OFFICE.hrRecruitCut * hr) : 1,
+                hr = hr > 0,
+                nearMissCooldown = safety > 0 ? 1 + OFFICE.safetyCooldown * safety : 1,
+                accident = safety > 0 ? Math.Max(OFFICE.safetyAccidentFloor, 1 - OFFICE.safetyAccidentCut * safety) : 1,
+                safetyScore = safety > 0 ? Math.Min(OFFICE.safetyScoreCap, OFFICE.safetyScore * safety) : 0,
                 staffed = staffed,
                 strength = strength,
             };

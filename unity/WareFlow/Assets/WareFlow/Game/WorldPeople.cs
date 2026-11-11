@@ -125,9 +125,9 @@ namespace WareFlow.Game
         /// A person's mesh in their clothes, skin and hair (cached by all of them): at rest, every part on its bone. `lod` 1
         /// is the lighter one, with fewer facets and without the face's small parts.
         /// </summary>
-        static Mesh PersonMesh(string vest, string skin, string hair, bool desk, int style, int lod, bool hat = true, string trousers = null)
+        static Mesh PersonMesh(string vest, string skin, string hair, bool desk, int style, int lod, bool hat = true, string trousers = null, string hatColour = null)
         {
-            string key = $"person:{vest}:{skin}:{hair}:{desk}:{style}:{lod}{(hat ? "" : ":bare")}{(trousers == null ? "" : ":civ" + trousers)}";
+            string key = $"person:{vest}:{skin}:{hair}:{desk}:{style}:{lod}{(hat ? "" : ":bare")}{(trousers == null ? "" : ":civ" + trousers)}{(hatColour == null ? "" : ":hat" + hatColour)}";
             // someone off the site (WorldTownsfolk): a jacket in `vest`, trousers of their own, bare hands, no badge or tape
             bool civ = trousers != null;
             string legs = civ ? trousers : TROUSERS;
@@ -229,11 +229,11 @@ namespace WareFlow.Game
                 // the hard hat: a glossy shell shading down from a bright crown, its rim, the peak at the front, the ridge
                 // (profiles run round anticlockwise in the radius-height plane: out along the bottom, up the side, in over the top)
                 var shell = new List<Vector2> { new Vector2(0, 0.002f), new Vector2(0.133f, 0), new Vector2(0.131f, 0.02f), new Vector2(0.122f, 0.052f), new Vector2(0.105f, 0.083f), new Vector2(0.08f, 0.104f), new Vector2(0.045f, 0.115f), new Vector2(0, 0.118f) };
-                b.Lathe(shell, fine ? 12 : 7, 0.008f, 1.695f, 0, HAT, PO(ao: 0.82f, gloss: HAT_GLOSS, sx: 1.08f, sz: 0.9f));
+                b.Lathe(shell, fine ? 12 : 7, 0.008f, 1.695f, 0, hatColour ?? HAT, PO(ao: 0.82f, gloss: HAT_GLOSS, sx: 1.08f, sz: 0.9f));
                 var rim = new List<Vector2> { new Vector2(0.12f, -0.004f), new Vector2(0.143f, -0.006f), new Vector2(0.143f, 0.003f), new Vector2(0.126f, 0.014f) };
                 if (fine) b.Lathe(rim, 12, 0.008f, 1.695f, 0, BRIM, PO(sx: 1.08f, sz: 0.9f), 30);
                 b.Sphere(1, 0.135f, 1.697f, 0, BRIM, fine ? 8 : 5, 3, PO(rz: -0.12f, sx: 0.06f, sy: 0.01f, sz: 0.085f));
-                if (fine) b.CBox(0.2f, 0.022f, 0.032f, 0.008f, 0.005f, 1.808f, 0, HAT, PO(gloss: HAT_GLOSS));
+                if (fine) b.CBox(0.2f, 0.022f, 0.032f, 0.008f, 0.005f, 1.808f, 0, hatColour ?? HAT, PO(gloss: HAT_GLOSS));
             }
             b.surface = Surface.Fabric;
             // the arms: a sleeve over the shoulder and down to the elbow, the forearm's sleeve, a glove or a bare hand
@@ -353,11 +353,15 @@ namespace WareFlow.Game
             int style = (int)(People.PersonHash(s.seed ^ 0x6a09e6, n) % 4u);
             string vest = desk ? Sim.Config.Staff.OFFICE_SHIRT[m.role] : GameSettings.VestColor(m.role);
             float scale = 0.94f + 0.12f * (People.PersonHash(s.seed ^ 0x3c6ef3, n) % 1000u) / 1000f;
-            return BuildPerson(dynamicRoot, m.id, key, vest, skin, hair, desk, style, scale);
+            // a shift lead (round 7) wears a navy hard hat, told apart from above among the crew's white ones
+            return BuildPerson(dynamicRoot, m.id, key, vest, skin, hair, desk, style, scale, hatColour: !desk && m.lead == true ? LEAD_HAT : null);
         }
 
         /// <summary>A person's rig and its two meshes (near and far, under a LODGroup), standing at rest under its parent.</summary>
-        static PersonView BuildPerson(Transform parent, string name, string key, string vest, string skin, string hair, bool desk, int style, float scale, bool hat = true, string trousers = null)
+        /// <summary>A shift lead's hard hat (round 7, Config.Leads).</summary>
+        const string LEAD_HAT = "#22325a";
+
+        static PersonView BuildPerson(Transform parent, string name, string key, string vest, string skin, string hair, bool desk, int style, float scale, bool hat = true, string trousers = null, string hatColour = null)
         {
             var v = new PersonView { key = key, scale = scale };
             v.root = new GameObject(name).transform;
@@ -388,8 +392,8 @@ namespace WareFlow.Game
                 r.receiveShadows = true;
                 return r;
             }
-            var near = Skin("person", PersonMesh(vest, skin, hair, desk, style, 0, hat, trousers));
-            var far = Skin("person far", PersonMesh(vest, skin, hair, desk, style, 1, hat, trousers));
+            var near = Skin("person", PersonMesh(vest, skin, hair, desk, style, 0, hat, trousers, hatColour));
+            var far = Skin("person far", PersonMesh(vest, skin, hair, desk, style, 1, hat, trousers, hatColour));
             var lod = v.root.gameObject.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(PERSON_LOD, new[] { near }), new LOD(0, new[] { far }) });
             lod.localReferencePoint = new Vector3(0, 0.9f, 0);
@@ -507,6 +511,11 @@ namespace WareFlow.Game
                 if (m.status == StaffStatus.offsite) continue;
                 float x, y, z, h;
                 bool seated = false, desk = false, bench = false, driver = false;
+                // in the office at work (round 7): dressed for the office wherever the office's day takes them in the block,
+                // walking at its pace (OfficeDay)
+                bool officeClothes = false;
+                bool? officeStepping = null;
+                double officeStride = 0;
                 // climbing onto or off a forklift: where they are on the way up (WorldPeopleLife.Climb)
                 Climb climb = null;
                 if (m.post is PostForklift pc && (m.status == StaffStatus.boarding || m.status == StaffStatus.alighting) && s.forklifts[pc.id] != null && !calm)
@@ -518,9 +527,22 @@ namespace WareFlow.Game
                 }
                 else if (m.post is PostOffice && m.status == StaffStatus.working)
                 {
-                    x = (float)m.x; z = (float)m.z; h = (float)m.heading;
-                    y = (float)OfficeDesks.OFFICE_BLOCK.floorY + 0.5f;
-                    seated = desk = true;
+                    var od = Sim.Systems.OfficeDay.At(s, m, now);
+                    x = (float)od.x; z = (float)od.z; h = (float)od.heading;
+                    officeClothes = true;
+                    if (od.atDesk)
+                    {
+                        y = (float)OfficeDesks.OFFICE_BLOCK.floorY + 0.5f;
+                        seated = desk = true;
+                    }
+                    else
+                    {
+                        // a meeting room chair or a kitchen stool (seat 0.47 m), or on their feet
+                        y = (float)OfficeDesks.OFFICE_BLOCK.floorY + (od.seated ? 0.47f : 0);
+                        seated = bench = od.seated;
+                        officeStepping = od.walking;
+                        officeStride = od.stride;
+                    }
                 }
                 else if (m.post is PostForklift pf && (m.status == StaffStatus.working || m.status == StaffStatus.handover) && s.forklifts[pf.id]?.driverId == m.id)
                 {
@@ -547,7 +569,8 @@ namespace WareFlow.Game
                     y = m.indoor ? (float)FLOOR_Y : OfficeDesks.InOfficeBlock(new Vec2(m.x, m.z)) ? (float)OfficeDesks.OFFICE_BLOCK.floorY : 0.02f;
                 }
                 seen.Add(m.id);
-                string key = desk ? "desk" : floorKey;
+                bool deskMesh = desk || officeClothes;
+                string key = deskMesh ? "desk" : m.lead == true ? floorKey + ":lead" : floorKey;
                 if (personViews.TryGetValue(m.id, out var v) && v.key != key)
                 {
                     Drop(v.root);
@@ -556,7 +579,7 @@ namespace WareFlow.Game
                 }
                 if (v == null)
                 {
-                    v = MakePerson(s, m, desk, key);
+                    v = MakePerson(s, m, deskMesh, key);
                     personViews[m.id] = v;
                 }
                 if (v.seed == 0) v.seed = LifeSeed(s.seed, m.id);
@@ -571,14 +594,14 @@ namespace WareFlow.Game
                 }
                 // seated, the hips go on the seat (y is the seat's height); standing, the feet go on the floor
                 if (seated) y -= HIP * v.scale;
-                bool stepping = !seated && m.speed > 0.05;
+                bool stepping = !seated && (officeStepping ?? m.speed > 0.05);
                 // into their stride as they set off, out of it as they stop (a quarter of a second each way)
                 v.walkW = seated ? 0 : Mathf.MoveTowards(v.walkW, stepping ? 1 : 0, dtReal * (stepping ? 4.5f : 3.5f));
                 if (calm) v.walkW = stepping ? 1 : 0;
                 bool walking = !seated && v.walkW > 0.01f;
                 float stride = v.walkW * v.walkW * (3 - 2 * v.walkW);
                 // the gait: a full stride (two steps) every 1.5 m walked
-                float phase = (float)m.stride * 4.2f;
+                float phase = (float)(officeStepping != null ? officeStride : m.stride) * 4.2f;
                 float sw = Mathf.Sin(phase) * stride;
                 // at their post: posed from their work, turned to face the pallet they scan (never while walking or sitting)
                 var work = seated || stepping ? null : WorkPoseOf(s, m);

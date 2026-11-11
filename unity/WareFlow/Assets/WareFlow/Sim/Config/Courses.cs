@@ -23,7 +23,7 @@ namespace WareFlow.Sim.Config
     /// </summary>
     public static class Courses
     {
-        static readonly StaffRole[] OFFICE = { StaffRole.manager, StaffRole.logistics, StaffRole.accountant, StaffRole.it, StaffRole.sales };
+        static readonly StaffRole[] OFFICE = { StaffRole.manager, StaffRole.logistics, StaffRole.accountant, StaffRole.it, StaffRole.sales, StaffRole.hr, StaffRole.safety };
 
         public static readonly List<CourseDef> COURSES = new List<CourseDef>
         {

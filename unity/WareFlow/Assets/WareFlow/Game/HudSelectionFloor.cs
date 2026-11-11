@@ -1635,6 +1635,8 @@ namespace WareFlow.Game
                 }
             }
 
+            // round 7: leading their shift (HudOffice7)
+            LeadSection(c, s, cmd, v.id);
             CourseSection(c, s, cmd, v.id);
 
             var det = Ui.Section(c, "Details");

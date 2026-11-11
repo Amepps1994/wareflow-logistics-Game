@@ -109,10 +109,15 @@ namespace WareFlow.Sim.Systems
             double score = StaffSystem.SiteWelfare(s).score;
             int delta = (score < MORALE.poor ? 1 : 0) + (score < MORALE.bad ? 1 : 0) + (RecentAccident(s) ? 1 : 0);
             if (delta == 0 && score >= MORALE.good) delta = -1;
+            // round 7: an HR advisor in the office, or the shift's lead at work, eases a shift with nothing wrong from
+            // MORALE.poor up (without either, only from MORALE.good)
+            if (delta == 0 && score >= MORALE.poor && (OfficeEffects.Of(s).hr || LeadSystem.AtWork(s, shift))) delta = -1;
             if (delta == 0) return;
             foreach (var m in StaffSystem.Members(s))
             {
                 if (m.shift != shift || !Counts(m) || m.status == StaffStatus.offsite || m.noticeUntil != null) continue;
+                // a lead is not worn down while they lead (round 7)
+                if (delta > 0 && m.lead == true) continue;
                 int v = Math.Max(0, (m.strain ?? 0) + delta);
                 m.strain = v == 0 ? (int?)null : v;
             }

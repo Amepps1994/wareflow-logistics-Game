@@ -117,7 +117,7 @@ controller support.
 - **Languages?** English only.
 - **Graphics settings?** Ultra, High, Balanced and Low; AMD FSR 1 upscaling with a render scale and sharpening; a
   frame-rate limit of 60 or 30; day and night, and the weather, on or off; interface size from 90 % to 150 %.
-- **Achievements?** 43, kept in the game on the Goals page. They are not Steam achievements. (Change this only once
+- **Achievements?** 48, kept in the game on the Goals page. They are not Steam achievements. (Change this only once
   they are.)
 - **Controller, Steam overlay, Mac or Linux?** Not in this version.
 - **Something went wrong?** Settings → Advanced → Problem report saves a zip of the game's log, version and settings
