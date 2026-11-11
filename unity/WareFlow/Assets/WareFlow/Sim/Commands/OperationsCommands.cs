@@ -205,6 +205,8 @@ namespace WareFlow.Sim.Commands
             int desks = Office.OfficeDesks(s.upgrades.Get(UpgradeId.siteOffice));
             if (desks == 0) return Fail("Rent the site office first (Upgrades → Site).");
             var def = Office.OFFICE_ROLE_DEFS[role];
+            if (Office.InPeopleOffice(role) && count >= 1 && s.upgrades.Get(UpgradeId.siteOffice) < Office.PEOPLE_OFFICE_LEVEL)
+                return Fail($"{def.plural} work from the people office, which comes with {Office.OFFICE_LEVELS[Office.PEOPLE_OFFICE_LEVEL - 1].name.ToLowerInvariant()} of the office block (Upgrades → Site).");
             var office = s.staffing.office ??= StaffSystem.EmptyOffice();
             int others = 0;
             foreach (var kv in office) others += kv.Key == role ? 0 : kv.Value;
@@ -216,7 +218,9 @@ namespace WareFlow.Sim.Commands
                 if (asked > n) return Fail(n >= def.max ? $"The office takes at most {def.max} {Words(def.max)}." : $"Every desk is taken ({desks}). Rent more of the office block in Upgrades.");
                 return Ok($"{n} {Words(n)} in the office");
             }
-            office[role] = n;
+            // (a round 7 role set to none leaves no key behind, so a save that tried one can still go back to 2.6.1)
+            if (n == 0 && (role == OfficeRole.hr || role == OfficeRole.safety)) office.Remove(role);
+            else office[role] = n;
             StaffSystem.SyncRoster(s);
             // an operations manager on the roster lifts the staff welfare, cached for the tick: the Staff tab follows at once
             StaffSystem.WelfareChanged(s);

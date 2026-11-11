@@ -39,6 +39,10 @@ namespace WareFlow.Game
                     // levels and progression, round 7 (HudCareer.ShotProgression7): "p7:xp:200000", "p7:perk:dock-drill", "p7:arm:sales-team", ...
                     ShotProgression7(arg);
                     return true;
+                case "o7":
+                    // the office and the staff, round 7 (HudOffice7.ShotOffice7): "o7:office:3", "o7:clock:8.6", "o7:lead:day", ...
+                    ShotOffice7(arg);
+                    return true;
                 case "f5":
                     // new features, round 5 (HudFeaturesShot.ShotFeatures5): "f5:certify:iso9001:AA", "f5:auditing:brcgs", "f5:offer", ...
                     ShotFeatures5(arg);

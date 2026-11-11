@@ -230,5 +230,11 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>The time before someone on foot can be in another near miss: shorter while a bonus crew is rushing.</summary>
         public static double NearMissCooldown(GameState s) => SAFETY.cooldown * (BonusNow(s) ? Pay.BONUS.nearMissCooldown : 1);
+
+        /// <summary>
+        /// The same for one person: longer with a health and safety advisor in the office and, for the floor, while their
+        /// shift's lead is on site (round 7; exactly NearMissCooldown(s) with neither).
+        /// </summary>
+        public static double NearMissCooldown(GameState s, StaffMember m) => NearMissCooldown(s) * OfficeEffects.Of(s).nearMissCooldown * LeadSystem.NearMissFactor(s, m);
     }
 }

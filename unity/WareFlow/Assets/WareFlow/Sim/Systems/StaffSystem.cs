@@ -337,7 +337,7 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>How fast a sorter scans and labels pallets: skill, trait, welfare and the small hours (SmallHours), and twice as fast with the automated sorter.</summary>
-        public static double SortPace(GameState s, StaffMember m) => PaceOf(m) * (EffectsOf(m).sort ?? 1) * PolicySystem.CrewPace(s) * SmallHours(s, m) * (s.upgrades.Get(UpgradeId.automatedSorting) > 0 ? 2 : 1);
+        public static double SortPace(GameState s, StaffMember m) => PaceOf(m) * (EffectsOf(m).sort ?? 1) * PolicySystem.CrewPace(s) * ShiftPace(s, m) * (s.upgrades.Get(UpgradeId.automatedSorting) > 0 ? 2 : 1);
 
         /// <summary>Gate check-in/out time multiplier from the clerks on duty (how many, and how quick they are).</summary>
         public static double GateFactor(GameState s)
@@ -349,7 +349,7 @@ namespace WareFlow.Sim.Systems
             {
                 if (m.role != StaffRole.clerk || m.status != StaffStatus.working || !(m.post is PostGate)) continue;
                 n++;
-                speed += PaceOf(m) * (EffectsOf(m).gate ?? 1) * PolicySystem.CrewPace(s) * SmallHours(s, m);
+                speed += PaceOf(m) * (EffectsOf(m).gate ?? 1) * PolicySystem.CrewPace(s) * ShiftPace(s, m);
             }
             if (n == 0) return STAFF.gateNoClerk;
             return (n == 1 ? STAFF.gateOneClerk : STAFF.gateTwoClerks) / (speed / n);
@@ -440,7 +440,7 @@ namespace WareFlow.Sim.Systems
             var d = DriverOf(s, f);
             if (d == null) return ROOKIE_PACE;
             var t = EffectsOf(d);
-            double p = PaceOf(d) * PolicySystem.CrewPace(s) * SmallHours(s, d);
+            double p = PaceOf(d) * PolicySystem.CrewPace(s) * ShiftPace(s, d);
             return new OperatorPaceInfo { drive = p * (t.drive ?? 1), handling = p * (t.handling ?? 1), drain = t.drain ?? 1 };
         }
 
@@ -448,7 +448,7 @@ namespace WareFlow.Sim.Systems
         public static double DoorPace(GameState s, string dockId)
         {
             var c = CheckerAt(s, dockId);
-            return c != null ? PaceOf(c) * (EffectsOf(c).door ?? 1) * PolicySystem.CrewPace(s) * SmallHours(s, c) : 1;
+            return c != null ? PaceOf(c) * (EffectsOf(c).door ?? 1) * PolicySystem.CrewPace(s) * ShiftPace(s, c) : 1;
         }
 
         /// <summary>Experience gained per hour at the post (trait and training centre; the floor learns faster under an operations manager).</summary>
@@ -2015,6 +2015,8 @@ namespace WareFlow.Sim.Systems
             [StaffRole.accountant] = "chasing invoices and disputing penalties",
             [StaffRole.it] = "reconciling stock records",
             [StaffRole.sales] = "talking to clients",
+            [StaffRole.hr] = "planning rotas, rest days and return-to-work talks",
+            [StaffRole.safety] = "updating the risk assessments",
         };
 
         /// <summary>"Dock 2" or "Inbound door 1", from the dock's own record (or its id, for one no longer there).</summary>
@@ -2095,7 +2097,8 @@ namespace WareFlow.Sim.Systems
                         return t != null ? $"Checking pallets for {t.id} at {door}" : $"By the door at {door}";
                     }
                     if (m.post is PostGate pg) return pg.slot == 0 ? "Checking trucks in and out at the gate booth" : "Running the fast lane at the barrier";
-                    if (m.post is PostOffice) return $"At their desk in the site office: {(OFFICE_DOING.TryGetValue(m.role, out var doing) ? doing : "working")}";
+                    // (away from their desk for a while: the office's day, round 7)
+                    if (m.post is PostOffice) return OfficeDay.Doing(s, m, s.time) ?? $"At their desk in the site office: {(OFFICE_DOING.TryGetValue(m.role, out var doing) ? doing : "working")}";
                     if (m.post is PostSort) return !string.IsNullOrEmpty(m.sorting) ? $"Scanning and labelling {m.sorting} in the sorting area" : "At the sort benches, waiting for a delivery";
                     if (m.post is PostRepack) return !string.IsNullOrEmpty(m.sorting) ? $"Repacking {m.sorting} at the repack bench" : "At the repack bench";
                     return "Working";

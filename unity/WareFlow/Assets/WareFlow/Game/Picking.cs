@@ -216,7 +216,13 @@ namespace WareFlow.Game
                 if (m.status == StaffStatus.offsite) continue;
                 if (m.post is PostForklift pf && (m.status == StaffStatus.working || m.status == StaffStatus.handover) && s.forklifts[pf.id]?.driverId == m.id) continue;
                 double px = Lerp(m.prevX, m.x, alpha), pz = Lerp(m.prevZ, m.z, alpha);
-                double py = m.indoor ? FLOOR_Y : OfficeDesks.InOfficeBlock(new Vec2(m.x, m.z)) ? OfficeDesks.OFFICE_BLOCK.floorY : 0;
+                // in the office at work: where the office's day has them (round 7)
+                if (m.post is PostOffice && m.status == StaffStatus.working)
+                {
+                    var od = OfficeDay.At(s, m, s.time + alpha * Sim.Config.Balance.TICK);
+                    (px, pz) = (od.x, od.z);
+                }
+                double py = m.indoor ? FLOOR_Y : OfficeDesks.InOfficeBlock(new Vec2(px, pz)) ? OfficeDesks.OFFICE_BLOCK.floorY : 0;
                 Offer("staff", m.id, m.indoor, Enter(r, px, py + 0.95, pz, 0.8, 1.9, 0.8));
             }
 
@@ -321,7 +327,9 @@ namespace WareFlow.Game
             foreach (var m in s.staff.ValuesInPlace)
             {
                 if (m.status == StaffStatus.offsite) continue;
-                Offer(EntityKind.staff, m.id, MathUtil.Hypot(m.x - p.x, m.z - p.z), 0.9);
+                var at = m.post is PostOffice && m.status == StaffStatus.working ? OfficeDay.At(s, m, s.time) : default;
+                double mx = m.post is PostOffice && m.status == StaffStatus.working ? at.x : m.x, mz = m.post is PostOffice && m.status == StaffStatus.working ? at.z : m.z;
+                Offer(EntityKind.staff, m.id, MathUtil.Hypot(mx - p.x, mz - p.z), 0.9);
             }
             if (best != null) return best;
             foreach (var d in L.docks) Offer(EntityKind.dock, d.id, MathUtil.Hypot(d.x - p.x, d.wallZ - p.z), 3.5);

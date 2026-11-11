@@ -59,7 +59,8 @@ namespace WareFlow.Sim.Tests.Ported
             Assert.Equal(4, OfficeDesks(2));
             s.building = new BuildingState { size = 3, expansions = 2 };
             Assert.True(h.cmd.PurchaseUpgrade(UpgradeId.siteOffice).ok);
-            Assert.Equal(7, OfficeDesks(3));
+            // (seven in the original; round 7's people office adds the HR and safety advisors' two)
+            Assert.Equal(9, OfficeDesks(3));
             Assert.Equal("Already at maximum.", h.cmd.PurchaseUpgrade(UpgradeId.siteOffice).message);
             // a site from before warehouse sizes can rent the whole block
             var legacy = Create();

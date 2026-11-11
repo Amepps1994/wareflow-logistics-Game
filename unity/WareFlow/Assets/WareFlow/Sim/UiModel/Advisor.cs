@@ -33,6 +33,8 @@ namespace WareFlow.Sim.UiModel
             "company-tab", "accreditation", "audit-booked", "league", "volume-ask", "warned", "cold-chain", "real-business", "peak", "renewal", "breaks",
             // round 7 (Config/Gameplay7)
             "tight",
+            // round 7, the office and the staff
+            "shift-lead", "people-office",
         };
 
         /// <summary>The first tip not yet seen whose moment has come at the site on screen, or null.</summary>
@@ -121,6 +123,26 @@ namespace WareFlow.Sim.UiModel
                 case "breaks":
                     if (!force && (s.metrics.breaksToday ?? 0) == 0) return null;
                     return Tip(id, "Rest breaks", $"Everyone gets a {Js.S(Operations.BREAKS.minutes)}-minute break in their shift, a few at a time, so the floor never stops. A forklift whose operator is on a break waits parked, or on charge.", "people");
+                case "shift-lead":
+                {
+                    // from day 3, with someone Skilled to promote and no shift led yet
+                    if (!force && (s.day < 3 || s.staff == null)) return null;
+                    bool led = false, candidate = false;
+                    foreach (var sh in Staff.SHIFT_IDS)
+                    {
+                        if (LeadSystem.LeadOf(s, sh) != null) led = true;
+                        else if (LeadViews.Candidates(s, sh).Count > 0) candidate = true;
+                    }
+                    if (!force && (led || !candidate)) return null;
+                    return Tip(id, "Shift leads", $"Make a Skilled or Expert person the lead of their shift (Staff tab → Shift leads) for {Format.FmtMoney(Leads.LEADS.pay)} an hour more: the crew works a little faster and safer while they are at work, and a lead is not worn down.", "people", "staff");
+                }
+                case "people-office":
+                {
+                    // both floors of the office rented and neither of the people office's desks taken
+                    var fx = OfficeEffects.Of(s);
+                    if (!force && (s.upgrades.Get(UpgradeId.siteOffice) < 3 || fx.staffed[OfficeRole.hr] > 0 || fx.staffed[OfficeRole.safety] > 0)) return null;
+                    return Tip(id, "The people office", "With both floors of the office block, the people office has desks for an HR advisor (fewer sick calls and resignations, posts filled sooner, calmer Experts) and a health and safety advisor (fewer near misses and accidents). Fill them from the Staff tab → Site office.", "people", "staff");
+                }
             }
             return null;
         }

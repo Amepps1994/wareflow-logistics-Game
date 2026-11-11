@@ -279,9 +279,11 @@ namespace WareFlow.Sim.Tests
         public void OfficeMatches()
         {
             var e = F["office"];
-            Fixture.Same(e["desks"], OfficeDesks.OFFICE_DESKS, "office.desks");
+            // the original's seven desks, as recorded; round 7 appends the people office's two (Office7/OfficeRolesTests)
+            var original = new List<OfficeDesk>(OfficeDesks.OFFICE_DESKS).GetRange(0, 7);
+            Fixture.Same(e["desks"], original, "office.desks");
             var routes = new List<List<Vec2>>();
-            foreach (var d in OfficeDesks.OFFICE_DESKS) routes.Add(OfficeDesks.DeskRoute(d));
+            foreach (var d in original) routes.Add(OfficeDesks.DeskRoute(d));
             Fixture.Same(e["routes"], routes, "office.routes");
             foreach (JArray p in (JArray)e["pick"])
             {
