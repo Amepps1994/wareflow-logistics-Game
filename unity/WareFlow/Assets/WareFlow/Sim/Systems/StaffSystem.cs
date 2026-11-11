@@ -1566,6 +1566,16 @@ namespace WareFlow.Sim.Systems
                         Helpers.Notify(ctx, NotificationSeverity.info, $"{f.id} parked at the shift change", $"Nobody came to take over from {m.name}, so it stopped holding position and was parked.", new EntityRef(EntityKind.forklift, f.id));
                         continue;
                     }
+                    // Its last job only just done, standing where it set the pallet down, with nobody to take over (at the
+                    // end of the shift, or leaving during it): the driver parks it in a free bay before going home (the
+                    // idle parking, at once; a bay booked for it ends the wait), as above. Left on the cross aisle with
+                    // nobody aboard it would stand in the way of the forklifts still at work, for hours. With no bay free
+                    // it is left where it stands.
+                    if (relief == null && string.IsNullOrEmpty(f.parkedAt) && string.IsNullOrEmpty(f.chargerId) && f.brokenUntil <= s.time && FreeBay(s, L, f))
+                    {
+                        f.idleSince = Math.Min(f.idleSince, s.time - 2);
+                        continue;
+                    }
                     Alight(s, m, f);
                     continue;
                 }
