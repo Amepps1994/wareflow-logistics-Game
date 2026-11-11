@@ -43,6 +43,8 @@ namespace WareFlow.Game
         /// <summary>The ground's light at the middle of a lamp's pool at full night (in the units of the sun's light: about a clear noon's, as under a real yard lamp at the eye's night exposure).</summary>
         const float LAMP_LIGHT = 1.15f;
         static readonly Color LAMP_COLOUR = Palette.Hex("#ffc98e");
+        /// <summary>The hall's LED high-bays' neutral white (NIGHT_INDOOR's, as a light's colour).</summary>
+        static readonly Color LED_COLOUR = Palette.Hex("#fff4e2");
         float night;
 
         /// <summary>
@@ -75,7 +77,23 @@ namespace WareFlow.Game
             if (lampHeight > 0 && !indoor) Halos(parent, spots, name, lampHeight);
             // real lights in place of the decals, where the Graphics setting draws them (lamps 2: all; 1: outdoors only)
             int lamps = GraphicsQuality.Lamps;
-            if (lampHeight > 0 && (lamps >= 2 || (lamps == 1 && !indoor))) return LampLights(parent, spots, name, lampHeight);
+            if (lampHeight > 0 && (lamps >= 2 || (lamps == 1 && !indoor))) return LampLights(parent, spots, name, lampHeight, indoor);
+            // without real lights, the site's light and shade field lights the ground for them (WorldSiteField): the
+            // hall's lamps through its lamp field, day and night alike; the yard's lamps through the light each would
+            // throw, so their pools light what lies under them instead of adding a glow over it. A pool the field does
+            // not wholly cover (a street lamp out on the road) keeps its decal.
+            if (lampHeight > 0 && SiteFieldOn)
+            {
+                if (indoor) return null;
+                List<PoolSpot> rest = null;
+                foreach (var p in spots)
+                {
+                    if (FieldCovers(p)) fieldLamps.Add((p, lampHeight));
+                    else (rest ??= new List<PoolSpot>()).Add(p);
+                }
+                if (rest == null) return null;
+                spots = rest;
+            }
             const int SEG = 24;
             float[] radii = { 0, 0.35f, 0.7f, 1 };
             float[] alphas = { 1, 0.55f, 0.16f, 0 };
@@ -119,9 +137,11 @@ namespace WareFlow.Game
 
         /// <summary>
         /// Spot lights so high over each pool, pointing down, their cones reaching a little past the pool's edge and their
-        /// strength set so the middle of the pool gets LAMP_LIGHT; off by day, faded in with the night (SetNight).
+        /// strength set so the middle of the pool gets LAMP_LIGHT; off by day, faded in with the night (SetNight). The
+        /// yard's lamps in their warm white; the hall's high-bays (`indoor`, Ultra) in the LEDs' neutral white, as the
+        /// hall's own lamp light is (WorldHallLight), not the yard lamps' warm one.
         /// </summary>
-        Transform LampLights(Transform parent, IEnumerable<PoolSpot> spots, string name, float height)
+        Transform LampLights(Transform parent, IEnumerable<PoolSpot> spots, string name, float height, bool indoor = false)
         {
             var root = new GameObject(name).transform;
             root.SetParent(parent, false);
@@ -138,7 +158,7 @@ namespace WareFlow.Game
                 l.innerSpotAngle = l.spotAngle * 0.4f;
                 // (the range only as far as the cone reaches, so each light covers as few of Forward+'s clusters as it can)
                 l.range = Mathf.Sqrt(height * height + reach * reach) * 1.12f;
-                l.color = LAMP_COLOUR;
+                l.color = indoor ? LED_COLOUR : LAMP_COLOUR;
                 l.shadows = LightShadows.None;
                 l.renderMode = LightRenderMode.ForcePixel;
                 // the light at the pool's middle is intensity / height squared (URP's inverse square)

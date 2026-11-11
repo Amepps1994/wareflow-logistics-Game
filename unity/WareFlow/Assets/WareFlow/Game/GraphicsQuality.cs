@@ -191,7 +191,9 @@ namespace WareFlow.Game
         /// <summary>
         /// When the screen-space reflections run for the Graphics setting now (see <see cref="Preset.reflections"/>). On
         /// integrated graphics High runs none: in the rain they cost the Intel GPU about 2 ms a frame (the bench's 22:00 is in rain:
-        /// High 67 fps with them, 78 without, 2.2.0 98), most of what High lost there; Ultra still reflects.
+        /// High 67 fps with them, 78 without, 2.2.0 98), most of what High lost there; Ultra still reflects. (Round 5 tried
+        /// High reflecting at all times on dedicated cards, for the hall's sealed floor: on the dry floor it showed nothing a
+        /// picture could tell apart, so High still reflects only in the wet.)
         /// </summary>
         public static int Reflections
         {
@@ -268,7 +270,7 @@ namespace WareFlow.Game
             // detail's textures (SurfaceTextures: 1024 texels on Ultra, 512 on High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
             // the shader's finer shading (VertexLit's _WF_FINE variant: the turf, the specular anti-aliasing, the multi-bounce
-            // occlusion, the air's haze, the hall's lamp-light field and roof reflections): Balanced and up, but not on integrated
+            // occlusion, the air's haze, the hall's roof reflections): Balanced and up, but not on integrated
             // graphics, where it cost the Intel GPU about 3 % of its frame, its code alone taking registers even when unused
             if (Fine) Shader.EnableKeyword(FINE);
             else Shader.DisableKeyword(FINE);

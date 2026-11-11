@@ -63,6 +63,9 @@ namespace WareFlow.Game
         {
             var t = Child(dynamicRoot, "Shade", BlobMesh(), BlobMaterial());
             t.localScale = new Vector3(len + 1.2f, 1, width + 1.1f);
+            // with the site's light and shade field the shade is the field's (WorldSiteField reads this one's place and
+            // size), lighting rather than a grey decal: the decal itself is not drawn
+            if (SiteFieldOn) t.GetComponent<MeshRenderer>().enabled = false;
             return t;
         }
 

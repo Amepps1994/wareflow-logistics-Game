@@ -47,8 +47,12 @@ namespace WareFlow.Game
         /// </summary>
         static int StatusIndex(DockStatus s) => s == DockStatus.available ? 0 : s == DockStatus.reserved ? 1 : 2;
 
-        /// <summary>How brightly the company's skylights glow from its lit hall after dark: a faint sheen (their pale glass times the night's glow), not white bars.</summary>
-        const float SKYLIGHT_GLOW = 0.05f;
+        /// <summary>
+        /// How brightly the company's skylights glow from its lit hall after dark (their pale glass times the night's
+        /// glow): the hall's high-bay lamps burn all night, and from above a lit shed's rooflights read as pale lit strips
+        /// across its dark roof (2.5.0's 0.05 left them a faint sheen, as if the hall were dark), well under the bloom.
+        /// </summary>
+        const float SKYLIGHT_GLOW = 0.2f;
 
         static readonly string[] STATUS_COLOURS = { "#1f9d62", "#f0a020", "#e0483e" };
         static readonly Mesh[] statusShapes = new Mesh[6];

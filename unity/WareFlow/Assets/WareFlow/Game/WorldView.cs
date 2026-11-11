@@ -79,6 +79,8 @@ namespace WareFlow.Game
             var L = GetLayout(sim.state);
             builtFor = StaticKeyNow(sim.state, L);
             SetIndoorBuilding(L.building);
+            // the site's light and shade field's box (the lamps built below ask whether it covers them: WorldSiteField)
+            BeginSiteField(L);
             BuildStatic(L);
             BuildInterior(L, sim.state);
             BuildSite(L, sim.state);
@@ -90,8 +92,10 @@ namespace WareFlow.Game
             BuildFloorWear(L);
             BuildYardWear(sim.state.siteId, L.hub);
             ApplyGraphics();
-            // the sky's occlusion measured again from the new world on the next frame (WorldSkyOcclusion)
+            // the sky's occlusion measured again from the new world on the next frame (WorldSkyOcclusion), and the site's
+            // light and shade field made again (WorldSiteField)
             SkyOcclusionDirty();
+            SiteFieldDirty();
         }
 
         /// <summary>What the static world is built from: the layout, the upgrades that add furniture (the automated sorter, the breakroom) and the Graphics setting's world detail.</summary>
@@ -183,6 +187,8 @@ namespace WareFlow.Game
             SurfaceTextures.Tick();
             // how much sky each point sees, measured again every couple of seconds for the stock (WorldSkyOcclusion)
             UpdateSkyOcclusion(GetLayout(sim.state));
+            // the shade under everything that moves and the lamps' light on the ground (WorldSiteField)
+            UpdateSiteField(GetLayout(sim.state), light.night);
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>

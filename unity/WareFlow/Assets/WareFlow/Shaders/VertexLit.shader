@@ -115,11 +115,12 @@ Shader "WareFlow/VertexLit"
             return (half2)SAMPLE_TEXTURE2D_LOD(_WfNoiseTex, sampler_WfNoiseTex, (i + u + 0.5) * (1.0 / 256.0), 0).rg;
         }
 
-        // Rain landing on wet ground and roofs: in each cell of two offset grids (about 1.1 and 0.75 m) a ring starts at
-        // a random place and time, grows and fades; the rings' slopes tip the normal so the sky's reflection and the
-        // light's glint ripple, and `rings` says how much ring crest is here (an even grey rain sky reflects much the
-        // same whichever way the normal tips, so the crests also catch a little light of their own). The rings are some
-        // 10 cm wide so they hold still at the usual distance, and fade out beyond 100-160 m where they would shimmer.
+        // Rain landing on standing water (and, faintly, on wet ground and roofs): in each cell of two offset grids (about
+        // 50 and 35 cm) a ring starts at a random place and time, grows to some 10-14 cm across as real drops' rings do,
+        // and fades; the rings' slopes tip the normal so the sky's reflection and the light's glint ripple, and `rings`
+        // says how much ring crest is here (an even grey rain sky reflects much the same whichever way the normal tips, so
+        // the crests also catch a little light of their own). The rings are 3-4 cm wide, so they show only close in (see
+        // WfSurface), and fade out beyond 100-160 m.
         half3 WfRipples(float3 p, half3 n, half k, out half rings)
         {
             float2 slope = 0;
@@ -128,7 +129,7 @@ Shader "WareFlow/VertexLit"
             float2 origin = _RippleFollow > 0.5 ? float2(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m23) : float2(0, 0);
             [unroll] for (int layer = 0; layer < 2; layer++)
             {
-                float scale = layer == 0 ? 0.9 : 1.35;
+                float scale = layer == 0 ? 2.0 : 2.9;
                 float2 q = (p.xz - origin) * scale + layer * 37.7;
                 float2 cell = floor(q);
                 float2 f = frac(q) - 0.5;
@@ -145,7 +146,7 @@ Shader "WareFlow/VertexLit"
                 crest += ring;
             }
             float fade = saturate((160 - distance(p, _WorldSpaceCameraPos)) / 60);
-            n.xz -= (half2)(slope * (0.027 * k * fade));
+            n.xz -= (half2)(slope * (0.013 * k * fade));
             rings = (half)(saturate(crest) * k * fade);
             return normalize(n);
         }
@@ -163,6 +164,8 @@ Shader "WareFlow/VertexLit"
             half glow;
             // how much rain-ring crest is here (the lit pass gives the crests a little light of their own)
             half rings;
+            // how much standing water lies here (the ground's puddles), where the rain's drops ring
+            half pool;
             // inside the hall under its high-bay lamps (after dark)
             half wfIn;
         };
@@ -217,6 +220,7 @@ Shader "WareFlow/VertexLit"
         WfSurfaceOut WfSurface(float3 p, float3 pOS, half3 normalWS, half3 nOS, half4 color, float2 kindSeed)
         {
             WfSurfaceOut s;
+            s.pool = 0;
             half3 geomN = normalWS;
             // how the part's own position changes across the screen, for the detail's mips (taken before any branch)
             float3 dpx = ddx(pOS), dpy = ddy(pOS);
@@ -314,6 +318,18 @@ Shader "WareFlow/VertexLit"
                     smoothness = lerp(smoothness, 0.97h, pud);
                     metallic *= 1.0h - pud;
                     normalWS = normalize(lerp(normalWS, geomN, pud));
+                    s.pool = pud;
+                    // drying in patches after the shower (the ground's own wet is one even darkening: _Weather < 0): the high
+                    // spots dry first, the dips and the puddles in them last, so for a while the yard is mottled dark and pale
+                    // as real asphalt and concrete are (the finer shading only)
+                #if defined(_WF_FINE)
+                    if (_Weather < 0 && _WfWet < 0.995 && _WfSnow < 0.01)
+                    {
+                        half wl = (half)saturate((_WfWet - (1 - pn) * 0.75) * 4) * outdoor;
+                        albedo *= (1.0h - 0.24h * wl) / (1.0h - 0.24h * (half)_WfWet * outdoor);
+                        smoothness = saturate(smoothness + 0.36h * (wl - (half)_WfWet * outdoor));
+                    }
+                #endif
                 }
             }
 
@@ -335,14 +351,16 @@ Shader "WareFlow/VertexLit"
                 metallic = lerp(metallic, 0.0h, snow);
                 normalWS = normalize(lerp(normalWS, geomN, saturate(snow * 1.5h)));
             }
-            // rain ripples on the wet ground and roofs (not on snow still lying), on Ultra and High (_WfDetail 2)
+            // rain ripples on the wet ground and roofs (not on snow still lying), on Ultra and High (_WfDetail 2): drops ring
+            // on standing water, so the rings show in full only in the puddles; on wet ground and roofs, where a drop splashes
+            // rather than rings, a fifth as much
             s.rings = 0;
             if (_WfRain > 0.01 && _WfDetail > 1.5 && abs(_Weather) > 0.5)
             {
-                half k = (half)_WfRain * up * outdoor * (1.0h - saturate((half)_WfSnow));
-                // (only where a pixel is small enough to hold a ring: from further off the rings would only alias into a
-                // lattice of dots, and the wet sheen and the falling rain carry the shower)
-                k *= (half)saturate((0.05 - (length(dpx) + length(dpy)) * 0.5) * 40);
+                half k = (half)_WfRain * up * outdoor * (1.0h - saturate((half)_WfSnow)) * lerp(0.2h, 1.0h, s.pool);
+                // (only where a pixel is small enough to hold a ring, some 3 cm across: from further off the rings would
+                // only alias into a lattice of dots, and the wet sheen and the falling rain carry the shower)
+                k *= (half)saturate((0.03 - (length(dpx) + length(dpy)) * 0.5) * 70);
                 if (k > 0.01h) normalWS = WfRipples(p, normalWS, k, s.rings);
             }
 
@@ -385,7 +403,8 @@ Shader "WareFlow/VertexLit"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
             // the finer shading (GraphicsQuality: Balanced and up, not on integrated graphics, whose GPUs it slowed by some
             // 3 % even switched off at run time, its code alone costing them registers): the turf, the geometric specular
-            // anti-aliasing, the multi-bounce occlusion, the air's haze, and the hall's lamp-light field and roof reflections
+            // anti-aliasing, the multi-bounce occlusion, the air's haze, and the hall's roof reflections (its lamp-light
+            // field is in the site's field since round 5, on every preset)
             #pragma multi_compile_fragment _ _WF_FINE
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
@@ -428,16 +447,23 @@ Shader "WareFlow/VertexLit"
             SAMPLER(sampler_WfSkyOccTex);
             float4 _WfSkyOcc, _WfSkyOccBox, _WfSkyOccY;
             // the hall lit as a building is (WorldHallLight): the ceiling map (R the lamps' lenses, G the rooflights'
-            // openings, its mips the reflections' blur) and the light field on the floor (R the lamps', G the daylight
-            // through the rooflights, each over the hall's mean, halved), both over the building's box (x0, z0, 1 / its
-            // size); x on, y the ceiling's height, z the roof's, w the ceiling map's texel (m); a rooflight panel's radiance
-            // from below (rgb) and the daylight's share (w); the roof deck's own radiance (rgb) and the lamps' least share
-            // (w); the walls and stock a level reflection meets (rgb) and the lamps' lens radiance over their light (w)
+            // openings, its mips the reflections' blur) over the building's box (x0, z0, 1 / its size); x on, y the
+            // ceiling's height, z the roof's, w the ceiling map's texel (m); a rooflight panel's radiance from below (rgb)
+            // and the daylight's share (w); the roof deck's own radiance (rgb) and the lamps' least share (w); the walls and
+            // stock a level reflection meets (rgb) and the lamps' lens radiance over their light (w). The hall's light field
+            // on the floor comes in the site's field (its B and A).
             TEXTURE2D(_WfCeilTex);
             SAMPLER(sampler_WfCeilTex);
-            TEXTURE2D(_WfHallTex);
-            SAMPLER(sampler_WfHallTex);
             float4 _WfHall, _WfHallBox, _WfHallSky, _WfHallCeil, _WfHallWall;
+            // the site's light and shade field (WorldSiteField), over the site's box (x0, z0 and 1 / its size): R how much
+            // of the light from above whatever stands over the ground there hides (things that move, pallets, the foot of
+            // walls and racks), G the yard lamps' light where they are not real lights (the square root of half its share),
+            // B and A the hall's lamp light and daylight on the floor (each over the hall's mean, halved); x on, y the share
+            // of the sun it takes as well (1 without a shadow map: Low), z the yard's lamps lit through it, w the hall
+            // floor's height; the yard lamps' light at a pool's middle (rgb, times 2 for G's coding)
+            TEXTURE2D(_WfFieldTex);
+            SAMPLER(sampler_WfFieldTex);
+            float4 _WfField, _WfFieldBox, _WfFieldLamp;
             // the roof's underside as a whole (its mean radiance: Balanced and Low reflect it in place of the map)
             float4 _WfHallAvg;
 
@@ -629,7 +655,9 @@ Shader "WareFlow/VertexLit"
             // `sunlit` comes back as the share of the light that came straight from the sun or the moon (for the grade);
             // `skyOcc` (WfSkyOcclusion) takes the sky's reflection down where little of the sky is seen. Inside the hall
             // (`hall`) the sun comes in only through the rooflights and glossy surfaces reflect the roof's underside.
-            half3 WfLit(InputData inputData, SurfaceData surfaceData, half skyOcc, bool hall, out half sunlit)
+            // `shade` is what stands over the ground here (the site's field: under a lorry, a forklift, a person): it takes
+            // the reflections and the lamps' light, and the sun's only where there is no shadow map (Low).
+            half3 WfLit(InputData inputData, SurfaceData surfaceData, half skyOcc, half shade, bool hall, out half sunlit)
             {
                 BRDFData brdfData;
                 InitializeBRDFData(surfaceData, brdfData);
@@ -641,6 +669,8 @@ Shader "WareFlow/VertexLit"
                 // inside, the roof and the walls keep the sun out but for the rooflights (after dark the moon not at all: what it
                 // would give through them is lost beside the lamps, and the read is saved: _WfHallSky.w's sign)
                 if (hall) mainLight.shadowAttenuation *= _WfHallSky.w > 0 ? WfHallSun(inputData.positionWS, mainLight.direction) : 0.0h;
+                // without a shadow map, the field's shade under things stands in for their shadow (as the decals did)
+                mainLight.shadowAttenuation *= lerp(1.0h, shade, (half)_WfField.y);
 
                 half3 reflectVector = reflect(-inputData.viewDirectionWS, inputData.normalWS);
                 half NoV = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
@@ -657,8 +687,9 @@ Shader "WareFlow/VertexLit"
                     indirectSpecular = SAMPLE_TEXTURECUBE_LOD(_WfSkyCube, sampler_WfSkyCube, reflectVector, PerceptualRoughnessToMipmapLevel(brdfData.perceptualRoughness)).rgb;
                 else
                     indirectSpecular = GlossyEnvironmentReflection(reflectVector, inputData.positionWS, brdfData.perceptualRoughness, 1.0h, inputData.normalizedScreenSpaceUV);
-                // the sky (or the roof) reflected less where racks, walls or a shelf hide it (what the screen-space reflections find stays)
-                indirectSpecular *= lerp(1.0h, skyOcc, (half)_WfSkyOcc.z);
+                // the sky (or the roof) reflected less where racks, walls or a shelf hide it, or a lorry stands over it (what
+                // the screen-space reflections find stays)
+                indirectSpecular *= lerp(1.0h, skyOcc, (half)_WfSkyOcc.z) * shade;
                 half4 ssr = GetScreenSpaceReflection(inputData.normalizedScreenSpaceUV, inputData.positionWS, brdfData.perceptualRoughness);
                 indirectSpecular = lerp(indirectSpecular, ssr.rgb, ssr.a);
                 // (the screen-space occlusion's corners with the light they bounce: only where it runs, and not on integrated graphics)
@@ -671,18 +702,20 @@ Shader "WareFlow/VertexLit"
                 color += sun;
 
             #if defined(_ADDITIONAL_LIGHTS)
+                // (the lamps are shadowless real lights, high over what they light: the shade under a lorry or a forklift
+                // stands in for the shadow each casts straight down)
                 uint pixelLightCount = GetAdditionalLightsCount();
             #if USE_CLUSTER_LIGHT_LOOP
                 [loop] for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
                 {
                     CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
                     Light light = GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor);
-                    color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS);
+                    color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS) * shade;
                 }
             #endif
                 LIGHT_LOOP_BEGIN(pixelLightCount)
                     Light light = GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor);
-                    color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS);
+                    color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS) * shade;
                 LIGHT_LOOP_END
             #endif
                 // (only while the grade splits its white balance: the warm hours)
@@ -724,23 +757,34 @@ Shader "WareFlow/VertexLit"
                 // the sky's light, less where the racks, walls, trailers or a shelf overhead hide the sky (WorldSkyOcclusion)
                 half skyOcc = _WfSkyOcc.x > 0 ? WfSkyOcclusion(p, normalize(i.normalWS)) : 1.0h;
                 input.bakedGI *= skyOcc;
+                // the site's light and shade field (WorldSiteField), one read: the shade of whatever stands over the ground
+                // here (under a lorry, a forklift, a person, a pallet on the floor; at the foot of a wall or a rack), up to
+                // 60 cm over the ground or the hall's floor and most on what faces up; the yard's lamplight after dark where
+                // the lamps are not real lights; and the hall's light field (B, A). Without it: no shade, the hall's mean.
+                half4 fld = half4(0, 0, 0.5h, 0.5h);
+                half shade = 1.0h;
+                half ny = s.normalWS.y;
+                if (_WfField.x > 0)
+                {
+                    fld = (half4)SAMPLE_TEXTURE2D_LOD(_WfFieldTex, sampler_WfFieldTex, (p.xz - _WfFieldBox.xy) * _WfFieldBox.zw, 0);
+                    half low = saturate(1.0h - (half)(p.y - _WfField.w * s.wfIn) * 1.65h);
+                    shade = 1.0h - fld.r * low * (ny >= 0 ? lerp(0.35h, 1.0h, ny) : 1.0h);
+                    // the yard's lamps from above, as the real ones light the ground on Ultra and High (not inside the hall)
+                    if (_WfField.z > 0) input.bakedGI += (half3)_WfFieldLamp.rgb * (fld.g * fld.g * (0.55h + 0.45h * ny) * (1.0h - s.wfIn));
+                }
                 // inside the hall (WorldHallLight): the sky's light only through the rooflights, and the high-bay lamps' from
                 // above (tops lit most, sides less, undersides by the floor's bounce; brightest under the lamps, less in the
                 // aisles' depths and under the shelves), day and night
                 bool hall = _WfHall.x > 0 && s.wfIn > 0.5h;
                 if (hall)
                 {
-                    // (without the finer shading, the hall's mean: an even light)
-                #if defined(_WF_FINE)
-                    half2 field = (half2)SAMPLE_TEXTURE2D_LOD(_WfHallTex, sampler_WfHallTex, WfHallUV(p.xz), 0).rg * 2.0h;
-                #else
-                    half2 field = half2(1, 1);
-                #endif
-                    half ny = s.normalWS.y;
+                    half2 field = fld.ba * 2.0h;
                     half facing = 0.55h + (ny >= 0 ? 0.45h : 0.4h) * ny;
                     half lamps = (half)_WfHallCeil.w + (1.0h - (half)_WfHallCeil.w) * field.r;
                     input.bakedGI = input.bakedGI * ((half)abs(_WfHallSky.w) * field.g) + (half3)_WfIndoor.rgb * (facing * lamps * lerp(1.0h, skyOcc, 0.6h));
                 }
+                // what stands over the ground takes the light from above: the sky's, the lamps', the hall's
+                input.bakedGI *= shade;
                 input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 input.shadowMask = half4(1, 1, 1, 1);
 
@@ -755,7 +799,7 @@ Shader "WareFlow/VertexLit"
                 surface.normalTS = half3(0, 0, 1);
 
                 half sunlit;
-                half3 c = WfLit(input, surface, skyOcc, hall, sunlit);
+                half3 c = WfLit(input, surface, skyOcc, shade, hall, sunlit);
                 // snow's own brightness on the ground; the ripples' crests catching a little of the sky's light
                 c += _Lift + input.bakedGI * (s.rings * 0.12h);
                 // (before the hall's maps are made: the high-bay lamps' light as an even light inside the building)

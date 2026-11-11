@@ -54,6 +54,8 @@ namespace WareFlow.Game
         WeatherLook look;
         /// <summary>Weather to draw instead of the site's, at once and in full (screenshots and checks).</summary>
         [System.NonSerialized] public WeatherKind? debugWeather;
+        /// <summary>How wet the ground is drawn instead (0..1, with the debug weather: a yard half dried after a shower, for pictures), or null.</summary>
+        [System.NonSerialized] public float? debugWet;
         float wet, lying;
         float weatherTime, wind;
         Vector3[] rainPos, snowPos;
@@ -181,7 +183,7 @@ namespace WareFlow.Game
             lying += ((look.snow > 0.05f ? 1 : 0) - lying) * Mathf.Min(1, dt * (look.snow > 0.05f ? 0.05f : 0.008f));
             if (debugWeather != null)
             {
-                wet = look.rain > 0.05f ? 1 : 0;
+                wet = debugWet ?? (look.rain > 0.05f ? 1 : 0);
                 lying = look.snow > 0.05f ? 1 : 0;
             }
             SetGroundWeather(wet * (1 - lying), lying);
