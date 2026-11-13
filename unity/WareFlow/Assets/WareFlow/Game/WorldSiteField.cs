@@ -341,6 +341,7 @@ namespace WareFlow.Game
             foreach (var v in personViews.Values) sum += PersonBlob(v);
             foreach (var d in drivers.Values) sum += PersonBlob(d.person);
             foreach (var w in walkers) sum += PersonBlob(w.pv);
+            foreach (var v in visitorViews.Values) sum += PersonBlob(v);
             // (each staff car at its own size: a van is longer and wider than a hatchback)
             foreach (var c in staffCars.Values)
                 if (c.centre != null && c.centre.gameObject.activeInHierarchy)

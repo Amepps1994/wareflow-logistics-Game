@@ -210,6 +210,8 @@ namespace WareFlow.Game
             SyncWorld5(s, L, alpha);
             // the trees through the year, snow heaps in winter (real-world pass 7)
             SyncReal7(s, L);
+            // the briefing board and the office's visitors (office round 8: WorldOffice8)
+            SyncOffice8(s, L, alpha);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             PoseDockGear(s, alpha);
             UpdateWear();
