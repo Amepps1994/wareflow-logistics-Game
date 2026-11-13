@@ -83,6 +83,8 @@ namespace WareFlow.Game
             cardCentre.Clear();
             leafRand = new System.Random(8191);
             leafDensity = detail >= 2 ? 1f : detail == 1 ? 0.8f : 0.6f;
+            // (integrated graphics: fewer sprays, a little bigger each, so a crown is as full for less overdraw)
+            if (GraphicsQuality.Integrated) leafDensity *= 0.65f;
         }
 
         float LeafRand() => (float)leafRand.NextDouble();
@@ -154,7 +156,7 @@ namespace WareFlow.Game
                 d.Normalize();
                 float dist = r * (0.45f + 0.42f * LeafRand());
                 var p = centre + d * dist;
-                float side = r * (small ? 1.0f : 1.15f) * (0.85f + 0.35f * LeafRand());
+                float side = r * (small ? 1.0f : 1.15f) * (0.85f + 0.35f * LeafRand()) * (GraphicsQuality.Integrated ? 1.15f : 1f);
                 var face = (d + LeafUnit() * 0.55f).normalized;
                 float drop = Mathf.Clamp(threshold + (LeafRand() - 0.5f) * 0.5f, 0.03f, 0.95f);
                 float turn = (LeafRand() - 0.5f) * 0.5f;

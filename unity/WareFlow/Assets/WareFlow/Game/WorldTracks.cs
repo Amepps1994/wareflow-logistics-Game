@@ -9,11 +9,12 @@ namespace WareFlow.Game
     /// wheel and every person on the site leaves a track in a map over the site (the site field's box, 1,024 texels a side,
     /// some 15-20 cm each): in lying snow the wheels press it down to grey slush in pairs of ruts that follow the lanes and
     /// the turns into the doors, and people tread paths across it; fresh snow fills them in again while it falls, and they
-    /// stay until it melts. On a wet yard the traffic's lanes dry first, paler and duller than the wet ground either side,
-    /// as a road's do. VertexLit reads the map on the ground and on what is painted on it (_WfTrackTex).
+    /// stay until it melts. On a yard drying after rain the traffic's lanes dry first, paler and duller than the wet ground
+    /// either side, as a road's do. VertexLit reads the map on the ground and on what is painted on it (_WfTrackTex).
     ///
     /// The map is drawn on the CPU (a segment a wheel from where it was to where it is, ten times a second) and uploaded
-    /// only when it changed; nothing at all is done while there is neither snow lying nor a wet yard.
+    /// only when it changed, five times a second at most; nothing at all is done while there is neither snow lying nor a
+    /// drying yard (in the rain itself the yard is wet all over), and VertexLit reads it only then (_WF_TRACKS).
     /// </summary>
     public sealed partial class WorldView
     {
@@ -30,7 +31,7 @@ namespace WareFlow.Game
         Texture2D trackTex;
         byte[] trackPx;
         bool trackDirty, trackAny;
-        float trackAt, trackFade;
+        float trackAt, trackFade, trackUploadAt;
         Vector4 trackBox;
         float trackScale;
         /// <summary>Where each wheel (or person) was at the last stamp: their transform and which of its wheels.</summary>
@@ -45,11 +46,16 @@ namespace WareFlow.Game
         void UpdateTracks(bool paused)
         {
             float snowLying = lying, wetGround = wet * (1 - lying);
-            bool want = !NoTracks && SiteFieldOn && fieldSize > 0 && (snowLying > 0.05f || wetGround > 0.05f);
+            // (while it rains the yard is wet all over and any track is washed out at once: nothing to show, nothing done;
+            // the drying lanes come once the rain stops)
+            bool drying = wetGround > 0.05f && look.rain < 0.05f;
+            bool want = !NoTracks && SiteFieldOn && fieldSize > 0 && (snowLying > 0.05f || drying);
+            if (!drying) wetGround = 0;
             if (!want)
             {
                 if (trackAny) ClearTracks();
                 Shader.SetGlobalVector(ID_TRACK, Vector4.zero);
+                TrackKeyword(false);
                 return;
             }
             if (trackTex == null)
@@ -75,12 +81,14 @@ namespace WareFlow.Game
                 float dt = Mathf.Min(0.5f, Time.unscaledTime - trackAt);
                 trackAt = Time.unscaledTime;
                 StampTracks();
-                // fresh snow fills the ruts in (a heavy fall in a minute or so of watching); a shower wets the dried lanes again
-                float refill = look.snow * 0.025f + look.rain * 0.04f;
+                // fresh snow fills the ruts in (a heavy fall in a minute or so of watching)
+                float refill = look.snow * 0.025f;
                 if (refill > 0.001f) FadeTracks(refill * dt);
             }
-            if (trackDirty)
+            // (uploaded at most five times a second: a wheel moves a few tens of centimetres between)
+            if (trackDirty && Time.unscaledTime - trackUploadAt >= 0.2f)
             {
+                trackUploadAt = Time.unscaledTime;
                 trackTex.SetPixelData(trackPx, 0);
                 trackTex.Apply(false, false);
                 trackDirty = false;
@@ -89,6 +97,18 @@ namespace WareFlow.Game
             Shader.SetGlobalVector(ID_TRACK_BOX, trackBox);
             // x on; y how much snow lies (the ruts' slush), z how wet the ground is (the dried lanes)
             Shader.SetGlobalVector(ID_TRACK, HideTracks ? Vector4.zero : new Vector4(1, snowLying, wetGround, 0));
+            TrackKeyword(!HideTracks);
+        }
+
+        static bool trackKeywordOn;
+
+        /// <summary>VertexLit's tracks variant (_WF_TRACKS) on only while there are tracks to show: in fine weather no pixel pays for them.</summary>
+        static void TrackKeyword(bool on)
+        {
+            if (on == trackKeywordOn) return;
+            trackKeywordOn = on;
+            if (on) Shader.EnableKeyword("_WF_TRACKS");
+            else Shader.DisableKeyword("_WF_TRACKS");
         }
 
         void ClearTracks()
@@ -105,7 +125,8 @@ namespace WareFlow.Game
         {
             trackFade += amount * 255;
             int step = Mathf.FloorToInt(trackFade);
-            if (step < 1 || !trackAny) return;
+            // (a few levels at a time: each pass reads the whole map, so it runs a time or two a second, not every stamp)
+            if (step < 4 || !trackAny) return;
             trackFade -= step;
             bool any = false;
             for (int i = 0; i < trackPx.Length; i++)

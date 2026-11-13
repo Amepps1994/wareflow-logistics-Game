@@ -364,11 +364,13 @@ Shader "WareFlow/VertexLit"
             half metallic = _Metallic;
             // the tracks the traffic and the people have made here (graphics round 8: WorldTracks), on the ground outdoors
             half track = 0;
+        #if defined(_WF_TRACKS)
             if (_WfTrack.x > 0 && outdoor > 0.5h && p.y < 0.35 && geomN.y > 0.8h)
             {
                 float2 tuv = (p.xz - _WfTrackBox.xy) * _WfTrackBox.zw;
                 if (tuv.x > 0 && tuv.y > 0 && tuv.x < 1 && tuv.y < 1) track = (half)SAMPLE_TEXTURE2D_LOD(_WfTrackTex, sampler_WfTrackTex, tuv, 0).r;
             }
+        #endif
             // snow lying on the ground and on what faces the sky hides the detail under it
             half lying = (half)_WfSnow * outdoor * smoothstep(0.35h, 0.85h, normalWS.y) * step(0.5h, abs(_Weather)) * (1.0h - track * 0.8h);
 
@@ -544,6 +546,7 @@ Shader "WareFlow/VertexLit"
             // the ground's own tracks (graphics round 8: WorldTracks; the ground and the paving shade their own wet and snow,
             // _Weather < 0): in lying snow the wheels press it to wet grey slush in ruts and the people tread paths; on a wet
             // yard the traffic's lanes dry first, paler and duller than the wet ground either side
+        #if defined(_WF_TRACKS)
             if (_Weather < 0 && track > 0.004h)
             {
                 half sn = track * (half)saturate(_WfTrack.y * 1.5);
@@ -554,6 +557,7 @@ Shader "WareFlow/VertexLit"
                 smoothness *= 1.0h - 0.55h * dried;
                 s.trackSnow = sn;
             }
+        #endif
             // rain ripples on the wet ground and roofs (not on snow still lying), on Ultra and High (_WfDetail 2): drops ring
             // on standing water, so the rings show in full only in the puddles; on wet ground and roofs, where a drop splashes
             // rather than rings, a fifth as much
@@ -614,6 +618,9 @@ Shader "WareFlow/VertexLit"
             #pragma multi_compile_fog
             // the trees' leaf cards (graphics round 8: WorldLeaves): their cut-out sprays, each leaf's shade, the sun through them
             #pragma multi_compile_local _ _WF_LEAVES
+            // the wheels' and people's tracks on the ground (graphics round 8: WorldTracks), only while snow lies or the yard is
+            // wet: a variant of its own, so in fine weather no pixel pays for them (on Intel even a branch skipped costs)
+            #pragma multi_compile_fragment _ _WF_TRACKS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             // the hour's sky that glossy surfaces reflect (SkyReflection), and whether it is there yet
