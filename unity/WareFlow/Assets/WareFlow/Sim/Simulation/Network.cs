@@ -117,6 +117,9 @@ namespace WareFlow.Sim
                     (progress.goalsCarried ??= new List<string>()).Add(id);
                 }
             }
+            // a career from before the national stage's goals chapter (round 8) that is past level 5 already: what it has
+            // done counts, without a burst of rewards
+            if (progress.nation == null && progress.level >= Goals.NATION_LEVEL) OpenNation(true);
             Spread(Active.state);
         }
 
@@ -277,6 +280,7 @@ namespace WareFlow.Sim
             if (t == 27) CheckLoan();
             if (t == 29) CheckAchievements();
             CheckElements(t);
+            CheckProgression8(t);
         }
 
         /// <summary>
@@ -475,6 +479,8 @@ namespace WareFlow.Sim
                 lead.economy.cash += d.reward;
                 Helpers.AddLedger(ctx, LedgerKind.revenue, d.reward, $"Day {d.day} target");
                 progress.xp += Daily.DAILY.xp;
+                // the board's week counts it (round 8: Config/Board)
+                BoardSystem.NoteDaily(progress, d.day);
                 string how = profit ? $"{Format.FmtMoney(p.net, true)} net against {Format.FmtMoney(d.net ?? 0)}"
                     : kind == DailyKind.revenue ? $"{Format.FmtMoney(p.revenue)} of revenue against {Format.FmtMoney(d.revenue ?? 0)}"
                     : kind == DailyKind.clean ? $"{p.shipments} of {d.shipments} shipments, penalties {penaltyPart} of revenue"
@@ -583,12 +589,16 @@ namespace WareFlow.Sim
             if (Active.state.tutorial.active) return;
             // a challenge career pays no goals (Config/Challenges)
             if (progress.challenge != null) return;
-            // once every goal is done, the career milestones take over
-            if (Goals.AllGoalsDone(progress))
-            {
-                CheckMilestones();
-                return;
-            }
+            // once every goal is done, the career milestones take over; the national stage's chapter pays beside them (round 8)
+            if (Goals.AllGoalsDone(progress)) CheckMilestones();
+            else PayGoals();
+            PayNation();
+        }
+
+        /// <summary>Pay any of the first eighteen goals met since the last check.</summary>
+        void PayGoals()
+        {
+            var done = progress.goals;
             var facts = Goals.GoalFactsOf(States, progress);
             var met = Goals.GOALS.Filter(g => !done.Contains(g.id) && Goals.GoalStatus(g, facts).done);
             if (met.Count == 0) return;
