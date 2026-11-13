@@ -16,6 +16,8 @@ namespace WareFlow.Game
             UpdatePrecip(cam, rig != null ? rig.target : Vector3.zero, camDistance, paused);
             // the wheels' and the people's tracks in lying snow and on a drying yard (WorldTracks)
             UpdateTracks(paused);
+            // the headlights' light in the air in rain, fog and snow after dark (WorldAirBeams)
+            UpdateAirBeams();
         }
     }
 }

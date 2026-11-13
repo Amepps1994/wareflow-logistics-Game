@@ -181,18 +181,23 @@ namespace WareFlow.Game
             var v = new List<Vector3>();
             var c = new List<Color>();
             var tris = new List<int>();
+            // (four across, the outer two dark: the beam's sides fade softly, graphics round 8, where they were cut hard,
+            // which showed most in fog)
+            float[] across = { -1, -0.55f, 0.55f, 1 };
+            float[] edge = { 0, 1, 1, 0 };
             for (int i = 0; i < us.Length; i++)
             {
-                float half = width / 2 * Mathf.Lerp(0.28f, 0.94f, us[i]);
+                float half = width / 2 * Mathf.Lerp(0.28f, 0.94f, us[i]) * 1.12f;
                 float x = x0 + 0.02f * len + us[i] * 0.95f * len;
-                v.Add(new Vector3(x, y, -half));
-                v.Add(new Vector3(x, y, half));
-                c.Add(new Color(1, 1, 1, alphas[i]));
-                c.Add(new Color(1, 1, 1, alphas[i]));
+                for (int j = 0; j < across.Length; j++)
+                {
+                    v.Add(new Vector3(x, y, across[j] * half));
+                    c.Add(new Color(1, 1, 1, alphas[i] * edge[j]));
+                }
                 if (i > 0)
                 {
-                    int q = i * 2;
-                    tris.AddRange(new[] { q - 2, q, q - 1, q - 1, q, q + 1 });
+                    int q = i * 4, p = q - 4;
+                    for (int j = 0; j < 3; j++) tris.AddRange(new[] { p + j, q + j, p + j + 1, p + j + 1, q + j, q + j + 1 });
                 }
             }
             var m = new Mesh { name = "Headlight beam" };
@@ -207,6 +212,8 @@ namespace WareFlow.Game
         {
             var t = Child(parent, "Headlights", mesh, BeamMaterial());
             t.gameObject.SetActive(false);
+            // and their light in the air in rain, fog and snow (graphics round 8: WorldAirBeams)
+            AirBeam(t, mesh);
             return t;
         }
 
