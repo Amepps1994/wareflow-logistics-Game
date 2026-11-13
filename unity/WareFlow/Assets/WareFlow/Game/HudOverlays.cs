@@ -1478,6 +1478,8 @@ namespace WareFlow.Game
             for (int ch = 0; ch < Goals.GOAL_CHAPTERS.Length; ch++)
             {
                 GoalChapter(c, Goals.GOAL_CHAPTERS[ch]);
+                // round 8: the national stage's chapter, shut until network level 5 (HudProgression8)
+                if (ch == 3 && !v.rows.Exists(r => r.chapter == 3)) NationTeaser(c);
                 foreach (var g in v.rows)
                 {
                     if (g.chapter != ch) continue;

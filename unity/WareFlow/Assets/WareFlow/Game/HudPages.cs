@@ -104,6 +104,8 @@ namespace WareFlow.Game
             Attention(c, s);
             PeakSection(c, s);
             DailyTargetSection(c, s);
+            // round 8: the board's month under the day's target (HudProgression8)
+            BoardCard(c, s);
             Fleet(c, s);
             Tracking(c, s);
             GoalsCard(c);
