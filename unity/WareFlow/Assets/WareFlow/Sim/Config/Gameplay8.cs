@@ -18,8 +18,8 @@ namespace WareFlow.Sim.Config
     public static class SPOT
     {
         /// <summary>Game minutes between the moments a new offer may come in, and the chance that one does.</summary>
-        public const double slotMinutes = 80;
-        public const double offerChance = 0.8;
+        public const double slotMinutes = 100;
+        public const double offerChance = 0.65;
         /// <summary>Open offers at once; a further one waits for a slot after one goes.</summary>
         public const int maxOpen = 3;
         /// <summary>How often each kind comes up: urgent order, add-on, through load, storage (in SpotKind's order).</summary>
@@ -30,21 +30,21 @@ namespace WareFlow.Sim.Config
         public static readonly double[] urgentDueMinutes = { 55, 75 };
         public const double urgentCloseBefore = 25;
         /// <summary>What an urgent order pays over the client's express rate.</summary>
-        public const double urgentPay = 1.5;
+        public const double urgentPay = 1.35;
 
         /// <summary>Add-on: pallets added to a client's order whose truck has not yet docked, at this much over its rate, offered for this long.</summary>
         public static readonly int[] addOnPallets = { 1, 3 };
         public const double addOnPay = 1.3;
         public const double addOnOpenMinutes = 40;
         /// <summary>The order must still have this many game minutes to its leave-by time for its client to ask, and to say yes.</summary>
-        public const double addOnLeaveMinutes = 45;
+        public const double addOnLeaveMinutes = 35;
 
         /// <summary>Through load: pallets in, arriving this long after the offer comes, and out again this long after that.</summary>
         public static readonly int[] throughPallets = { 4, 10 };
         public static readonly double[] throughInMinutes = { 95, 130 };
         public static readonly double[] throughStayMinutes = { 90, 150 };
         /// <summary>What a through load pays over the spot rates for its pallets in and out.</summary>
-        public const double throughPay = 1.4;
+        public const double throughPay = 1.25;
 
         /// <summary>Storage: pallets in (as for a through load), kept for one or two days, collected in the day shift.</summary>
         public static readonly int[] storagePallets = { 6, 14 };
@@ -52,8 +52,8 @@ namespace WareFlow.Sim.Config
         /// <summary>The hours of the day a stored load is collected in.</summary>
         public static readonly double[] storageCollectHours = { 9, 16 };
         /// <summary>What storage pays over the spot rates in and out, and the rent of a rack position a pallet a day.</summary>
-        public const double storagePay = 1.2;
-        public const double storagePerPalletDay = 30;
+        public const double storagePay = 1.1;
+        public const double storagePerPalletDay = 20;
         /// <summary>A through load or storage offer stays open this long.</summary>
         public const double openMinutes = 120;
         /// <summary>The going truck of a through load or of storage is booked this long before it is due (its picks start then).</summary>
@@ -70,10 +70,11 @@ namespace WareFlow.Sim.Config
         public const int keepDone = 8;
 
         /// <summary>
-        /// Goods an outside firm's through load or storage can be: the everyday ones, never the specialist clients' lines
-        /// (they come only with an accreditation), and frozen food only where there is a cold room.
+        /// Goods an outside firm's through load or storage can be (one no client here keeps): the everyday ones, car parts,
+        /// sweets and phones (an outside firm needs no accreditation to have a load handled), frozen food only where there is
+        /// a cold room; never cleaning solvent or batteries (dangerous goods) nor frozen vaccines.
         /// </summary>
-        public static readonly string[] products = { "BX-M", "WTR-24", "GLV-N", "PLC-40", "TPE-48", "HLM-Y", "ELC-T", "MCH-P", "PEA-F" };
+        public static readonly string[] products = { "BX-M", "WTR-24", "GLV-N", "PLC-40", "TPE-48", "HLM-Y", "ELC-T", "MCH-P", "AUT-P", "CNF-S", "PHN-X", "PEA-F" };
     }
 
     /// <summary>

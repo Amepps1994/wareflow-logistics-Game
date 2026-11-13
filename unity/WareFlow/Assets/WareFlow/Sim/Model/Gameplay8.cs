@@ -93,6 +93,8 @@ namespace WareFlow.Sim
         /// <summary>Its arriving shipment (through, storage) and its going one (every kind: an add-on's is the order it joined).</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string inId;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string outId;
+        /// <summary>Its arriving shipment settled (unloaded or sent away): what it brought in less what it cost, kept once the shipment has gone from the books.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? inEarned;
         /// <summary>Finished: when, and what it brought in less what it cost (penalties and claims).</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? doneAt;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? earned;

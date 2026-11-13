@@ -57,8 +57,8 @@ namespace WareFlow.Sim.Systems
 
         static double NightPay(double time) => Night(time) ? SPOT.nightPay : 1;
 
-        /// <summary>Can the site take spot work: one that keeps goods in racks, not a parcel hub (it sorts straight through).</summary>
-        public static bool Available(GameState s) => !Warehouse.IsHub(s) && Layout.Site.GetLayout(s).rackSlotIds.Count > 0;
+        /// <summary>Can the site take spot work: one with racks to keep goods in (every site the game builds has them).</summary>
+        public static bool Available(GameState s) => Layout.Site.GetLayout(s).rackSlotIds.Count > 0;
 
         /// <summary>Is spot work on at the site?</summary>
         public static bool On(GameState s) => s.spot?.on == true;
@@ -66,7 +66,7 @@ namespace WareFlow.Sim.Systems
         /// <summary>Switch spot work on or off. Off, the offers go; the jobs taken carry on. Returns why not, or null.</summary>
         public static string Set(GameState s, bool on)
         {
-            if (on && !Available(s)) return "A parcel hub sorts mail and parcels straight through: it has no racks to take spot work into.";
+            if (on && !Available(s)) return "The site has no racks to take spot work into.";
             var b = s.spot;
             if (b == null)
             {
@@ -219,12 +219,12 @@ namespace WareFlow.Sim.Systems
             };
         }
 
-        /// <summary>Can a client's order still take more pallets: one of its own orders, not yet picked, its truck not at a door, its leave-by time far enough off, with room aboard.</summary>
+        /// <summary>Can a client's order still take more pallets: one of its own orders, not yet loading, its truck not at a door, its leave-by time far enough off, with room aboard.</summary>
         public static string AddOnRefusal(GameState s, Shipment sh, int pallets = 1)
         {
             if (sh == null) return "The order has gone.";
             if (sh.type != ShipmentType.outbound || sh.collection || sh.spot != null || string.IsNullOrEmpty(sh.contractId)) return "Only a client's own order can take more.";
-            if (sh.status != ShipmentStatus.orderConfirmed || sh.steps.picked != null) return $"{sh.id} is picked: too late to add to it.";
+            if (sh.status != ShipmentStatus.orderConfirmed && sh.status != ShipmentStatus.picked) return $"{sh.id} is loading: too late to add to it.";
             if (sh.priority == Priority.rush) return $"{sh.id} is a rush order: nothing more goes on it.";
             var t = !string.IsNullOrEmpty(sh.truckId) ? s.trucks[sh.truckId] : null;
             if (t == null) return $"{sh.id} has no truck.";
@@ -246,7 +246,7 @@ namespace WareFlow.Sim.Systems
             {
                 if (AddOnRefusal(s, sh) != null) continue;
                 // time for the offer to stay open its while and still be in time
-                if (Helpers.LeaveBy(sh) - s.time < (SPOT.addOnLeaveMinutes + 15) * MIN) continue;
+                if (Helpers.LeaveBy(sh) - s.time < (SPOT.addOnLeaveMinutes + 10) * MIN) continue;
                 var c = s.contracts.active[sh.contractId];
                 if (c == null || c.status != ContractStatus.active) continue;
                 // a product already on the order first, else another of the client's in stock
@@ -348,7 +348,7 @@ namespace WareFlow.Sim.Systems
             return best ?? biggest;
         }
 
-        /// <summary>The goods an outside firm's load can be here: unlocked, storable, kept by no client here and no running job.</summary>
+        /// <summary>The goods an outside firm's load can be here: storable, kept by no client here and no running job.</summary>
         public static List<string> OutsideProducts(GameState s)
         {
             var held = HeldSkus(s);
@@ -356,7 +356,7 @@ namespace WareFlow.Sim.Systems
             foreach (var sku in SPOT.products)
             {
                 var pr = Products.Product(sku);
-                if (pr.unlockLevel > Math.Max(1, s.progress.level) || s.activeSkus.Contains(sku) || held.Contains(sku)) continue;
+                if (s.activeSkus.Contains(sku) || held.Contains(sku)) continue;
                 if (pr.storage == StorageType.cold && !Sites.EffectiveFixtures(s).coldRoom) continue;
                 if (pr.storage == StorageType.hazard) continue;
                 o.Add(sku);
@@ -635,6 +635,12 @@ namespace WareFlow.Sim.Systems
             if (line != null) line.pallets += j.pallets;
             else sh.lines.Add(new ShipmentLine(j.sku, j.pallets));
             sh.totalPallets += j.pallets;
+            // picked already: it has picking to do again
+            if (sh.status == ShipmentStatus.picked)
+            {
+                sh.status = ShipmentStatus.orderConfirmed;
+                sh.steps.picked = null;
+            }
             sh.revenue += j.payOut;
             sh.penalty += JsMath.Round(j.payOut * ECONOMY.latePenaltyShare * DIFFICULTY.Of(s.progress).penalties);
             ShipmentSystem.Allocate(ctx, sh);
@@ -722,52 +728,57 @@ namespace WareFlow.Sim.Systems
 
         static bool Over(Shipment sh) => sh == null || sh.status == ShipmentStatus.delivered || sh.status == ShipmentStatus.cancelled;
 
-        /// <summary>A job whose shipments are all done: what it earned (paid less penalties and claims), and whether it was missed.</summary>
+        /// <summary>A shipment that went late, short or not at all.</summary>
+        static bool Missed(Shipment sh) =>
+            sh == null || sh.late || sh.status == ShipmentStatus.cancelled ||
+            (sh.status == ShipmentStatus.delivered && (sh.type == ShipmentType.outbound ? sh.loaded : sh.picked) < sh.totalPallets);
+
+        /// <summary>
+        /// Settle a job's shipments as they finish: its arriving load once it is unloaded or sent away (kept on the job, as a
+        /// stored load's delivery leaves the books long before its collection), then the job once its going load is done:
+        /// what it earned (paid less penalties and claims), and whether any of it went late or short.
+        /// </summary>
         static void Finish(SimContext ctx, SpotBook b, SpotJob j)
         {
             var s = ctx.s;
-            var shIn = j.inId != null ? s.shipments[j.inId] : null;
-            var shOut = j.outId != null ? s.shipments[j.outId] : null;
-            bool needsOut = true;
-            if (j.kind == SpotKind.through || j.kind == SpotKind.storage)
+            bool outside = j.kind == SpotKind.through || j.kind == SpotKind.storage;
+            if (outside && j.inEarned == null)
             {
-                if (!Over(shIn)) return;
+                var shIn = j.inId != null ? s.shipments[j.inId] : null;
+                if (shIn != null && !Over(shIn)) return;
+                j.inEarned = shIn != null ? shIn.revenueEarned - shIn.penaltyCharged : 0;
+                if (Missed(shIn)) j.missed = true;
                 // a delivery sent away or never unloaded: nothing will go out, and the going truck is not booked
-                if (j.outId == null && (shIn == null || shIn.status == ShipmentStatus.cancelled))
+                if ((shIn == null || shIn.status == ShipmentStatus.cancelled) && j.outId == null)
                 {
-                    needsOut = false;
-                    j.outAt = s.time;
+                    Close(ctx, b, j, j.inEarned.Value);
+                    return;
                 }
-                else if (j.outId == null) return;
             }
-            if (needsOut && !Over(shOut)) return;
-            double earned = 0;
-            bool missed = false;
+            if (j.outId == null) return;
+            var shOut = s.shipments[j.outId];
+            if (shOut != null && !Over(shOut)) return;
+            double earned;
             if (j.kind == SpotKind.addOn)
             {
                 // its share of what the order brought in, as the order went
-                if (shOut == null || shOut.status == ShipmentStatus.cancelled) missed = true;
+                if (shOut == null || shOut.status == ShipmentStatus.cancelled) earned = 0;
                 else
                 {
                     double fraction = shOut.totalPallets > 0 ? (double)shOut.loaded / shOut.totalPallets : 1;
                     earned = j.payOut * fraction * (shOut.late ? 1 - ECONOMY.latePenaltyShare : 1);
-                    missed = shOut.late || fraction < 0.999;
                 }
             }
-            else
-            {
-                foreach (var sh in new[] { shIn, shOut })
-                {
-                    if (sh == null) continue;
-                    earned += sh.revenueEarned - sh.penaltyCharged;
-                    if (sh.late || sh.status == ShipmentStatus.cancelled) missed = true;
-                    if (sh.type == ShipmentType.outbound && sh.status == ShipmentStatus.delivered && sh.loaded < sh.totalPallets) missed = true;
-                }
-                if (!needsOut) missed = true;
-            }
-            j.doneAt = s.time;
+            else earned = (j.inEarned ?? 0) + (shOut != null ? shOut.revenueEarned - shOut.penaltyCharged : 0);
+            if (Missed(shOut)) j.missed = true;
+            Close(ctx, b, j, earned);
+        }
+
+        static void Close(SimContext ctx, SpotBook b, SpotJob j, double earned)
+        {
+            j.doneAt = ctx.s.time;
             j.earned = JsMath.Round(earned);
-            if (missed) j.missed = true;
+            bool missed = j.missed == true;
             b.done++;
             if (missed) b.missed++;
             b.earned += j.earned.Value;
