@@ -5,7 +5,7 @@ using WareFlow.Sim.Config;
 namespace WareFlow.Sim.Systems
 {
     /// <summary>A stretch of days' work, every site together: what the board's targets are sized from and measured on.</summary>
-    public sealed class WeekFigures
+    public sealed class SpanFigures
     {
         public int shipments;
         public int late;
@@ -20,8 +20,8 @@ namespace WareFlow.Sim.Systems
     }
 
     /// <summary>
-    /// The board's weekly targets (Config/Board): setting a week's three from the week before, measuring each, and
-    /// judging the week. The network calls it (Network.CheckBoard); everything here reads the sites' records and the
+    /// The board's monthly targets (Config/Board): setting a month's three from the month before, measuring each, and
+    /// judging the month. The network calls it (Network.CheckBoard); everything here reads the sites' records and the
     /// progress record, and nothing draws from the game's random stream.
     /// </summary>
     public static class BoardSystem
@@ -38,12 +38,12 @@ namespace WareFlow.Sim.Systems
             return rec?.xp ?? 0;
         }
 
-        static bool HasDay(GameState s, int day) => s.day == day || s.economy.days.Some(d => d.day == day);
+        static bool HasDay(GameState s, int day) => s.day == day || s.economy.days.Exists(d => d.day == day);
 
         /// <summary>The company's work from day `from` to day `to` (both included), today's so far if it falls in them.</summary>
-        public static WeekFigures Figures(IList<GameState> states, int from, int to)
+        public static SpanFigures Figures(IList<GameState> states, int from, int to)
         {
-            var f = new WeekFigures();
+            var f = new SpanFigures();
             for (int day = Math.Max(1, from); day <= to; day++)
             {
                 bool any = false;
@@ -113,22 +113,22 @@ namespace WareFlow.Sim.Systems
         static double RoundTo(double x, double step) => JsMath.Round(x / step) * step;
 
         // -------------------------------------------------------------------------------------------------------------
-        // Setting a week
+        // Setting a month
         // -------------------------------------------------------------------------------------------------------------
 
-        /// <summary>The kinds the week takes, one of each sort: volume in turn, service and growth among those that apply now.</summary>
-        public static List<BoardKind> KindsFor(IList<GameState> states, Progress p, int week, int seed)
+        /// <summary>The kinds the month takes, one of each sort: volume in turn, service and growth among those that apply now.</summary>
+        public static List<BoardKind> KindsFor(IList<GameState> states, Progress p, int month, int seed)
         {
             var lead = states[0];
             int h = ((seed % 997) + 997) % 997;
-            var o = new List<BoardKind> { Board.VOLUME[(week + h) % Board.VOLUME.Length] };
+            var o = new List<BoardKind> { Board.VOLUME[(month + h) % Board.VOLUME.Length] };
             var service = new List<BoardKind>();
             foreach (var k in Board.SERVICE)
             {
                 if (k == BoardKind.reputation && Math.Floor(lead.reputation) + Board.REPUTATION_STEP > Board.REPUTATION_CAP) continue;
                 service.Add(k);
             }
-            o.Add(service[(week + h / 3) % service.Count]);
+            o.Add(service[(month + h / 3) % service.Count]);
             var growth = new List<BoardKind>();
             foreach (var k in Board.GROWTH)
             {
@@ -140,33 +140,33 @@ namespace WareFlow.Sim.Systems
                 }
                 growth.Add(k);
             }
-            o.Add(growth[(week + h / 7) % growth.Count]);
+            o.Add(growth[(month + h / 7) % growth.Count]);
             return o;
         }
 
         /// <summary>
-        /// The board's targets for `week`, set at sim time `now` (the week's first day, or part-way through it for a save from
-        /// before the board: its count targets are then cut to the share of the week left). Each is sized from the week
-        /// before; each pays the same cash and XP, and all three the board's bonus of as much again.
+        /// The board's targets for `month`, set at sim time `now` (the month's first day, or part-way through it for a save
+        /// from before the board: its count targets are then cut to the share of the month left). Each is sized from the
+        /// month before; each pays the same cash and XP, and all three the board's bonus of as much again.
         /// </summary>
-        public static BoardWeek MakeWeek(IList<GameState> states, Progress p, int week, double now, int seed)
+        public static BoardMonth MakeMonth(IList<GameState> states, Progress p, int month, double now, int seed)
         {
             var lead = states[0];
-            int from = Board.FirstDay(week), to = Board.LastDay(week);
-            var last = Figures(states, Board.FirstDay(week - 1), Board.LastDay(week - 1));
+            int from = League.FirstDay(month), to = League.LastDay(month);
+            var last = Figures(states, League.FirstDay(month - 1), League.LastDay(month - 1));
             double end = Board.DayStart(to + 1);
-            double left = Math.Max(0, Math.Min(1, (end - now) / (Board.WEEK_DAYS * Balance.DAY_SIM_SECONDS)));
+            double left = Math.Max(0, Math.Min(1, (end - now) / (League.MONTH_DAYS * Balance.DAY_SIM_SECONDS)));
             bool late = left < 0.97;
             double cash = Math.Max(Board.REWARD_MIN, RoundTo(last.revenue * Board.REWARD_SHARE, 250));
             double xp = Math.Max(Board.XP_REWARD_MIN, RoundTo(last.xp * Board.XP_REWARD_SHARE, 50));
-            var w = new BoardWeek
+            var m = new BoardMonth
             {
-                week = week, fromDay = from, toDay = to, late = late ? true : (bool?)null, bonus = cash, bonusXp = xp,
+                month = month, fromDay = from, toDay = to, late = late ? true : (bool?)null, bonus = cash, bonusXp = xp,
                 at = now, researchAt = p.research?.done?.Count ?? 0, investAt = InvestCount(states), accidentsAt = Accidents(states),
                 repAt = lead.reputation, repBest = lead.reputation,
             };
             double min = Math.Max(10, JsMath.Round(last.shipments * Board.MIN_SHARE * left));
-            foreach (var k in KindsFor(states, p, week, seed))
+            foreach (var k in KindsFor(states, p, month, seed))
             {
                 var t = new BoardTarget { kind = k, cash = cash, xp = xp };
                 switch (k)
@@ -209,31 +209,34 @@ namespace WareFlow.Sim.Systems
                         t.target = left < 0.5 ? 1 : Board.INVEST;
                         break;
                 }
-                w.targets.Add(t);
+                m.targets.Add(t);
             }
-            return w;
+            return m;
         }
 
         // -------------------------------------------------------------------------------------------------------------
         // Measuring
         // -------------------------------------------------------------------------------------------------------------
 
+        /// <summary>Does this kind read the month's day records (shipments, net, XP, on time, penalties)?</summary>
+        public static bool ReadsDays(BoardKind k) => k == BoardKind.shipments || k == BoardKind.profit || k == BoardKind.xp || k == BoardKind.onTime || k == BoardKind.clean;
+
         /// <summary>
-        /// Where a target stands now: shipments, net, XP, on-time share, the week's best reputation, the penalty share,
-        /// accidents, clients signed, daily targets met, projects finished or upgrades bought this week.
+        /// Where a target stands now: shipments, net, XP, on-time share, the month's best reputation, the penalty share,
+        /// accidents, clients signed, daily targets met, projects finished or upgrades bought this month.
         /// </summary>
-        public static double Value(IList<GameState> states, Progress p, BoardWeek w, BoardTarget t, WeekFigures f = null)
+        public static double Value(IList<GameState> states, Progress p, BoardMonth m, BoardTarget t, SpanFigures f = null)
         {
             switch (t.kind)
             {
-                case BoardKind.reputation: return Math.Floor(w.repBest);
-                case BoardKind.safety: return Math.Max(0, Accidents(states) - w.accidentsAt);
-                case BoardKind.sign: return SignedSince(states, w.at);
-                case BoardKind.dailies: return w.dailies;
-                case BoardKind.research: return Math.Max(0, (p.research?.done?.Count ?? 0) - w.researchAt);
-                case BoardKind.invest: return Math.Max(0, InvestCount(states) - w.investAt);
+                case BoardKind.reputation: return Math.Floor(m.repBest);
+                case BoardKind.safety: return Math.Max(0, Accidents(states) - m.accidentsAt);
+                case BoardKind.sign: return SignedSince(states, m.at);
+                case BoardKind.dailies: return m.dailies;
+                case BoardKind.research: return Math.Max(0, (p.research?.done?.Count ?? 0) - m.researchAt);
+                case BoardKind.invest: return Math.Max(0, InvestCount(states) - m.investAt);
             }
-            f ??= Figures(states, w.fromDay, w.toDay);
+            f ??= Figures(states, m.fromDay, m.toDay);
             switch (t.kind)
             {
                 case BoardKind.shipments: return f.shipments;
@@ -246,7 +249,7 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>Does the figure meet the target: at least it, or for clean books and safety at most it (the on-time and clean ones with their fewest shipments).</summary>
-        public static bool Meets(BoardTarget t, double value, WeekFigures f)
+        public static bool Meets(BoardTarget t, double value, SpanFigures f)
         {
             switch (t.kind)
             {
@@ -257,43 +260,43 @@ namespace WareFlow.Sim.Systems
             return value >= t.target - 1e-9;
         }
 
-        /// <summary>Targets met so far in the week.</summary>
-        public static int Met(BoardWeek w)
+        /// <summary>Targets met so far in the month.</summary>
+        public static int Met(BoardMonth m)
         {
             int n = 0;
-            foreach (var t in w.targets) if (t.met) n++;
+            foreach (var t in m.targets) if (t.met) n++;
             return n;
         }
 
-        /// <summary>A daily target met for `day` counts towards the week's daily-targets aim (Network.CheckDaily).</summary>
+        /// <summary>A daily target met for `day` counts towards the month's daily-targets aim (Network.CheckDaily).</summary>
         public static void NoteDaily(Progress p, int day)
         {
-            var w = p?.board?.week;
-            if (w == null || day < w.fromDay || day > w.toDay) return;
-            w.dailies++;
+            var m = p?.board?.current;
+            if (m == null || day < m.fromDay || day > m.toDay) return;
+            m.dailies++;
         }
 
-        /// <summary>The week's verdict, kept in the board's record; returns it. Runs and totals move with it.</summary>
-        public static BoardResult Close(BoardState b, BoardWeek w, double paid)
+        /// <summary>The month's verdict, kept in the board's record; returns it. Runs and totals move with it.</summary>
+        public static BoardResult Close(BoardState b, BoardMonth m, double paid)
         {
-            var r = new BoardResult { week = w.week, met = Met(w), paid = paid };
-            foreach (var t in w.targets)
+            var r = new BoardResult { month = m.month, met = Met(m), paid = paid };
+            foreach (var t in m.targets)
             {
                 r.kinds.Add(t.kind);
                 r.hits.Add(t.met);
             }
             b.history.Add(r);
             if (b.history.Count > Board.HISTORY) b.history.RemoveRange(0, b.history.Count - Board.HISTORY);
-            b.weeks++;
-            bool good = r.met == w.targets.Count && w.targets.Count > 0;
+            b.months++;
+            bool good = r.met == m.targets.Count && m.targets.Count > 0;
             if (good) b.good++;
             b.run = good ? b.run + 1 : 0;
             b.best = Math.Max(b.best, b.run);
-            b.week = null;
+            b.current = null;
             return r;
         }
 
-        /// <summary>A target's figure in words for its notices and the card: "212 / 240", "$31.2k / $40k", "93% / 95%".</summary>
+        /// <summary>A target's figure in words for the card: "212 / 240", "$31.2k / $40k", "93.4% / 95%".</summary>
         public static string ProgressText(BoardTarget t, double value)
         {
             switch (t.kind)
@@ -303,16 +306,8 @@ namespace WareFlow.Sim.Systems
                 case BoardKind.clean:
                     return $"{Js.S(Math.Floor(value * 1000) / 10)}% / {Js.S(JsMath.Round(t.target * 100))}%";
                 case BoardKind.safety: return value <= 0 ? "No accident so far" : $"{Js.S(value)} accident{(value == 1 ? "" : "s")}";
-                case BoardKind.research:
-                case BoardKind.reputation:
-                case BoardKind.sign:
-                case BoardKind.dailies:
-                case BoardKind.invest:
-                case BoardKind.shipments:
-                case BoardKind.xp:
-                    return $"{Format.FmtInt(Math.Max(0, value))} / {Format.FmtInt(t.target)}";
             }
-            return "";
+            return $"{Format.FmtInt(Math.Max(0, value))} / {Format.FmtInt(t.target)}";
         }
     }
 }

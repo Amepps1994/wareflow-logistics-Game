@@ -5,15 +5,16 @@ using WareFlow.Sim.Config;
 namespace WareFlow.Sim
 {
     // -----------------------------------------------------------------------------------------------------------------
-    // Round 8, levels and progression: the board's weekly targets (Config/Board), the goals chapter for the national stage
-    // (Config/Goals NATION) and the hall of fame's stars past the top level (Config/Levels). Every field is missing until
-    // what it keeps first happens (the board's first week is week 2, the chapter opens at network level 5, the first star
-    // past level 10), so a save from before loads and plays as it did, and a career short of them saves as before.
+    // Round 8, levels and progression: the board's monthly targets (Config/Board), the goals chapter for the national
+    // stage (Config/Goals NATION) and the hall of fame's stars past the top level (Config/Levels). Every field is missing
+    // until what it keeps first happens (the board's first month is the career's second, the chapter opens at network
+    // level 5, the first star comes past level 10), so a save from before loads and plays as it did, and a career short
+    // of them saves as before.
     // -----------------------------------------------------------------------------------------------------------------
 
     public sealed partial class Progress
     {
-        /// <summary>The board's week in hand and its record of weeks gone (Config/Board); missing until the first week is set.</summary>
+        /// <summary>The board's month in hand and its record of months gone (Config/Board); missing until the first month is set.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public BoardState board;
         /// <summary>
         /// The goals chapter for the national stage has opened (network level 5, Config/Goals NATION); missing before. A save
@@ -30,43 +31,44 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? tier;
     }
 
-    /// <summary>The board's record: the week in hand and the verdicts on the weeks before it.</summary>
+    /// <summary>The board's record: the month in hand and the verdicts on the months before it.</summary>
     public sealed class BoardState
     {
-        /// <summary>The week in hand (null between a week's end and the next being set).</summary>
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public BoardWeek week;
-        /// <summary>The last Board.HISTORY weeks judged, oldest first.</summary>
+        /// <summary>The month in hand (null between a month's end and the next being set).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public BoardMonth current;
+        /// <summary>The last Board.HISTORY months judged, oldest first.</summary>
         public List<BoardResult> history = new List<BoardResult>();
-        /// <summary>Weeks judged, good weeks (all three met), the good weeks in a row now and the longest run.</summary>
-        public int weeks;
+        /// <summary>Months judged, good months (all three met), the good months in a row now and the longest run.</summary>
+        public int months;
         public int good;
         public int run;
         public int best;
-        /// <summary>Targets met over the career, and what they and the bonuses paid.</summary>
+        /// <summary>Targets met over the career, and what they and the bonuses paid in cash and XP.</summary>
         public int met;
         public double paid;
         public double xpPaid;
     }
 
-    /// <summary>One week of the board's: its days, its three targets, its rewards and the figures it started from.</summary>
-    public sealed class BoardWeek
+    /// <summary>One month of the board's: its days, its three targets, its rewards and the figures it started from.</summary>
+    public sealed class BoardMonth
     {
-        public int week;
+        /// <summary>The calendar month (League.MonthOf: 0 is the career's first), and its first and last day.</summary>
+        public int month;
         public int fromDay;
         public int toDay;
-        /// <summary>Set part-way through the week (a save from before the board): its count targets were cut to the days left.</summary>
+        /// <summary>Set part-way through the month (a save from before the board): its count targets were cut to the days left.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? late;
         public List<BoardTarget> targets = new List<BoardTarget>();
         /// <summary>The board's bonus for all three, in cash and XP.</summary>
         public double bonus;
         public double bonusXp;
-        /// <summary>Where the week started: sim time, research projects finished, upgrade levels, expansions and sites, accidents, and reputation.</summary>
+        /// <summary>Where the month started: sim time, research projects finished, upgrade levels with expansions and sites, accidents, and reputation.</summary>
         public double at;
         public int researchAt;
         public int investAt;
         public int accidentsAt;
         public double repAt;
-        /// <summary>The best reputation seen in the week, and daily targets met in it (Network.CheckDaily).</summary>
+        /// <summary>The best reputation seen in the month, and the daily targets met in it (Network.CheckDaily).</summary>
         public double repBest;
         public int dailies;
     }
@@ -85,10 +87,10 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? metAt;
     }
 
-    /// <summary>The board's verdict on a week gone: which targets it set and how many were met.</summary>
+    /// <summary>The board's verdict on a month gone: the targets it set, which were met, and what it paid.</summary>
     public sealed class BoardResult
     {
-        public int week;
+        public int month;
         public int met;
         public List<BoardKind> kinds = new List<BoardKind>();
         public List<bool> hits = new List<bool>();

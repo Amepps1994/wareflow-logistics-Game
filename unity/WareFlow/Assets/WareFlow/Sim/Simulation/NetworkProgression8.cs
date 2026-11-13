@@ -6,83 +6,86 @@ using WareFlow.Sim.Systems;
 namespace WareFlow.Sim
 {
     /// <summary>
-    /// Round 8, levels and progression, checked once a sim second like the goals: the board's weekly targets (tick slot 25,
-    /// after the daily target's 23 so a week's last daily target is judged before the week is), and the hall of fame's
-    /// stars past network level 10 (slot 9). The goals chapter for the national stage is paid with the goals (CheckGoals)
-    /// and opens on the tick the company reaches level 5 (OpenNation). None of them writes anything until it has something
-    /// to keep, and none runs in a challenge career or during the guided shift.
+    /// Round 8, levels and progression, checked once a sim second like the goals: the board's monthly targets (tick slot
+    /// 25, after the daily target's 23 so a month's last daily target is judged before the month is), and the hall of
+    /// fame's stars past network level 10 (slot 9). The goals chapter for the national stage is paid with the goals
+    /// (CheckGoals) and opens on the tick the company reaches level 5 (OpenNation). None of them writes anything until it
+    /// has something to keep, and none runs in a challenge career or during the guided shift.
     /// </summary>
     public sealed partial class Network
     {
+        /// <summary>The ledger label's start for the board's rewards (FinanceViews.IsReward counts them).</summary>
+        public const string BOARD_REWARD = "Board: ";
+
         /// <summary>The round 8 checks, on tick slots of their own (Tick).</summary>
         void CheckProgression8(long t)
         {
-            if (progress.nation == null && progress.level >= Goals.NATION_LEVEL) OpenNation(false);
+            if (progress.nation == null && progress.level >= Goals.NATION_LEVEL && progress.challenge == null) OpenNation(false);
             if (t == 9) CheckHallStars();
             else if (t == 25) CheckBoard();
         }
 
         // -------------------------------------------------------------------------------------------------------------
-        // The board's week
+        // The board's month
         // -------------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        /// The board's week: from week 2, set the week's three targets as it begins (with last week's verdict in the same
-        /// notice); while it runs, pay each target the moment it is met (the ones about keeping something up all week at its
-        /// end) and the bonus once all three are; once its last day has closed and its last daily target is judged, judge the
-        /// rest and keep the verdict.
+        /// The board's month: from the career's second month, set the month's three targets as it begins (with the last
+        /// month's verdict in the same notice); while it runs, pay each target the moment it is met (the ones about keeping
+        /// something up all month at its end) and the bonus once all three are; once its last day has closed and its last
+        /// daily target is judged, judge the rest and keep the verdict.
         /// </summary>
         public void CheckBoard()
         {
             var lead = Active.state;
             if (lead.gameOver || lead.tutorial.active || progress.challenge != null) return;
             var b = progress.board;
-            var w = b?.week;
-            int week = Board.WeekOf(lead.day);
+            var m = b?.current;
+            int month = League.MonthOf(lead.day);
             BoardResult closed = null;
-            if (w != null)
+            if (m != null)
             {
-                w.repBest = Math.Max(w.repBest, lead.reputation);
-                bool over = lead.day > w.toDay && (progress.daily == null || progress.daily.day > w.toDay);
-                PayBoard(w, over);
+                m.repBest = Math.Max(m.repBest, lead.reputation);
+                bool over = lead.day > m.toDay && (progress.daily == null || progress.daily.day > m.toDay);
+                PayBoard(m, over);
                 if (!over) return;
                 double paid = 0;
-                foreach (var t in w.targets) if (t.met) paid += t.cash;
-                if (BoardSystem.Met(w) == w.targets.Count) paid += w.bonus;
-                closed = BoardSystem.Close(b, w, paid);
+                foreach (var t in m.targets) if (t.met) paid += t.cash;
+                if (BoardSystem.Met(m) == m.targets.Count) paid += m.bonus;
+                closed = BoardSystem.Close(b, m, paid);
             }
-            if (week < Board.FIRST_WEEK) return;
-            // a week already judged is not set again (a save from the moment between its end and the next)
-            if (b != null && b.history.Count > 0 && b.history[b.history.Count - 1].week >= week) return;
+            if (month < Board.FIRST_MONTH) return;
+            // a month already judged is not set again
+            if (b != null && b.history.Count > 0 && b.history[b.history.Count - 1].month >= month) return;
             b = progress.board ??= new BoardState();
-            var states = States;
-            w = BoardSystem.MakeWeek(states, progress, week, lead.time, CareerSeed);
-            b.week = w;
+            m = BoardSystem.MakeMonth(States, progress, month, lead.time, CareerSeed);
+            b.current = m;
             var ctx = LeadContext();
             var titles = new List<string>();
-            foreach (var t in w.targets) titles.Add(Board.Title(t).ToLowerInvariant());
+            foreach (var t in m.targets) titles.Add(Board.Title(t).ToLowerInvariant());
             string list = titles.Count == 3 ? $"{Challenges.Cap(titles[0])}, {titles[1]} and {titles[2]}" : Challenges.Cap(string.Join(", ", titles));
-            string before = closed != null ? $"Week {closed.week}: the board is {Board.Verdict(closed.met).ToLowerInvariant()}, {closed.met} of {closed.kinds.Count} met{(closed.met == closed.kinds.Count ? $" and its bonus paid" : "")}. " : "";
-            string pay = $"Each pays {Format.FmtMoney(w.targets[0].cash)} and {Format.FmtInt(w.targets[0].xp)} XP, and all three the board's bonus of as much again";
-            string cut = w.late == true ? " Set part-way through the week, so the counts are cut to the days left." : "";
-            Helpers.Notify(ctx, NotificationSeverity.info, $"Week {w.week}: the board's targets", $"{before}This week: {list}. {pay} (Goals tab).{cut}", null, true, NotificationLink.goals);
+            string before = closed != null
+                ? $"{League.MonthName(closed.month)}: the board is {Board.Verdict(closed.met).ToLowerInvariant()}, {closed.met} of {closed.kinds.Count} met{(closed.met == closed.kinds.Count ? " and its bonus paid" : "")}. "
+                : "";
+            string pay = $"Each pays {Format.FmtMoney(m.targets[0].cash)} and {Format.FmtInt(m.targets[0].xp)} XP, and all three the board's bonus of as much again";
+            string cut = m.late == true ? " Set part-way through the month, so the counts are cut to the days left." : "";
+            Helpers.Notify(ctx, NotificationSeverity.info, $"{League.MonthName(m.month)}: the board's targets", $"{before}This month: {list}. {pay} (Goals tab).{cut}", null, true, NotificationLink.goals);
             ctx.fx.Add(new SoundEffect { id = SoundId.chime });
         }
 
-        /// <summary>Pay each target met now (those judged at the week's end only once it is `over`), and the bonus once all are met.</summary>
-        void PayBoard(BoardWeek w, bool over)
+        /// <summary>Pay each target met now (those judged at the month's end only once it is `over`), and the bonus once all are met.</summary>
+        void PayBoard(BoardMonth m, bool over)
         {
             var states = States;
-            WeekFigures f = null;
+            SpanFigures f = null;
             var lead = Active.state;
             SimContext ctx = null;
             var b = progress.board;
-            foreach (var t in w.targets)
+            foreach (var t in m.targets)
             {
-                if (t.met || (Board.AtWeekEnd(t.kind) && !over)) continue;
-                if (t.kind == BoardKind.shipments || t.kind == BoardKind.profit || t.kind == BoardKind.xp || t.kind == BoardKind.onTime || t.kind == BoardKind.clean)
-                    f ??= BoardSystem.Figures(states, w.fromDay, w.toDay);
-                double v = BoardSystem.Value(states, progress, w, t, f);
+                if (t.met || (Board.AtMonthEnd(t.kind) && !over)) continue;
+                if (BoardSystem.ReadsDays(t.kind)) f ??= BoardSystem.Figures(states, m.fromDay, m.toDay);
+                double v = BoardSystem.Value(states, progress, m, t, f);
                 if (!BoardSystem.Meets(t, v, f)) continue;
                 t.met = true;
                 t.metAt = lead.time;
@@ -94,25 +97,22 @@ namespace WareFlow.Sim
                 b.xpPaid += t.xp;
                 string title = Board.Title(t);
                 Helpers.AddLedger(ctx, LedgerKind.revenue, t.cash, $"{BOARD_REWARD}{title}");
-                int met = BoardSystem.Met(w);
-                Helpers.Notify(ctx, NotificationSeverity.success, $"Board target met: {title}", $"{Format.FmtMoney(t.cash, true)} and +{Format.FmtInt(t.xp)} XP. {met} of {w.targets.Count} of week {w.week}'s targets met.", null, true, NotificationLink.goals);
-                if (met == w.targets.Count)
+                int met = BoardSystem.Met(m);
+                Helpers.Notify(ctx, NotificationSeverity.success, $"Board target met: {title}", $"{Format.FmtMoney(t.cash, true)} and +{Format.FmtInt(t.xp)} XP. {met} of {m.targets.Count} of {League.MonthName(m.month)}'s targets met.", null, true, NotificationLink.goals);
+                if (met == m.targets.Count)
                 {
-                    lead.economy.cash += w.bonus;
-                    progress.xp += w.bonusXp;
-                    b.paid += w.bonus;
-                    b.xpPaid += w.bonusXp;
-                    Helpers.AddLedger(ctx, LedgerKind.revenue, w.bonus, $"{BOARD_REWARD}week {w.week} bonus");
-                    Helpers.Notify(ctx, NotificationSeverity.success, $"The board is delighted: week {w.week}", $"All three targets met: the board's bonus of {Format.FmtMoney(w.bonus, true)} and +{Format.FmtInt(w.bonusXp)} XP.", null, true, NotificationLink.goals);
+                    lead.economy.cash += m.bonus;
+                    progress.xp += m.bonusXp;
+                    b.paid += m.bonus;
+                    b.xpPaid += m.bonusXp;
+                    Helpers.AddLedger(ctx, LedgerKind.revenue, m.bonus, $"{BOARD_REWARD}{League.MonthName(m.month)} bonus");
+                    Helpers.Notify(ctx, NotificationSeverity.success, "The board is delighted", $"All three of {League.MonthName(m.month)}'s targets met: the board's bonus of {Format.FmtMoney(m.bonus, true)} and +{Format.FmtInt(m.bonusXp)} XP.", null, true, NotificationLink.goals);
                 }
             }
             if (ctx == null) return;
             ctx.fx.Add(new SoundEffect { id = SoundId.cash });
             Settle();
         }
-
-        /// <summary>The ledger label's start for the board's rewards (FinanceViews.IsReward counts them).</summary>
-        public const string BOARD_REWARD = "Board: ";
 
         // -------------------------------------------------------------------------------------------------------------
         // Lead the nation
@@ -138,8 +138,6 @@ namespace WareFlow.Sim
                 }
                 return;
             }
-            var lead = Active.state;
-            if (lead.tutorial.active) return;
             var ctx = LeadContext();
             Helpers.Notify(ctx, NotificationSeverity.success, $"A new chapter of goals: {Goals.NATION_CHAPTER}", $"{Goals.NATION.Count} goals for the national stage, from national contracts to the hall of fame, each with its reward (Goals tab).", null, true, NotificationLink.goals);
         }
@@ -155,7 +153,7 @@ namespace WareFlow.Sim
             foreach (var g in met) done.Add(g.id);
             var next = Goals.NATION.FindFirst(x => !done.Contains(x.id));
             var s = Active.state;
-            var ctx = SimContext.Make(s, Active.effects, TICK);
+            var ctx = SimContext.Make(s, Active.effects, Balance.TICK);
             for (int i = 0; i < met.Count; i++)
             {
                 var g = met[i];
