@@ -24,7 +24,7 @@ namespace WareFlow.Game
     ///    turns depth priming on instead (it runs only with msaa off); hall and air (WorldHallLight, Daylight's aerial
     ///    haze); wind (the foliage held still, WorldWind) and puffs (no exhaust, spray, dust or vapour, WorldEffects),
     ///    from graphics round 7; leaves (the trees' leaf cards, WorldLeaves) and precip (the rain and snow drawn on the
-    ///    GPU, WorldPrecip: the old ones drawn instead), from graphics round 8. The shader globals are set again just before each
+    ///    GPU, WorldPrecip: the old ones drawn instead) and tracks (WorldTracks), from graphics round 8. The shader globals are set again just before each
     ///    frame is drawn, after the systems that set them every frame.
     /// Neither is part of a normal game: both act only when the bench runs with them.
     /// </summary>
@@ -109,7 +109,7 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------ effects switched off
 
-        static readonly string[] SWITCHES = { "surf", "clouds", "fogsun", "gradeshade", "haze", "ao", "ssr", "msaa", "shadows", "surfaniso", "macro", "skyocc", "depthprime", "hall", "air", "wind", "puffs", "leaves", "precip" };
+        static readonly string[] SWITCHES = { "surf", "clouds", "fogsun", "gradeshade", "haze", "ao", "ssr", "msaa", "shadows", "surfaniso", "macro", "skyocc", "depthprime", "hall", "air", "wind", "puffs", "leaves", "precip", "tracks" };
         static HashSet<string> off;
         static bool hooked;
 
@@ -141,6 +141,7 @@ namespace WareFlow.Game
             // crowns as before, and the old rain and snow
             WorldView.NoLeafCards = off.Contains("leaves");
             WorldView.BenchNoPrecip = off.Contains("precip");
+            WorldView.NoTracks = off.Contains("tracks");
             if (off.Count > 0) Debug.Log($"WareFlow bench: switched off for this run: {string.Join(", ", off)}.");
             return true;
         }

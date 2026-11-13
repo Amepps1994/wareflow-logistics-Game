@@ -98,6 +98,11 @@ Shader "WareFlow/VertexLit"
         // (a heatwave yellows it: WorldWeather), both from WorldHallLight and WorldWeather
         float4 _WfSiteBox;
         float _WfGrassDry;
+        // the tracks on the ground (graphics round 8: WorldTracks): the map over the site (R how pressed the ground is), its
+        // box (x0, z0, 1 / its size); x on, y how much snow lies (the ruts' slush), z how wet the yard is (the dried lanes)
+        TEXTURE2D(_WfTrackTex);
+        SAMPLER(sampler_WfTrackTex);
+        float4 _WfTrackBox, _WfTrack;
 
         // A fixed hash of a point of the plan to [0, 1) (Dave Hoskins' hash12).
         float WfHash(float2 q)
@@ -276,6 +281,8 @@ Shader "WareFlow/VertexLit"
             half pool;
             // inside the hall under its high-bay lamps (after dark)
             half wfIn;
+            // the ground pressed to slush in lying snow by the wheels and feet (WorldTracks): its snow's own light goes
+            half trackSnow;
         };
 
         // The kind's layer sampled three ways in the part's own space (Ben Golus' triplanar with the whiteout blend and
@@ -329,6 +336,7 @@ Shader "WareFlow/VertexLit"
         {
             WfSurfaceOut s;
             s.pool = 0;
+            s.trackSnow = 0;
             half3 geomN = normalWS;
             // how the part's own position changes across the screen, for the detail's mips (taken before any branch)
             float3 dpx = ddx(pOS), dpy = ddy(pOS);
@@ -354,8 +362,15 @@ Shader "WareFlow/VertexLit"
             // the ground's grain or slabs, tiled over the plan (x east; Unity's z is the plan's north)
             if (_GroundTile > 0) albedo *= SAMPLE_TEXTURE2D(_GroundTex, sampler_GroundTex, p.xz / _GroundTile).rgb;
             half metallic = _Metallic;
+            // the tracks the traffic and the people have made here (graphics round 8: WorldTracks), on the ground outdoors
+            half track = 0;
+            if (_WfTrack.x > 0 && outdoor > 0.5h && p.y < 0.35 && geomN.y > 0.8h)
+            {
+                float2 tuv = (p.xz - _WfTrackBox.xy) * _WfTrackBox.zw;
+                if (tuv.x > 0 && tuv.y > 0 && tuv.x < 1 && tuv.y < 1) track = (half)SAMPLE_TEXTURE2D_LOD(_WfTrackTex, sampler_WfTrackTex, tuv, 0).r;
+            }
             // snow lying on the ground and on what faces the sky hides the detail under it
-            half lying = (half)_WfSnow * outdoor * smoothstep(0.35h, 0.85h, normalWS.y) * step(0.5h, abs(_Weather));
+            half lying = (half)_WfSnow * outdoor * smoothstep(0.35h, 0.85h, normalWS.y) * step(0.5h, abs(_Weather)) * (1.0h - track * 0.8h);
 
             // ---- surface detail
             int kind = (int)(kindSeed.x + 0.5);
@@ -514,16 +529,30 @@ Shader "WareFlow/VertexLit"
                 // wet in full from a weather of 0.5 up; snow in full only at 1, a dusting below
                 half k = outdoor * saturate((half)_Weather * 2.0h);
                 half ks = outdoor * (_Weather > 0.99 ? 1.0h : (half)_Weather * 0.6h);
-                half wet = (half)_WfWet * k;
+                // (the traffic's lanes dry first, and its ruts show the paint through the snow: WorldTracks)
+                half wet = (half)_WfWet * k * (1.0h - track * 0.6h);
                 albedo *= 1.0h - 0.22h * wet * lerp(0.45h, 1.0h, up);
                 smoothness = lerp(smoothness, max(smoothness, lerp(0.5h, 0.8h, up)), wet);
                 // thinner on the paint at ground level, so the lanes and bays keep their colour
                 half lies = smoothstep(0.35h, 0.85h, geomN.y) * lerp(0.45h, 0.8h, saturate((half)p.y * 2.0h));
-                half snow = (half)_WfSnow * ks * lies;
+                half snow = (half)_WfSnow * ks * lies * (1.0h - track * 0.9h);
                 albedo = lerp(albedo, half3(0.8h, 0.83h, 0.88h), snow);
                 smoothness = lerp(smoothness, 0.22h, snow);
                 metallic = lerp(metallic, 0.0h, snow);
                 normalWS = normalize(lerp(normalWS, geomN, saturate(snow * 1.5h)));
+            }
+            // the ground's own tracks (graphics round 8: WorldTracks; the ground and the paving shade their own wet and snow,
+            // _Weather < 0): in lying snow the wheels press it to wet grey slush in ruts and the people tread paths; on a wet
+            // yard the traffic's lanes dry first, paler and duller than the wet ground either side
+            if (_Weather < 0 && track > 0.004h)
+            {
+                half sn = track * (half)saturate(_WfTrack.y * 1.5);
+                albedo = lerp(albedo, half3(0.3h, 0.31h, 0.33h), sn * 0.8h);
+                smoothness = lerp(smoothness, 0.5h, sn);
+                half dried = track * (half)_WfTrack.z * (1.0h - sn);
+                albedo *= 1.0h + 0.3h * dried;
+                smoothness *= 1.0h - 0.55h * dried;
+                s.trackSnow = sn;
             }
             // rain ripples on the wet ground and roofs (not on snow still lying), on Ultra and High (_WfDetail 2): drops ring
             // on standing water, so the rings show in full only in the puddles; on wet ground and roofs, where a drop splashes
@@ -1010,7 +1039,7 @@ Shader "WareFlow/VertexLit"
                 }
             #endif
                 // snow's own brightness on the ground; the ripples' crests catching a little of the sky's light
-                c += _Lift + input.bakedGI * (s.rings * 0.12h);
+                c += _Lift * (1.0h - s.trackSnow * 0.9h) + input.bakedGI * (s.rings * 0.12h);
                 // (before the hall's maps are made: the high-bay lamps' light as an even light inside the building)
                 if (!hall) c += surface.albedo * _WfIndoor.rgb * (s.wfIn * lerp(1.0h, skyOcc, 0.5h));
                 c = PbrNeutral(c);

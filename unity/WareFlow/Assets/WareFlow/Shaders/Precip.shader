@@ -282,6 +282,9 @@ Shader "WareFlow/Precip"
                 o.uv.z = alpha;
                 if (kind != 1 && kind != 3) o.uv.w = h2.z;
                 o.light.rgb = LightAt(p, forwardGain);
+                // (a flake carries snow's own brightness, the even light the lying snow has: WorldWeather's _Lift, so a fall
+                // never shows darker than the snow it lands on, after dark least of all)
+                if (kind == 2) o.light.rgb += 0.3h;
                 o.light.a = (half)ComputeFogFactor(o.positionCS.z);
                 o.tint = tint;
                 if (alpha <= 0.001) o.positionCS = float4(0, 0, -2, 1);

@@ -14,6 +14,8 @@ namespace WareFlow.Game
             if (sim != null && builtFor != null && NoLeafCards != leavesBuiltOff) builtFor = "";
             var rig = cam != null ? cam.GetComponent<CameraRig>() : null;
             UpdatePrecip(cam, rig != null ? rig.target : Vector3.zero, camDistance, paused);
+            // the wheels' and the people's tracks in lying snow and on a drying yard (WorldTracks)
+            UpdateTracks(paused);
         }
     }
 }
