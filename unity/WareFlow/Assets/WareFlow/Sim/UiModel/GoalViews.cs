@@ -86,11 +86,15 @@ namespace WareFlow.Sim.UiModel
 
         public static GoalsView View(IList<GameState> states, Progress progress, int show = 3)
         {
-            var facts = Goals.GoalFactsOf(states, progress);
+            // the national stage's chapter (round 8) once it has opened: its facts are the goals' and its own
+            bool nation = progress.nation == true;
+            var facts = nation ? Goals.NationFactsOf(states, progress) : Goals.GoalFactsOf(states, progress);
             var met = new HashSet<string>(progress.goals ?? new List<string>());
             var carriedSet = new HashSet<string>(progress.goalsCarried ?? new List<string>());
             var rows = new List<GoalRow>();
-            foreach (var g in Goals.GOALS)
+            var defs = new List<GoalDef>(Goals.GOALS);
+            if (nation) defs.AddRange(Goals.NATION);
+            foreach (var g in defs)
             {
                 var st = Goals.GoalStatus(g, facts);
                 bool done = met.Contains(g.id);
@@ -132,8 +136,22 @@ namespace WareFlow.Sim.UiModel
                 earned = earned,
                 carried = rows.Count(r => r.carried),
             };
-            // every goal done: the card carries on with the career milestones (each ladder's next rung)
-            if (open.Count == 0 && Goals.AllGoalsDone(progress)) Milestones(view, facts, progress, show);
+            // every goal done: the card carries on with the career milestones (each ladder's next rung); with the national
+            // stage's chapter still open, its goals lead the card and the rungs fill what room is left
+            if (Goals.AllGoalsDone(progress))
+            {
+                if (open.Count == 0) Milestones(view, facts, progress, show);
+                else
+                {
+                    var keep = view.next;
+                    string chapter = view.chapter;
+                    Milestones(view, facts, progress, show);
+                    var rungs = view.next;
+                    view.next = keep;
+                    for (int i = 0; i < rungs.Count && view.next.Count < show; i++) view.next.Add(rungs[i]);
+                    view.chapter = chapter;
+                }
+            }
             return view;
         }
 

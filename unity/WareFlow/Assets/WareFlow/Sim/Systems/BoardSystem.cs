@@ -156,7 +156,9 @@ namespace WareFlow.Sim.Systems
             var last = Figures(states, League.FirstDay(month - 1), League.LastDay(month - 1));
             double end = Board.DayStart(to + 1);
             double left = Math.Max(0, Math.Min(1, (end - now) / (League.MONTH_DAYS * Balance.DAY_SIM_SECONDS)));
+            // set as the month begins (the first check after midnight), it asks for the whole month's worth
             bool late = left < 0.97;
+            if (!late) left = 1;
             double cash = Math.Max(Board.REWARD_MIN, RoundTo(last.revenue * Board.REWARD_SHARE, 250));
             double xp = Math.Max(Board.XP_REWARD_MIN, RoundTo(last.xp * Board.XP_REWARD_SHARE, 50));
             var m = new BoardMonth
