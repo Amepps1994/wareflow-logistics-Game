@@ -38,7 +38,7 @@ once. After dark the headlights lit only the ground, with hard-cut edges, howeve
 - **Through the year:** in autumn each spray turns at its own time, some ahead of the rest, and drops on its own, so a crown
   thins spray by spray down to the bare branches instead of shrinking as a whole; in spring they come back. The crown's
   dark middle goes as soon as the leaves start to fall (no dark ball in a bare tree).
-- Balanced draws four fifths as many cards, Low three fifths.
+- Balanced draws four fifths as many cards, Low three fifths; integrated graphics 0.65 as many again, each a little bigger.
 
 ### Rain, snow and falling leaves on the GPU (`Game/WorldPrecip.cs`, `Shaders/Precip.shader`)
 Worked out on the GPU from each particle's number and a clock, nothing kept from frame to frame, in a box round the
@@ -104,14 +104,28 @@ moment when none is). Nothing is uninstalled.
   (as 2.7.0), 23 min; acceptance 19 of 19; the peaks suite passes its gates against `tests/fixtures/peaks/baseline-hub.json`.
 - **Web game** (Node 26.13.1, npm.cmd, Electron 45.3.1): `npm ci`, typecheck, lint, the 762 TypeScript tests, the 19
   acceptance checks and the Vite build all pass.
-- **Player** (on `e65d077`, Unity 6000.6.8f1): build 187.7 MB (2.7.0: 184 MB; VertexLit's leaf variants), smoke 0 errors,
+- **Player** (on `8a057c4`, Unity 6000.6.8f1): build 191.6 MB (2.7.0: 184 MB; VertexLit's leaf and tracks variants), smoke 0 errors,
   save check 5 of 5 (the hub, Riverside, past midnight), Steam self-test 111 of 111; 0 shader errors. The hub opens with
   18,405 leaf cards.
 - **Compile-only check** of the game and editor code against Unity's assemblies after every change: 0 errors.
 
 ## Frame rate
 
-FRAME-RATE
+The player's own bench (`-wareflowBench`: the hub, 1920×1080 full screen, all four presets), frames a second, the 2.7.0
+release player against this pass (`8a057c4`), interleaved A B B A twice on a quiet PC (no other thread running):
+
+| Case | 2.7.0 | Round 8 | Change |
+| --- | --- | --- | --- |
+| Intel 15:00 Ultra / High / Balanced / Low | 48.1 / 89.9 / 104.8 / 147.7 | 46.1 / 87.6 / 102.3 / 144.6 | -4.2 / -2.5 / -2.3 / -2.1 % |
+| Intel 22:00 rain Ultra / High / Balanced / Low | 42.6 / 85.5 / 100.9 / 145.7 | 40.7 / 83.0 / 97.5 / 142.4 | -4.5 / -3.0 / -3.3 / -2.3 % |
+| RTX 15:00 Ultra / High / Balanced / Low | 732 / 982 / 1034 / 982 | 706 / 942 / 1032 / 968 | -3.5 / -4.1 / -0.3 / -1.4 % |
+
+GPU time on the Intel GPU +0.15 to +0.35 ms a frame (Ultra +0.9 to +1.1 ms). The first build cost 4-9 % on the Intel GPU:
+the leaf cards about 3 % (4 % on Ultra, whose MSAA draws every card layer), and the tracks 2-4 % at night in rain, where
+they showed nothing (the rain wets everything), plus about 2 % in fine weather for the tracks' read in every ground pixel.
+Fixed: the tracks are a shader variant of their own (`_WF_TRACKS`, on only while snow lies or the yard dries), off in the
+rain, uploaded at most five times a second; integrated graphics draw 0.65 as many leaf cards, each 1.15 times bigger.
+With round 8's switches off (`leaves,precip,tracks`) at 22:00 in rain the build runs 0.5-3 % above 2.7.0.
 
 ## Pictures and films
 
