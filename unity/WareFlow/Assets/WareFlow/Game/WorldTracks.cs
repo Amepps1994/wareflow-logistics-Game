@@ -21,8 +21,11 @@ namespace WareFlow.Game
         const float TRACK_RATE = 10;
         static readonly int ID_TRACK_TEX = Shader.PropertyToID("_WfTrackTex"), ID_TRACK_BOX = Shader.PropertyToID("_WfTrackBox"), ID_TRACK = Shader.PropertyToID("_WfTrack");
 
-        /// <summary>The bench's and the pictures' switch (-wareflowBenchOff tracks): no tracks drawn.</summary>
+        /// <summary>The bench's switch (-wareflowBenchOff tracks): no tracks made or drawn.</summary>
         public static bool NoTracks;
+
+        /// <summary>The pictures' switch (HudShot tracks:off): the tracks kept but not drawn, for a before and after of the same moment.</summary>
+        public static bool HideTracks;
 
         Texture2D trackTex;
         byte[] trackPx;
@@ -85,7 +88,7 @@ namespace WareFlow.Game
             Shader.SetGlobalTexture(ID_TRACK_TEX, trackTex);
             Shader.SetGlobalVector(ID_TRACK_BOX, trackBox);
             // x on; y how much snow lies (the ruts' slush), z how wet the ground is (the dried lanes)
-            Shader.SetGlobalVector(ID_TRACK, new Vector4(1, snowLying, wetGround, 0));
+            Shader.SetGlobalVector(ID_TRACK, HideTracks ? Vector4.zero : new Vector4(1, snowLying, wetGround, 0));
         }
 
         void ClearTracks()

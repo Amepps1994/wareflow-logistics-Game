@@ -337,6 +337,9 @@ namespace WareFlow.Game
                     float c = cover[lobe.tree];
                     // a lobe shrinks away as the cover drops past its threshold; the rest of the crown thins a little too
                     size[k] = Smooth01(lobe.threshold - 0.2f, lobe.threshold + 0.1f, c) * (0.45f + 0.55f * c);
+                    // (with leaf cards the lobe is only the crown's shaded middle: it goes as soon as the leaves start to
+                    // fall, so a thinning crown is its sprays and the branches between them, not a dark ball: WorldLeaves)
+                    if (LeafCardsOn) size[k] *= Smooth01(0.72f, 0.96f, c);
                     if (size[k] > 0.001f) any = true;
                 }
                 for (int v = 0; v < crownBase.Length; v++)
