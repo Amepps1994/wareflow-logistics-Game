@@ -118,6 +118,24 @@ namespace WareFlow.Sim.Tests.Office8
             Assert.True(BriefingSystem.Running(back, back.staff[lead.id]));
         }
 
+        [Fact(DisplayName = "the advisor suggests briefings once a shift has a lead, and not once they are on")]
+        public void AdvisorTip()
+        {
+            var h = Create();
+            var s = h.s;
+            Quiet(s);
+            var states = new List<GameState> { s };
+            Assert.Contains("briefings", UiModel.Advisor.IDS);
+            Assert.Null(UiModel.Advisor.Make("briefings", states, s.progress, s));
+            var lead = Crew(s, ShiftId.day)[0];
+            lead.xp = Staff.SKILL.xpFor[1];
+            Assert.True(h.cmd.MakeLead(lead.id).ok);
+            var tip = UiModel.Advisor.Make("briefings", states, s.progress, s);
+            Assert.NotNull(tip);
+            Assert.True(h.cmd.SetBriefings(true).ok);
+            Assert.Null(UiModel.Advisor.Make("briefings", states, s.progress, s));
+        }
+
         [Fact(DisplayName = "the Staff tab's line says which shifts brief, and what is under way")]
         public void View()
         {

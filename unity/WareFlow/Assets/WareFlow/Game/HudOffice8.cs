@@ -35,6 +35,142 @@ namespace WareFlow.Game
             Hint(body, v.blurb);
         }
 
+        /// <summary>
+        /// The batch pictures' steps for round 8 (Editor/HudShot, "o8:..."): "o8:lead:evening" makes that shift's most
+        /// experienced floor member (a dock checker first) an Expert and its lead, "o8:brief:on" turns briefings on,
+        /// "o8:until:brief" runs on a game minute at a time until a briefing is under way with its lead at the board,
+        /// "o8:board:7:200:38" puts the camera on the board (distance, yaw, pitch), "o8:who:lead" selects the lead running
+        /// it, "o8:absent" sends people off sick and on a rest day and strains a few Experts for the board,
+        /// "o8:vacancy" opens a post being recruited for (with the real books on: biz:on), "o8:until:courier" (candidate,
+        /// auditor) runs on until such a visitor is in, not walking, and "o8:near:auditor:5:200:40" puts the camera on them.
+        /// </summary>
+        void ShotOffice8(string arg)
+        {
+            var net = runner.Net;
+            var s = net.Active.state;
+            var cmd = runner.Commands;
+            var a = (arg ?? "").Split(':');
+            string step = a.Length > 0 ? a[0] : "", x = a.Length > 1 ? a[1] : "";
+            float F(int i, float d) => a.Length > i && float.TryParse(a[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : d;
+            var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+            void Look(double px, double pz, float y, float dist, float yaw, float pitch)
+            {
+                if (rig == null) return;
+                Select(null);
+                ClosePanel();
+                rig.follow = null;
+                rig.target = new Vector3((float)px, y, -(float)pz);
+                rig.distance = dist;
+                rig.yaw = yaw;
+                rig.pitch = pitch;
+            }
+            int minute = (int)System.Math.Round(Sim.Config.Balance.SIM_SECONDS_PER_GAME_MINUTE / Sim.Config.Balance.TICK);
+            string what = "nothing";
+            switch (step)
+            {
+                case "lead":
+                {
+                    var shift = System.Enum.TryParse<ShiftId>(x, out var sh) ? sh : ShiftId.evening;
+                    StaffMember pick = null;
+                    foreach (var m in Sim.Systems.StaffSystem.Members(s))
+                        if (m.shift == shift && StaffRoles.IsFloor(m.role) && !m.dismissed && m.agency != true && (pick == null || m.role == StaffRole.checker && pick.role != StaffRole.checker)) pick = m;
+                    if (pick != null)
+                    {
+                        pick.xp = System.Math.Max(pick.xp, Sim.Config.Staff.SKILL.xpFor[2]);
+                        what = cmd.MakeLead(pick.id).message;
+                    }
+                    break;
+                }
+                case "brief":
+                    what = cmd.SetBriefings(x != "off").message;
+                    break;
+                case "until":
+                {
+                    for (int k = 0; k < 24 * 60; k++)
+                    {
+                        s = net.Active.state;
+                        if (x == "brief")
+                        {
+                            var under = Sim.Systems.BriefingSystem.UnderWay(s);
+                            var lead = under != null ? Sim.Systems.LeadSystem.LeadOf(s, under.Value) : null;
+                            int there = 0;
+                            foreach (var m in Sim.Systems.StaffSystem.Members(s)) if (Sim.Systems.BriefingSystem.InBriefing(s, m)) there++;
+                            if (lead != null && Sim.Systems.BriefingSystem.Running(s, lead) && there >= 4)
+                            {
+                                what = $"{Format.ClockString(s.time)}: {lead.name} briefing {there - 1}";
+                                break;
+                            }
+                        }
+                        else if (System.Enum.TryParse<Sim.Systems.VisitorKind>(x, out var kind))
+                        {
+                            var found = Sim.Systems.OfficeVisitors.At(s, s.time).Find(o => o.kind == kind && !o.walking);
+                            if (found.id != null)
+                            {
+                                what = $"{Format.ClockString(s.time)}: {found.id} {found.doing}";
+                                break;
+                            }
+                        }
+                        runner.FastForward(minute);
+                    }
+                    break;
+                }
+                case "board":
+                {
+                    var spot = Sim.Layout.Walkways.BreakSlotAt(Sim.Layout.Site.GetLayout(s), Sim.Config.Briefings.LEAD_SLOT);
+                    Look(spot.x - 1.6, spot.z, (float)Sim.Layout.Site.FLOOR_Y + 1.0f, F(2, 7), F(3, 200), F(4, 38));
+                    what = $"board at {spot.x:0.0}, {spot.z:0.0}";
+                    break;
+                }
+                case "who":
+                {
+                    var under = Sim.Systems.BriefingSystem.UnderWay(s);
+                    var lead = under != null ? Sim.Systems.LeadSystem.LeadOf(s, under.Value) : Sim.Systems.LeadSystem.LeadOf(s, Sim.Config.Staff.ShiftAt(s.time));
+                    if (lead != null) Select(new EntityRef(EntityKind.staff, lead.id));
+                    what = lead != null ? $"{lead.name}: {Sim.Systems.StaffSystem.StaffActivity(s, lead)}" : "no lead";
+                    break;
+                }
+                case "absent":
+                {
+                    var crew = new System.Collections.Generic.List<StaffMember>();
+                    foreach (var m in Sim.Systems.StaffSystem.Members(s)) if (StaffRoles.IsFloor(m.role) && !m.dismissed && m.agency != true && m.status == StaffStatus.offsite && m.lead != true) crew.Add(m);
+                    crew.Sort((p, q) => string.CompareOrdinal(p.id, q.id));
+                    double hour = 60 * Sim.Config.Balance.SIM_SECONDS_PER_GAME_MINUTE;
+                    if (crew.Count >= 5)
+                    {
+                        (crew[0].off, crew[0].offUntil, crew[0].offFrom) = (StaffOff.sick, s.time + 9 * hour, null);
+                        (crew[1].off, crew[1].offFrom, crew[1].offUntil) = (StaffOff.rest, s.time + 15 * hour, s.time + 23 * hour);
+                        (crew[2].xp, crew[2].strain) = (Sim.Config.Staff.SKILL.xpFor[2], 2);
+                        (crew[3].xp, crew[3].strain) = (Sim.Config.Staff.SKILL.xpFor[2], 1);
+                        crew[4].xp = Sim.Config.Staff.SKILL.xpFor[2];
+                        what = $"{crew[0].name} sick, {crew[1].name} rest booked, {crew[2].name} and {crew[3].name} strained";
+                    }
+                    panelDirty = true;
+                    break;
+                }
+                case "vacancy":
+                {
+                    s.staffing.vacancies ??= new System.Collections.Generic.List<Vacancy>();
+                    s.staffing.vacancies.Add(new Vacancy { shift = ShiftId.evening, role = StaffRole.checker, readyAt = s.time + 12 * 60 * Sim.Config.Balance.SIM_SECONDS_PER_GAME_MINUTE });
+                    what = $"{s.staffing.vacancies.Count} vacancies";
+                    break;
+                }
+                case "near":
+                {
+                    if (System.Enum.TryParse<Sim.Systems.VisitorKind>(x, out var kind))
+                    {
+                        var found = Sim.Systems.OfficeVisitors.At(s, s.time).Find(o => o.kind == kind);
+                        if (found.id != null)
+                        {
+                            Look(found.x, found.z, (float)Sim.Layout.OfficeDesks.OFFICE_BLOCK.floorY + 0.9f, F(2, 6), F(3, 200), F(4, 42));
+                            what = $"{found.id} at {found.x:0.0}, {found.z:0.0}: {found.doing}";
+                        }
+                    }
+                    break;
+                }
+            }
+            Debug.Log($"WareFlow HUD shot: o8:{arg} -> {what}");
+        }
+
         /// <summary>The colour of someone's swatch: their vest on the floor, their shirt in the office.</summary>
         static string SwatchOf(StaffRole role) => StaffRoles.IsFloor(role) ? Sim.Config.Staff.VestColor(role) : Sim.Config.Staff.OFFICE_SHIRT[role];
 
