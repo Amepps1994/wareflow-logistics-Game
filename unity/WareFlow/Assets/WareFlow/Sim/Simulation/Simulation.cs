@@ -96,6 +96,9 @@ namespace WareFlow.Sim
             InventorySystem.Run(ctx);
             // round 7: deliveries booked by the products' reorder levels (ReorderLevels)
             ReorderLevels.Run(ctx);
+            // round 8: spot work and the overflow store (nothing at a site that never uses them: SpotWork, Overflow)
+            SpotWork.Run(ctx);
+            Overflow.Run(ctx);
             ShipmentSystem.Run(ctx);
             EconomySystem.Run(ctx);
             BusinessSystem.Run(ctx);

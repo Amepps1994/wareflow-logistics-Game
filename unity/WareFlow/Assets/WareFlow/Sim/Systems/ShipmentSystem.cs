@@ -250,6 +250,12 @@ namespace WareFlow.Sim.Systems
             if (sh.status == ShipmentStatus.delivered) return;
             sh.status = ShipmentStatus.delivered;
             sh.steps.delivered = s.time;
+            // round 8: pallets back from the overflow store: no pay, no record (Overflow)
+            if (sh.overflow != null)
+            {
+                Overflow.Unloaded(ctx, sh);
+                return;
+            }
             double fraction = sh.totalPallets != 0 ? (double)sh.picked / sh.totalPallets : 1;
             bool onTime = s.time <= sh.deadline;
             sh.late = !onTime;
@@ -351,6 +357,12 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         static void DeliverCollection(SimContext ctx, Shipment sh)
         {
+            // round 8: a trip to the overflow store: its pallets are there now (Overflow)
+            if (sh.overflow != null)
+            {
+                Overflow.Delivered(ctx, sh);
+                return;
+            }
             sh.late = false;
             sh.revenueEarned = JsMath.Round(sh.revenue * (sh.totalPallets != 0 ? (double)sh.loaded / sh.totalPallets : 1));
             string client = BusinessSystem.ClientOf(ctx.s, sh);
