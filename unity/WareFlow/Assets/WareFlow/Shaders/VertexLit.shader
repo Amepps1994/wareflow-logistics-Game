@@ -48,6 +48,8 @@ Shader "WareFlow/VertexLit"
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Destination blend", Float) = 0
         [Enum(Off, 0, On, 1)] _ZWrite ("Depth write", Float) = 1
+        // which faces are drawn: the back ones culled but for the leaf cards (graphics round 8: WorldLeaves, both faces)
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
 
     SubShader
@@ -155,6 +157,57 @@ Shader "WareFlow/VertexLit"
             v.positionNDC.xy = float2(ndc.x, ndc.y * _ProjectionParams.x) + ndc.w;
             v.positionNDC.zw = v.positionCS.zw;
             return v;
+        }
+
+        // ---- leaf cards (graphics round 8: WorldLeaves; the material's _WF_LEAVES). Each card is a spray of leaves cut out
+        // of the drawn atlas (LeafTextures: A the leaves' coverage, cut at a half; R each leaf's own shade; G and B how it is
+        // tipped across the card). In the wind each card flutters about itself on top of the crown's sway: its corners move
+        // a few centimetres, each to a beat of its own (the card's seed), more in a gust, so the card flicks and turns and
+        // a crown in a breeze shimmers; nothing moves in a calm, under Reduced motion or while the game is paused. Every
+        // pass puts a corner in the same place (`precise`, as WfWind).
+        TEXTURE2D(_WfLeafTex);
+        SAMPLER(sampler_WfLeafTex);
+
+        float3 WfFlutter(float3 p, float2 kindSeed, float2 leafUV)
+        {
+            precise float3 o = 0;
+            [branch] if (_WfWind.y > 0.001)
+            {
+                precise float t = _WfWind.w;
+                precise float ph = kindSeed.y * 6.2831853;
+                // the corner (-1 or 1 each way: the atlas's quarters are half its side)
+                precise float2 c = frac(leafUV * 2.0) * 2.0 - 1.0;
+                precise float gust = saturate(0.5 + 0.5 * sin(dot(p.xz, _WfWind.xz) * 0.16 - t * 1.05));
+                precise float amp = (0.03 + 0.07 * gust) * _WfWind.y;
+                precise float a = sin(t * (5.3 + 2.1 * kindSeed.y) + ph);
+                precise float b = sin(t * (7.7 - 1.9 * kindSeed.y) + ph * 1.7);
+                o = float3(c.x * a, c.x * c.y * b + c.y * a * 0.6, c.y * b) * amp;
+            }
+            return o;
+        }
+
+        // A leaf card's corner as every pass places it: the crown's sway (WfWind) and the card's own flutter.
+        VertexPositionInputs WfLeafPositionInputs(float3 positionOS, float2 kindSeed, float2 leafUV)
+        {
+            VertexPositionInputs v;
+            precise float3 ws = TransformObjectToWorld(positionOS);
+            ws += WfWind(ws, kindSeed.x);
+            ws += WfFlutter(ws, kindSeed, leafUV);
+            v.positionWS = ws;
+            v.positionVS = TransformWorldToView(ws);
+            v.positionCS = TransformWorldToHClip(ws);
+            float4 ndc = v.positionCS * 0.5f;
+            v.positionNDC.xy = float2(ndc.x, ndc.y * _ProjectionParams.x) + ndc.w;
+            v.positionNDC.zw = v.positionCS.zw;
+            return v;
+        }
+
+        // The card's leaves here: clipped where there is none (every pass cuts the same outline).
+        half4 WfLeafCut(float2 leafUV)
+        {
+            half4 leaf = SAMPLE_TEXTURE2D(_WfLeafTex, sampler_WfLeafTex, leafUV);
+            clip(leaf.a - 0.5h);
+            return leaf;
         }
 
         // Smooth value noise over the plan in [0, 1] (one cell a unit), two of it (R, G): the large tone variation and the
@@ -512,6 +565,7 @@ Shader "WareFlow/VertexLit"
             Tags { "LightMode" = "UniversalForward" }
             Blend [_SrcBlend] [_DstBlend]
             ZWrite [_ZWrite]
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex vert
@@ -529,6 +583,8 @@ Shader "WareFlow/VertexLit"
             #pragma multi_compile_fragment _ _WF_FINE
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
+            // the trees' leaf cards (graphics round 8: WorldLeaves): their cut-out sprays, each leaf's shade, the sun through them
+            #pragma multi_compile_local _ _WF_LEAVES
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             // the hour's sky that glossy surfaces reflect (SkyReflection), and whether it is there yet
@@ -595,6 +651,10 @@ Shader "WareFlow/VertexLit"
                 half4 color : COLOR;
                 // the part's surface kind and seed (GeoBuilder); (0, 0) on meshes made without one: no detail
                 float2 kindSeed : TEXCOORD0;
+            #if defined(_WF_LEAVES)
+                // a leaf card's place in the leaves' atlas (WorldLeaves)
+                float2 leafUV : TEXCOORD1;
+            #endif
             };
 
             struct Varyings
@@ -607,6 +667,9 @@ Shader "WareFlow/VertexLit"
                 float3 positionOS : TEXCOORD3;
                 half3 normalOS : TEXCOORD4;
                 float2 kindSeed : TEXCOORD5;
+            #if defined(_WF_LEAVES)
+                float2 leafUV : TEXCOORD6;
+            #endif
             };
 
             // The original's tone mapping (three's NeutralToneMapping, Khronos PBR Neutral): colours pass through all but
@@ -849,8 +912,13 @@ Shader "WareFlow/VertexLit"
             Varyings vert(Attributes v)
             {
                 Varyings o;
-                // (the wind's sway on foliage: WfPositionInputs)
+                // (the wind's sway on foliage: WfPositionInputs; a leaf card's own flutter too)
+            #if defined(_WF_LEAVES)
+                VertexPositionInputs p = WfLeafPositionInputs(v.positionOS.xyz, v.kindSeed, v.leafUV);
+                o.leafUV = v.leafUV;
+            #else
                 VertexPositionInputs p = WfPositionInputs(v.positionOS.xyz, v.kindSeed.x);
+            #endif
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
@@ -864,8 +932,17 @@ Shader "WareFlow/VertexLit"
 
             half4 frag(Varyings i) : SV_Target
             {
+            #if defined(_WF_LEAVES)
+                half4 leaf = WfLeafCut(i.leafUV);
+            #endif
                 float3 p = i.positionWS;
                 WfSurfaceOut s = WfSurface(p, i.positionOS, normalize(i.normalWS), i.normalOS, i.color, i.kindSeed);
+            #if defined(_WF_LEAVES)
+                // each leaf its own shade (darker at its stalk and under the others), and tipped its own way, so the light
+                // on a crown breaks up leaf by leaf
+                s.albedo *= 0.45h + leaf.r * 0.75h;
+                s.normalWS = normalize(s.normalWS + half3(leaf.g - 0.5h, 0.0h, leaf.b - 0.5h) * 1.2h);
+            #endif
 
                 InputData input = (InputData)0;
                 input.positionWS = p;
@@ -922,6 +999,16 @@ Shader "WareFlow/VertexLit"
 
                 half sunlit;
                 half3 c = WfLit(input, surface, skyOcc, shade, hall, sunlit);
+            #if defined(_WF_LEAVES)
+                // the sun through the leaves: a crown seen towards the light glows green where the sun comes through it, and
+                // the leaves on its far side pass a little light (thin leaves transmit what they do not reflect)
+                {
+                    Light sun = GetMainLight(input.shadowCoord);
+                    half back = saturate(dot(-input.viewDirectionWS, sun.direction));
+                    half through = back * back * back * 0.5h + saturate(-dot(s.normalWS, sun.direction)) * 0.12h;
+                    c += s.albedo * sun.color * (sun.shadowAttenuation * through * shade);
+                }
+            #endif
                 // snow's own brightness on the ground; the ripples' crests catching a little of the sky's light
                 c += _Lift + input.bakedGI * (s.rings * 0.12h);
                 // (before the hall's maps are made: the high-bay lamps' light as an even light inside the building)
@@ -958,11 +1045,14 @@ Shader "WareFlow/VertexLit"
             ZWrite On
             ZTest LEqual
             ColorMask 0
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            // (the leaf cards' shadows are cut out as the cards are: dappled)
+            #pragma multi_compile_local _ _WF_LEAVES
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
@@ -974,13 +1064,29 @@ Shader "WareFlow/VertexLit"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 kindSeed : TEXCOORD0;
+            #if defined(_WF_LEAVES)
+                float2 leafUV : TEXCOORD1;
+            #endif
             };
 
-            float4 vert(Attributes v) : SV_POSITION
+            struct ShadowVaryings
             {
+                float4 positionCS : SV_POSITION;
+            #if defined(_WF_LEAVES)
+                float2 leafUV : TEXCOORD0;
+            #endif
+            };
+
+            ShadowVaryings vert(Attributes v)
+            {
+                ShadowVaryings o;
                 float3 positionWS = TransformObjectToWorld(v.positionOS.xyz);
-                // the foliage's shadow sways with it (WfWind)
+                // the foliage's shadow sways with it (WfWind), a leaf card's flutters with it
                 positionWS += WfWind(positionWS, v.kindSeed.x);
+            #if defined(_WF_LEAVES)
+                positionWS += WfFlutter(positionWS, v.kindSeed, v.leafUV);
+                o.leafUV = v.leafUV;
+            #endif
                 float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
             #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 lightDir = normalize(_LightPosition - positionWS);
@@ -993,10 +1099,17 @@ Shader "WareFlow/VertexLit"
             #else
                 positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
             #endif
-                return positionCS;
+                o.positionCS = positionCS;
+                return o;
             }
 
-            half4 frag() : SV_Target { return 0; }
+            half4 frag(ShadowVaryings i) : SV_Target
+            {
+            #if defined(_WF_LEAVES)
+                WfLeafCut(i.leafUV);
+            #endif
+                return 0;
+            }
             ENDHLSL
         }
 
@@ -1006,15 +1119,37 @@ Shader "WareFlow/VertexLit"
             Tags { "LightMode" = "DepthOnly" }
             ZWrite On
             ColorMask R
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_local _ _WF_LEAVES
 
             // (the lit pass's own transform, step for step: with depth priming the lit pass draws only where its depth
             // equals this one's)
+        #if defined(_WF_LEAVES)
+            struct DepthVaryings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 leafUV : TEXCOORD0;
+            };
+            DepthVaryings vert(float4 positionOS : POSITION, float2 kindSeed : TEXCOORD0, float2 leafUV : TEXCOORD1)
+            {
+                DepthVaryings o;
+                o.positionCS = WfLeafPositionInputs(positionOS.xyz, kindSeed, leafUV).positionCS;
+                o.leafUV = leafUV;
+                return o;
+            }
+            half frag(DepthVaryings i) : SV_Target
+            {
+                WfLeafCut(i.leafUV);
+                return 0;
+            }
+        #else
             float4 vert(float4 positionOS : POSITION, float2 kindSeed : TEXCOORD0) : SV_POSITION { return WfPositionInputs(positionOS.xyz, kindSeed.x).positionCS; }
             half frag() : SV_Target { return 0; }
+        #endif
             ENDHLSL
         }
 
@@ -1027,11 +1162,13 @@ Shader "WareFlow/VertexLit"
             Name "DepthNormals"
             Tags { "LightMode" = "DepthNormals" }
             ZWrite On
+            Cull [_Cull]
 
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fragment _ _WRITE_SMOOTHNESS
+            #pragma multi_compile_local _ _WF_LEAVES
 
             struct Attributes
             {
@@ -1039,6 +1176,9 @@ Shader "WareFlow/VertexLit"
                 float3 normalOS : NORMAL;
                 half4 color : COLOR;
                 float2 kindSeed : TEXCOORD0;
+            #if defined(_WF_LEAVES)
+                float2 leafUV : TEXCOORD1;
+            #endif
             };
 
             struct Varyings
@@ -1052,6 +1192,9 @@ Shader "WareFlow/VertexLit"
                 half4 color : COLOR;
                 float2 kindSeed : TEXCOORD4;
             #endif
+            #if defined(_WF_LEAVES)
+                float2 leafUV : TEXCOORD5;
+            #endif
             };
 
             Varyings vert(Attributes v)
@@ -1059,7 +1202,12 @@ Shader "WareFlow/VertexLit"
                 Varyings o;
                 // (the lit pass's own transform: the depth this pass writes is the one the lit pass then draws to, with depth
                 // priming on: GraphicsQuality's Preset.msaa)
+            #if defined(_WF_LEAVES)
+                VertexPositionInputs p = WfLeafPositionInputs(v.positionOS.xyz, v.kindSeed, v.leafUV);
+                o.leafUV = v.leafUV;
+            #else
                 VertexPositionInputs p = WfPositionInputs(v.positionOS.xyz, v.kindSeed.x);
+            #endif
                 o.positionCS = p.positionCS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
             #if defined(_WRITE_SMOOTHNESS)
@@ -1074,6 +1222,9 @@ Shader "WareFlow/VertexLit"
 
             half4 frag(Varyings i) : SV_Target
             {
+            #if defined(_WF_LEAVES)
+                WfLeafCut(i.leafUV);
+            #endif
             #if defined(_WRITE_SMOOTHNESS)
                 WfSurfaceOut s = WfSurface(i.positionWS, i.positionOS, normalize(i.normalWS), i.normalOS, i.color, i.kindSeed);
                 return half4(NormalizeNormalPerPixel(s.normalWS), s.smoothness);
