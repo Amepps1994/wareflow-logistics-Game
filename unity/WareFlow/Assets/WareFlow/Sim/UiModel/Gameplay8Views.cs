@@ -165,7 +165,7 @@ namespace WareFlow.Sim.UiModel
             else if (!v.on) v.hint = $"Clients and outside firms ring round for urgent orders, more pallets on an order, loads to take in and send on, and stock to keep for a day or two. Switched on, a job is offered every hour or two; take the ones your doors and racks have room for. Night work pays {Js.S(JsMath.Round((SPOT.nightPay - 1) * 100))}% more. A job done late or short costs as any late work does.";
             else
             {
-                string today = b.takenToday > 0 ? $"Today: {Format.Plural(b.takenToday, "job")} taken, {Format.FmtMoney(b.earnedToday)} earned. " : "";
+                string today = b.takenToday > 0 ? $"Today: {Format.Plural(b.takenToday, "job")} taken{(b.earnedToday != 0 ? $", {Format.FmtMoney(b.earnedToday)} earned" : "")}. " : "";
                 string all = b.done > 0 ? $"So far {Format.Plural(b.done, "job")} done ({b.missed} late or short), {Format.FmtMoney(b.earned)}." : "";
                 string wait = v.offers.Count == 0 ? "No offers open: the next may come in the next hour or two. " : "";
                 v.hint = $"{wait}{today}{all}".Trim();
@@ -250,8 +250,8 @@ namespace WareFlow.Sim.UiModel
         public static Gameplay8Label Label(GameState s, Shipment sh)
         {
             if (sh == null) return null;
-            if (sh.overflow == OverflowTrip.send) return new Gameplay8Label { label = "Overflow store", text = $"to {OVERFLOW.store}: no deadline, picked after the clients' work" };
-            if (sh.overflow == OverflowTrip.recall) return new Gameplay8Label { label = "Overflow store", text = $"back from {OVERFLOW.store}: no pay, no record" };
+            if (sh.overflow == OverflowTrip.send) return new Gameplay8Label { label = "Overflow store", text = $"to {OVERFLOW.store}, no deadline" };
+            if (sh.overflow == OverflowTrip.recall) return new Gameplay8Label { label = "Overflow store", text = $"back from {OVERFLOW.store}, no pay" };
             if (sh.spot == null) return null;
             var j = s.spot?.jobs.FindFirst(x => x.id == sh.spot);
             string kind = j != null ? KindName(j.kind).ToLowerInvariant() : "spot work";

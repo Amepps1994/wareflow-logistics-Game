@@ -367,10 +367,12 @@ namespace WareFlow.Sim.Systems
             return best ?? biggest;
         }
 
-        /// <summary>The goods an outside firm's load can be here: storable, kept by no client here and no running job.</summary>
+        /// <summary>The goods an outside firm's load can be here: storable, kept by no client here, no running job and no open offer.</summary>
         public static List<string> OutsideProducts(GameState s)
         {
             var held = HeldSkus(s);
+            // nor one an open offer already names: two firms' loads of it would share its pallets
+            if (s.spot != null) foreach (var x in s.spot.offers) if (x.kind == SpotKind.through || x.kind == SpotKind.storage) held.Add(x.sku);
             var o = new List<string>();
             foreach (var sku in SPOT.products)
             {
@@ -392,8 +394,10 @@ namespace WareFlow.Sim.Systems
             string sku = skus[Math.Min(skus.Count - 1, (int)Math.Floor(Roll(s, k, 3) * skus.Count))];
             var range = kind == SpotKind.through ? SPOT.throughPallets : SPOT.storagePallets;
             int pallets = Between(Roll(s, k, 4), range[0], range[1]);
-            pallets = Math.Min(pallets, Math.Min(BiggestLoad(s), Room(s, ctx.L, sku) - SPOT.roomMargin));
-            if (pallets < range[0]) return null;
+            // (a site that takes only vans has loads of a van's size)
+            int most = BiggestLoad(s);
+            pallets = Math.Min(pallets, Math.Min(most, Room(s, ctx.L, sku) - SPOT.roomMargin));
+            if (pallets < Math.Min(range[0], most)) return null;
             double inAt = s.time + Between(Roll(s, k, 5), SPOT.throughInMinutes[0], SPOT.throughInMinutes[1]) * MIN;
             double outAt;
             int days = 0;
