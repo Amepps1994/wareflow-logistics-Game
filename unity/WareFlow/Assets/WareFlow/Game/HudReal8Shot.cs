@@ -80,6 +80,23 @@ namespace WareFlow.Game
                     Debug.Log($"WareFlow HUD shot: real8 tractor -> {y.id} ({y.status})");
                     break;
                 }
+                case "road":
+                {
+                    // the first car (hatch, saloon, suv), van, bus or lorry (rigid, luton, artic) on the road: its driver's window
+                    string kind = p.Length > 1 ? p[1] : "hatch";
+                    var view = runner.GetComponent<WorldView>();
+                    if (view == null || !view.TrafficVehicleAt(kind, out var front, out float h))
+                    {
+                        Debug.Log($"WareFlow HUD shot: real8 road {kind} -> none");
+                        break;
+                    }
+                    bool lorry = kind == "rigid" || kind == "luton" || kind == "artic" || kind == "gritter";
+                    float back = kind == "bus" ? 1.0f : kind == "van" ? 1.4f : lorry ? 1.5f : 1.9f;
+                    var at = front - new Vector2(Mathf.Cos(h), Mathf.Sin(h)) * back;
+                    Aim(at, h, kind == "bus" ? 2.0f : kind == "van" ? 1.6f : lorry ? 2.3f : 1.1f, F(2, 6), F(3, 15), F(4, 70));
+                    Debug.Log($"WareFlow HUD shot: real8 road {kind} -> at {at.x:0.0}, {at.y:0.0}");
+                    break;
+                }
                 default:
                     Debug.Log($"WareFlow HUD shot: real8 {arg} -> not a step");
                     break;

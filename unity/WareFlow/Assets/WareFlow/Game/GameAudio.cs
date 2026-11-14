@@ -218,6 +218,8 @@ namespace WareFlow.Game
             StartWorld5();
             // real-world pass 7: fridge units, barn doors, a ship's horn in fog, an airliner over (GameAudioReal7)
             StartReal7();
+            // real-world pass 8: lorries' engines stopped and started at the doors (GameAudioReal8)
+            StartReal8();
         }
 
         void ReadSettings()
@@ -274,6 +276,7 @@ namespace WareFlow.Game
             UpdateTraffic(s, dt);
             UpdateWorld5(s, dt);
             UpdateReal7(s, dt);
+            UpdateReal8(s);
         }
 
         /// <summary>
@@ -543,6 +546,7 @@ namespace WareFlow.Game
             sb.Append(TrafficDebug());
             sb.Append(World5Debug());
             sb.Append(Real7Debug());
+            sb.Append(Real8Debug());
             return sb.ToString();
         }
     }

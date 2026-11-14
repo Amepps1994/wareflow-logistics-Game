@@ -23,7 +23,7 @@ namespace WareFlow.Game
     public sealed partial class WorldView
     {
         /// <summary>How much of what lies behind the cab glass it hides (the tint and the sky's reflection take the rest).</summary>
-        const float CAB_GLASS_OPACITY = 0.5f;
+        const float CAB_GLASS_OPACITY = 0.55f;
         /// <summary>The screen height (a share of the screen) of a cab under which its inside and driver are not drawn.</summary>
         const float CAB_INSIDE_LOD = 0.035f;
 
@@ -192,9 +192,14 @@ namespace WareFlow.Game
             public Quaternion neckRot;
             public float yaw, pitch;
             public int seed;
+            /// <summary>Last frame: whether the driver was out at the door, the truck stood on a door, and whether this cab has been seen yet (no sounds on its first frame).</summary>
+            public bool wasOut, docked, seen;
         }
 
         readonly Dictionary<string, CabView> cabViews = new Dictionary<string, CabView>();
+
+        /// <summary>This frame's engines switched off (a lorry stopping on its door) and started (its driver back in to leave), where the cab is: GameAudioReal8 plays them.</summary>
+        public readonly List<(Vector3 at, bool start)> engineCalls = new List<(Vector3, bool)>();
         CabView tractorCab;
 
         static Transform QuietChild(Transform parent, string name, Mesh mesh, Material mat)
@@ -265,6 +270,8 @@ namespace WareFlow.Game
         /// </summary>
         void SyncCabs(GameState s, float dt)
         {
+            // (the sound takes them each frame; none pile up if it is not there)
+            if (engineCalls.Count > 32) engineCalls.Clear();
             List<string> gone = null;
             bool calm = GameSettings.Calm;
             float now = (float)s.time;
@@ -276,6 +283,13 @@ namespace WareFlow.Game
                 if (t == null || c.driver == null) continue;
                 bool out_ = drivers.TryGetValue(kv.Key, out var dv) && dv.person != null && dv.person.root != null && dv.person.root.gameObject.activeSelf;
                 if (c.driver.gameObject.activeSelf == out_) c.driver.gameObject.SetActive(!out_);
+                // the engine off as it stops on the door, on again when the driver is back in the cab to leave
+                bool docked = Helpers.IsDockedStatus(t);
+                if (c.seen && docked && !c.docked) engineCalls.Add((c.inside.position, false));
+                if (c.seen && docked && c.wasOut && !out_) engineCalls.Add((c.inside.position, true));
+                c.docked = docked;
+                c.wasOut = out_;
+                c.seen = true;
                 if (out_) continue;
                 int mode = t.motion == null ? 0 : t.motion.reverse ? 2 : 1;
                 LookAbout(c, mode, now, dt, calm);
@@ -345,26 +359,49 @@ namespace WareFlow.Game
             {
                 var v = kv.Value;
                 if (v.trailer == null || !signalViews.TryGetValue(kv.Key, out var sg) || sg.sprung == null || sg.trailerSprung == null) continue;
-                if (!couplings.TryGetValue(kv.Key, out var lines))
-                {
-                    var holder = new GameObject("air lines").transform;
-                    holder.SetParent(v.root, false);
-                    lines = QuietChild(holder, "lines", VehicleModels.AirLines(), VehicleMaterial());
-                    var lod = holder.gameObject.AddComponent<LODGroup>();
-                    lod.SetLODs(new[] { new LOD(0.02f, new Renderer[] { lines.GetComponent<MeshRenderer>() }) });
-                    lod.size = 1.2f;
-                    couplings[kv.Key] = lines;
-                }
-                var a = sg.sprung.TransformPoint(VehicleModels.AIRLINE_POST);
-                var b = sg.trailerSprung.TransformPoint(VehicleModels.AIRLINE_SOCKET);
-                var d = b - a;
-                float len = d.magnitude;
-                if (len < 0.05f) continue;
-                lines.parent.position = a;
-                lines.position = a;
-                lines.rotation = Quaternion.LookRotation(d / len, Vector3.up) * Quaternion.Euler(0, -90, 0);
-                lines.localScale = new Vector3(len, 1, 1);
+                if (!couplings.TryGetValue(kv.Key, out var lines)) couplings[kv.Key] = lines = NewAirLines(v.root);
+                PoseAirLines(lines, sg.sprung.TransformPoint(VehicleModels.AIRLINE_POST), sg.trailerSprung.TransformPoint(VehicleModels.AIRLINE_SOCKET));
             }
+        }
+
+        /// <summary>An artic's air lines under `parent`, drawn only when big enough on screen to see (a LODGroup).</summary>
+        static Transform NewAirLines(Transform parent)
+        {
+            var holder = new GameObject("air lines").transform;
+            holder.SetParent(parent, false);
+            var lines = QuietChild(holder, "lines", VehicleModels.AirLines(), VehicleMaterial());
+            var lod = holder.gameObject.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(0.02f, new Renderer[] { lines.GetComponent<MeshRenderer>() }) });
+            lod.size = 1.2f;
+            return lines;
+        }
+
+        /// <summary>The lines stretched from `a` (the post behind the cab) to `b` (the trailer's couplings), in world space.</summary>
+        static void PoseAirLines(Transform lines, Vector3 a, Vector3 b)
+        {
+            var d = b - a;
+            float len = d.magnitude;
+            if (len < 0.05f) return;
+            lines.parent.position = a;
+            lines.position = a;
+            lines.rotation = Quaternion.LookRotation(d / len, Vector3.up) * Quaternion.Euler(0, -90, 0);
+            lines.localScale = new Vector3(len, 1, 1);
+        }
+
+        /// <summary>The first vehicle of a kind on the road (HudShot "real8:road"): its front bumper's plan point and the way it faces (plan radians).</summary>
+        public bool TrafficVehicleAt(string kind, out Vector2 front, out float heading)
+        {
+            foreach (var v in traffic)
+                if (v.kind.ToString() == kind && v.root != null && v.root.gameObject.activeInHierarchy && Mathf.Abs(v.x) < 90)
+                {
+                    var p = v.root.position;
+                    front = new Vector2(p.x, -p.z);
+                    heading = v.heading;
+                    return true;
+                }
+            front = Vector2.zero;
+            heading = 0;
+            return false;
         }
 
         void SyncReal8(GameState s, SiteLayout L)

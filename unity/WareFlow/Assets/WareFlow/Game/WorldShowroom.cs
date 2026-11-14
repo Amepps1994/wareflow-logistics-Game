@@ -45,6 +45,8 @@ namespace WareFlow.Game
                     ShellWithLamps(tr, m.trailer, m.trailerLit);
                     AddWheels(tr, m.trailerWheels, new System.Collections.Generic.List<Wheel>());
                     carrierPart = tr;
+                    // the air lines between them (real-world pass 8)
+                    PoseAirLines(NewAirLines(root), root.TransformPoint(VehicleModels.AIRLINE_POST), tr.TransformPoint(VehicleModels.AIRLINE_SOCKET));
                 }
                 if (m.shutter != null)
                 {

@@ -76,6 +76,16 @@ namespace WareFlow.Game
             return m;
         }
 
+        /// <summary>A straight pillar from a to b (original frame), `t` square, in the body's paint and sheen.</summary>
+        static void Strut(GeoBuilder b, Vector3 a, Vector3 c, string colour, float t = 0.075f)
+        {
+            var d = c - a;
+            float len = d.magnitude;
+            d /= len;
+            var mid = (a + c) / 2;
+            b.Box(len + 0.02f, t, t, mid.x, mid.y, mid.z, colour, O(ry: Mathf.Atan2(-d.z, d.x), rz: Mathf.Asin(Mathf.Clamp(d.y, -1, 1)), gloss: 0.62f));
+        }
+
         /// <summary>
         /// A car's inside under its glasshouse (from `rear` to `front` at the belt): the floor at the belt line, the dash
         /// under the screen, the wheel, the two front seats' backs and the rear bench's; `hip` is the driver's (original
@@ -113,6 +123,8 @@ namespace WareFlow.Game
             float beltY = 0.92f, roofY = 1.45f;
             // the glasshouse's foot (its middle and length at the belt), for the inside; and the driver's hips (none: no driver)
             float houseX = 0, houseL = 0, houseY = beltY;
+            // and the glasshouse's top (its middle, length and width at the roof) for the corner pillars
+            float roofCx = 0, roofLen = 0, roofW = W - 0.5f, roofTop = roofY;
             Vector3? hip = null;
             int look = Hash(paint) & 0xff;
             switch (k)
@@ -122,7 +134,7 @@ namespace WareFlow.Game
                     b.Loft(new[] { S(rideY - 0.04f, 0, L - 0.25f, W - 0.12f, 0.3f), S(rideY + 0.12f, 0, L, W, 0.42f), S(0.78f, 0, L - 0.04f, W, 0.42f), S(beltY, -0.04f, L - 0.25f, W - 0.06f, 0.38f) }, cs, 0, 0, 0, paint, body);
                     gl.Loft(new[] { S(beltY, -0.28f, 2.75f, W - 0.14f, 0.24f), S(1.36f, -0.52f, 1.95f, W - 0.42f, 0.2f), S(roofY, -0.58f, 1.72f, W - 0.5f, 0.16f) }, cs, 0, 0, 0, GLASS, glass);
                     b.Box(1.68f, 0.06f, W - 0.48f, -0.58f, roofY + 0.01f, 0, paint, O(top: 1.08f, gloss: 0.62f));
-                    houseX = -0.28f; houseL = 2.75f;
+                    houseX = -0.28f; houseL = 2.75f; roofCx = -0.58f; roofLen = 1.72f;
                     break;
                 case Kind.saloon:
                     // a saloon or estate: a longer bonnet, the glasshouse in the middle, a boot (an estate's roof runs back)
@@ -133,13 +145,13 @@ namespace WareFlow.Game
                     {
                         gl.Loft(new[] { S(0.88f, -0.45f, 3.3f, W - 0.14f, 0.24f), S(1.36f, -0.7f, 2.75f, W - 0.42f, 0.2f), S(1.44f, -0.75f, 2.55f, W - 0.5f, 0.16f) }, cs, 0, 0, 0, GLASS, glass);
                         b.Box(2.5f, 0.06f, W - 0.48f, -0.75f, 1.45f, 0, paint, O(top: 1.08f, gloss: 0.62f));
-                        houseX = -0.45f; houseL = 3.3f;
+                        houseX = -0.45f; houseL = 3.3f; roofCx = -0.75f; roofLen = 2.55f; roofTop = 1.44f;
                     }
                     else
                     {
                         gl.Loft(new[] { S(0.88f, -0.2f, 2.85f, W - 0.14f, 0.24f), S(1.36f, -0.3f, 1.95f, W - 0.42f, 0.2f), S(1.43f, -0.32f, 1.75f, W - 0.5f, 0.16f) }, cs, 0, 0, 0, GLASS, glass);
                         b.Box(1.7f, 0.06f, W - 0.48f, -0.32f, 1.44f, 0, paint, O(top: 1.08f, gloss: 0.62f));
-                        houseX = -0.2f; houseL = 2.85f;
+                        houseX = -0.2f; houseL = 2.85f; roofCx = -0.32f; roofLen = 1.75f; roofTop = 1.43f;
                     }
                     roofY = 1.44f;
                     houseY = 0.88f;
@@ -154,7 +166,7 @@ namespace WareFlow.Game
                     b.Loft(new[] { S(rideY - 0.06f, 0, L - 0.3f, W - 0.1f, 0.3f), S(rideY + 0.14f, 0, L, W, 0.4f), S(0.98f, 0, L - 0.04f, W, 0.4f), S(beltY, -0.05f, L - 0.3f, W - 0.06f, 0.36f) }, cs, 0, 0, 0, paint, body);
                     gl.Loft(new[] { S(beltY, -0.35f, 3.05f, W - 0.14f, 0.2f), S(1.6f, -0.5f, 2.55f, W - 0.36f, 0.16f), S(roofY, -0.52f, 2.45f, W - 0.42f, 0.12f) }, cs, 0, 0, 0, GLASS, glass);
                     b.Box(2.45f, 0.06f, W - 0.4f, -0.52f, roofY + 0.01f, 0, paint, O(top: 1.08f, gloss: 0.62f));
-                    houseX = -0.35f; houseL = 3.05f; houseY = beltY;
+                    houseX = -0.35f; houseL = 3.05f; houseY = beltY; roofCx = -0.52f; roofLen = 2.45f; roofW = W - 0.42f; roofTop = roofY;
                     foreach (int s in new[] { -1, 1 }) b.Box(2.1f, 0.05f, 0.05f, -0.5f, roofY + 0.07f, s * (W / 2 - 0.28f), DARK);
                     // the plastic cladding round the arches and sills
                     foreach (int s in new[] { -1, 1 }) b.Box(L - 0.5f, 0.16f, 0.04f, 0, rideY + 0.08f, s * (W / 2 + 0.005f), DARK, O(surface: Surface.Plastic));
@@ -164,11 +176,28 @@ namespace WareFlow.Game
                     wheelR = 0.36f;
                     wb = 3.3f;
                     rideY = 0.4f;
-                    b.Loft(new[] { S(rideY - 0.05f, 0, L - 0.25f, W - 0.1f, 0.25f), S(rideY + 0.12f, 0, L, W, 0.32f), S(1.0f, -0.02f, L - 0.04f, W, 0.32f), S(1.12f, -0.2f, L - 0.42f, W, 0.3f),
-                        S(2.15f, -0.6f, L - 1.2f, W - 0.04f, 0.24f), S(2.42f, -0.68f, L - 1.4f, W - 0.14f, 0.16f) }, cs, 0, 0, 0, paint, body);
-                    // the windscreen and the cab's side windows
-                    b.Box(0.05f, 0.82f, W - 0.3f, L / 2 - 0.92f, 1.6f, 0, GLASS, O(rz: 0.62f, gloss: 0.9f, surface: Surface.Glass));
-                    foreach (int s in new[] { -1, 1 }) b.Box(0.8f, 0.6f, 0.03f, L / 2 - 1.55f, 1.62f, s * (W / 2 - 0.01f), GLASS, glass);
+                    // (real-world pass 8: open between the cab's waist and its roof, the load box closed behind, so the
+                    // driver shows through the windscreen and the door windows)
+                    b.Loft(new[] { S(rideY - 0.05f, 0, L - 0.25f, W - 0.1f, 0.25f), S(rideY + 0.12f, 0, L, W, 0.32f), S(1.0f, -0.02f, L - 0.04f, W, 0.32f), S(1.12f, -0.2f, L - 0.42f, W, 0.3f) }, cs, 0, 0, 0, paint, body);
+                    b.Loft(new[] { S(2.15f, -0.6f, L - 1.2f, W - 0.04f, 0.24f), S(2.42f, -0.68f, L - 1.4f, W - 0.14f, 0.16f) }, cs, 0, 0, 0, paint, body);
+                    const float vanB = 0.75f;
+                    b.Loft(new[] { S(1.12f, (vanB - L / 2 + 0.01f) / 2, vanB + L / 2 - 0.01f, W, 0.3f), S(2.15f, (vanB - L / 2 + 0.02f) / 2, vanB + L / 2 - 0.02f, W - 0.04f, 0.24f) }, cs, 0, 0, 0, paint, body, false, false);
+                    // the screen's corner pillars, leaning back with it, and the windscreen
+                    foreach (int s in new[] { -1, 1 }) b.Cyl(0.05f, 0.05f, 1.27f, 8, 1.92f, 1.635f, s * (W / 2 - 0.065f), paint, O(rz: 0.65f, gloss: 0.62f));
+                    gl.Box(0.04f, 1.27f, W - 0.22f, 1.93f, 1.635f, 0, GLASS, O(rz: 0.65f, gloss: 0.9f, surface: Surface.Glass));
+                    // the door windows, their front edge leaning with the pillar
+                    foreach (int s in new[] { -1, 1 })
+                        gl.Loft(new[] { new GeoBuilder.LoftSection(1.12f, (2.22f + vanB - 0.15f) / 2, 2.22f - vanB + 0.15f, 0.02f, 0.004f, s * (W / 2 - 0.016f)),
+                            new GeoBuilder.LoftSection(2.15f, (1.43f + vanB - 0.15f) / 2, 1.43f - vanB + 0.15f, 0.02f, 0.004f, s * (W / 2 - 0.036f)) }, 1, 0, 0, 0, GLASS, glass);
+                    // inside: the floor at the waist, the dash, the wheel, the seats, the bulkhead behind them
+                    ins.Box(2.2f - vanB, 0.008f, W - 0.14f, (2.2f + vanB) / 2, 1.124f, 0, "#4f545b", O(surface: Surface.Rubber));
+                    ins.Box(0.38f, 0.13f, W - 0.24f, 2.04f, 1.185f, 0, "#3a3f47", O(surface: Surface.Plastic));
+                    ins.Box(0.02f, 1.0f, W - 0.14f, vanB + 0.012f, 1.635f, 0, "#666c75", O(surface: Surface.Plastic));
+                    var vanHip = new Vector3(1.39f, 1.0f, -(W / 2 - 0.5f));
+                    VehicleModels.SteeringWheel(ins, vanHip.x + VehicleModels.DRIVER_HANDS.x, vanHip.y + VehicleModels.DRIVER_HANDS.y, vanHip.z, 0.2f, 0.85f);
+                    VehicleModels.SeatBack(ins, vanHip.x, vanHip.y, vanHip.z, 0.48f);
+                    VehicleModels.SeatBack(ins, vanHip.x, vanHip.y, -vanHip.z, 0.48f);
+                    hip = vanHip;
                     // the sliding door's runner and the rear doors' seam
                     foreach (int s in new[] { -1, 1 }) b.Box(1.6f, 0.04f, 0.03f, -0.4f, 1.85f, s * (W / 2 + 0.005f), DARK);
                     b.Box(0.03f, 1.75f, 0.03f, -L / 2 - 0.005f, 1.35f, 0, DARK);
@@ -256,6 +285,14 @@ namespace WareFlow.Game
                 float front = houseX + houseL / 2;
                 hip = new Vector3(front - 0.95f, houseY - 0.42f, -(W / 2 - 0.45f));
                 CarInside(ins, front, houseX - houseL / 2, houseY, W, hip.Value);
+                // the glasshouse's pillars in the body's paint: at the screen's corners, behind the front doors and at the back
+                float rf = roofCx + roofLen / 2, rr = roofCx - roofLen / 2, br = houseX - houseL / 2, bw = (W - 0.14f) / 2, rw = roofW / 2;
+                foreach (int s in new[] { -1, 1 })
+                {
+                    Strut(b, new Vector3(front - 0.06f, houseY, s * (bw - 0.03f)), new Vector3(rf - 0.04f, roofTop, s * (rw - 0.02f)), paint);
+                    Strut(b, new Vector3(br + 0.08f, houseY, s * (bw - 0.03f)), new Vector3(rr + 0.06f, roofTop, s * (rw - 0.02f)), paint);
+                    Strut(b, new Vector3(front - 1.3f, houseY, s * (bw - 0.02f)), new Vector3(front - 1.24f, roofTop, s * (rw - 0.01f)), paint);
+                }
             }
             var opaque = b.Build($"traffic {key}");
             var inside = ins.Build($"traffic inside {key}", true);
