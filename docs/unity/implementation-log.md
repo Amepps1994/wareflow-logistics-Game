@@ -895,5 +895,4 @@ overflow store. Report and pictures in [briefs/gameplay-8/README.md](../../brief
 ### 18.3 Validation
 
 See the brief's Checks: the round 8 tests and the challenge, Handbook and advisor tests 53/53; acceptance 19/19;
-seventeen old careers 24 game hours plain and with round 8 used, ALL OK; the full suite and the peaks suite as the
-brief records them.
+seventeen old careers 24 game hours plain and with round 8 used, ALL OK; full suite 1,444 passed, 0 failed, 25 skipped of 1,469 (nothing re-recorded); peaks gates pass with all 36 runs equal to `baseline-hub.json`.

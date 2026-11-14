@@ -101,9 +101,12 @@ pointing at that page.
 
 - **Unit tests.** `unity/Sim/WareFlow.Sim.Tests/Gameplay8/`: 24 cases in 21 tests (spot work 9, overflow store 8,
   challenges and Handbook 3, and a day's play-out on four careers with every offer taken and stock in the store,
-  invariants checked every sim second). With the challenge, Handbook and advisor tests, 53 of 53 pass. Full suite: see below.
+  invariants checked every sim second). With the challenge, Handbook and advisor tests, 53 of 53 pass; on the tip, with the save tests as well,
+  163 passed and 1 skipped of 164. Full suite (7eb0913, every feature in): 1,444 passed, 0 failed, 25 skipped of 1,469.
+  No recording of the 1.x game or of the C# game moved, and none was re-recorded.
 - **Acceptance:** 19 of 19.
-- **Peaks** against `tests/fixtures/peaks/baseline-hub.json`: see below.
+- **Peaks** against `tests/fixtures/peaks/baseline-hub.json`: gates pass, and every one of the 36 runs is equal to the
+  baseline on reputation, worst six hours, collapse, on time and net (tools built from 3e3272c).
 - **Old careers.** The seventeen careers the earlier rounds use (saved by 2.1.0, 2.3.0, 2.4.0 and 2.5.0, classic and
   real books, one and two sites, and Andrew's own 2.1.0 save and its backup), each loaded and run on for 24 game hours
   with every view the HUD reads built every game hour, the invariants checked every sim second and the career saved
