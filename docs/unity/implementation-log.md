@@ -863,3 +863,37 @@ Not done: a person playing a career with leads and the new roles by hand.
 Revert newest first. 2.6.1 cannot read a save holding an HR or a health and safety advisor (it does not know the
 roles): set both to none and let a day pass so they are struck off before going back. `StaffMember.lead` is ignored
 by 2.6.1. Nothing else new is kept in a save.
+
+## 18. Round 8: gameplay feature enhancements (2026-11-14)
+
+On branch `claude/project-thread-7pkhfv` in `.worktrees\gameplay-8`, off main `8f8144c` (2.7.0): spot work and the
+overflow store. Report and pictures in [briefs/gameplay-8/README.md](../../briefs/gameplay-8/README.md).
+
+### 18.1 How the work was done
+
+1. Read the backlog and the earlier rounds' reports so nothing already built was built again (rush cards, slow stock,
+   collections, off-peak deliveries, dock appointments, reorder levels and back orders exist), and kept to this lane:
+   no staff, office, progression, world or rendering code.
+2. Each feature is the player's choice and off as built; its save fields are optional; offers are hashed from the
+   site's seed and the slot, and the trucks and pallets the features book leave the game's random stream as it was
+   (saved and restored around the booking, their details hashed), so a career that never uses them, the recordings and
+   the peaks suite play as before.
+3. Tests in `unity/Sim/WareFlow.Sim.Tests/Gameplay8/`, the Game code compiled against Unity 6000.6.8f1 with the
+   compile-only check after every change, HudShot pictures (`g8:` steps), then the gates and seventeen old careers.
+4. The two challenges' targets from `wareflow-sim challenge --player=all` (idle, grow, grow7 and grow8).
+
+### 18.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Spot work | `Sim/Config/Gameplay8.cs` SPOT, `Sim/Model/Gameplay8.cs` (GameState.spot, Shipment.spot), `Sim/Systems/SpotWork.cs`; `ContractSystem.CollectLeftovers` (a running job's product is kept); `Sim/UiModel/Gameplay8Views.cs`; `Game/HudGameplay8.cs` (Contracts tab, shipment panel line), `HudPanel` (the tab's count); `Gameplay8/SpotWorkTests`, `SpotPlayTests` | VERIFIED (tests, play-outs, pictures) |
+| The overflow store | OVERFLOW, GameState.overflow, Shipment.overflow, `Sim/Systems/OverflowStore.cs`; `ShipmentSystem.DeliverInbound`/`DeliverCollection` (one branch each), `ContractSystem.CollectLeftovers` (no client's collection); Stock tab section; `Gameplay8/OverflowStoreTests` | VERIFIED (tests, pictures) |
+| Challenges | `Sim/Config/Challenges.cs` (ChallengeDef spot, fill; two appended, unlock 19 and 21), `Sim/Systems/ChallengeFeatures8.cs`, `ChallengeSystem.Create` (one line); `Tools/Lib/Round8Player.cs`, `Tools/Commands/Challenge.cs` (`--player=grow8`); `Gameplay8/Challenge8Tests` | VERIFIED (tests, play-outs) |
+| Handbook and advisor | `Sim/UiModel/Handbook.cs` (page "spot"), `Sim/UiModel/Advisor.cs` (tips "spot", "overflow") | VERIFIED (tests, pictures) |
+| Pictures | `Game/HudGameplay8Shot.cs` (HudShot `g8:` steps), `HudShotHooks.cs` | VERIFIED |
+
+### 18.3 Validation
+
+See the brief's Checks: the round 8 tests and the challenge, Handbook and advisor tests 53/53; acceptance 19/19;
+seventeen old careers 24 game hours plain and with round 8 used, ALL OK; the full suite and the peaks suite as the
+brief records them.

@@ -215,6 +215,21 @@ evidence in the [implementation log](implementation-log.md), section 16.
 | HANDBOOK-7 | Handbook page "When work runs tight" and an advisor tip | done |
 | R7-PLAY | A person plays the five features and the two challenges and says whether the costs and stars feel fair | open, needs a person |
 
+## 3k. Round 8: gameplay feature enhancements (2026-11-14)
+
+On branch `claude/project-thread-7pkhfv` in `.worktrees\gameplay-8`, off main 8f8144c (2.7.0): one-off work to take
+or leave, and somewhere to put stock when the racks are full. Each is the player's choice and off as built. Report and
+pictures in [briefs/gameplay-8/README.md](../../briefs/gameplay-8/README.md); evidence in the
+[implementation log](implementation-log.md), section 18.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| SPOT-1 | Spot work (Contracts tab): urgent orders, more on an order, through loads, storage; offers hashed from the seed, at most three open; night work pays 25 % more | done |
+| OVERFLOW-1 | The overflow store (Stock tab): send 4/8/16 free pallets ( +  a pallet a trip,  a pallet a night), call back by hand or automatically for short orders | done |
+| CHALLENGE-4 | Two challenges: Spot market (profit), Full house (on time); targets from `wareflow-sim challenge --player=all` with grow8 | done |
+| HANDBOOK-8 | Handbook page "Spot work and the overflow store" and two advisor tips | done |
+| SUBSTITUTE | Offer a short order's customer a similar product in stock | dropped: too few similar products in the catalogue |
+| R8-PLAY | A person plays spot work, the store and the two challenges and says whether the pay, the fees and the stars feel fair | open, needs a person |
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |
