@@ -210,6 +210,8 @@ namespace WareFlow.Game
             SyncWorld5(s, L, alpha);
             // the trees through the year, snow heaps in winter (real-world pass 7)
             SyncReal7(s, L);
+            // drivers at the wheel, the air lines between tractor and trailer (real-world pass 8)
+            SyncReal8(s, L);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             PoseDockGear(s, alpha);
             UpdateWear();

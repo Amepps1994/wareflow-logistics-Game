@@ -745,6 +745,14 @@ namespace WareFlow.Game
             Axle(o.wheels, -wb - 0.55f, track, WHEEL_R, true);
             foreach (int s in new[] { -1, 1 }) t.Box(2.3f, 0.06f, 0.64f, -wb, 1.03f, s * track, truckDark);
             Mudflap(t, -wb - 0.55f, track, WHEEL_R, 0.5f);
+            // (real-world pass 8) the catwalk behind the cab: a tread-plate deck on its frame over the chassis, a grab handle
+            // on the cab's back, and the post the air lines to the trailer hang from (WorldCabs.SyncCouplings draws the lines)
+            t.Box(0.3f, 0.22f, 0.9f, -1.95f, 1.05f, 0, truckDark);
+            t.Box(0.36f, 0.04f, 1.0f, -1.95f, 1.18f, 0, truckGrey, O(gloss: CHROME));
+            for (int k = -3; k <= 3; k++) t.Box(0.34f, 0.006f, 0.02f, -1.95f, 1.203f, k * 0.13f, Shade(truckGrey, 0.78));
+            t.Cyl(0.015f, 0.015f, 0.55f, 6, -1.77f, 1.75f, -0.55f, truckGrey, O(gloss: CHROME));
+            t.Cyl(0.025f, 0.025f, 1.05f, 6, AIRLINE_POST.x, 1.72f, -AIRLINE_POST.z, truckDark);
+            t.Box(0.12f, 0.03f, 0.3f, AIRLINE_POST.x, AIRLINE_POST.y, -AIRLINE_POST.z, truckDark);
             WithLamps(t.Build($"cab {key}"), lamps, $"cab {key}", out o.body, out o.bodyLit);
             semiCabCache[key] = o;
             return o;

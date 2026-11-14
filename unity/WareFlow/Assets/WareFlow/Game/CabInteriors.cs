@@ -19,8 +19,8 @@ namespace WareFlow.Game
         /// <summary>The steering wheel's radius: the hands hold it at a quarter to three, the shoulders' width apart.</summary>
         public const float WHEEL_RIM = 0.2f;
 
-        const string CAB_FLOOR = "#30343b", CAB_LINING = "#a5aab1", CAB_DASH = "#24282f", CAB_SEAT = "#363b45", CAB_BACK = "#474d57",
-            CURTAIN = "#34405a", RIM = "#1b1d22", PAPER = "#eef0f2", DIALS = "#9fd6ff";
+        const string CAB_FLOOR = "#4f545b", CAB_LINING = "#b4b9bf", CAB_DASH = "#3a3f47", CAB_SEAT = "#4a505b", CAB_BACK = "#666c75",
+            CURTAIN = "#4a5a80", RIM = "#1b1d22", PAPER = "#eef0f2", DIALS = "#9fd6ff";
         /// <summary>The instruments' glow while the engine runs (on the lamps' lit mesh).</summary>
         const float DIAL_GLOW = 0.35f;
 
@@ -43,7 +43,7 @@ namespace WareFlow.Game
         /// `tilt` from flat (a lorry's lies flatter than a car's): the rim, the hub with its three spokes, and the column down
         /// and forward into the dash.
         /// </summary>
-        static void SteeringWheel(GeoBuilder g, float x, float y, float z, float r, float tilt)
+        internal static void SteeringWheel(GeoBuilder g, float x, float y, float z, float r, float tilt)
         {
             var ring = new List<Vector2>();
             const float tube = 0.017f;
@@ -63,7 +63,7 @@ namespace WareFlow.Game
         }
 
         /// <summary>A seat's back and head restraint behind hips at (x, y, z), leaning back a touch (the cushion is under the cab's floor, out of sight).</summary>
-        static void SeatBack(GeoBuilder g, float x, float y, float z, float width = 0.5f)
+        internal static void SeatBack(GeoBuilder g, float x, float y, float z, float width = 0.5f)
         {
             g.Box(0.11f, 0.74f, width, x - 0.2f, y + 0.33f, z, CAB_SEAT, IO(Surface.Fabric, 0.1f));
             g.Box(0.1f, 0.2f, width * 0.56f, x - 0.26f, y + 0.8f, z, CAB_SEAT, IO(Surface.Fabric, 0.1f));
@@ -176,5 +176,59 @@ namespace WareFlow.Game
 
         /// <summary>Let go of a mesh built only to be copied (Submeshes).</summary>
         public static void Drop(Mesh m) => DropMesh(m);
+
+        /// <summary>
+        /// Where an artic's air and electrical lines leave the tractor (the top of their post on the catwalk) and where they
+        /// plug into the trailer's front (Unity's frames of the tractor's shell and of the trailer, the trailer's from its kingpin).
+        /// </summary>
+        public static readonly Vector3 AIRLINE_POST = new Vector3(-1.84f, 2.22f, 0.1f), AIRLINE_SOCKET = new Vector3(1.265f, 1.62f, 0.28f);
+
+        static Mesh airLines;
+
+        /// <summary>
+        /// An artic's air lines (real-world pass 8), built along +x from 0 to 1 to be stretched between the tractor and the
+        /// trailer: the red emergency line, the yellow service line and the black electrical lead, each coiled ("suzies"),
+        /// side by side, with their couplings at the trailer's end.
+        /// </summary>
+        public static Mesh AirLines()
+        {
+            if (airLines != null) return airLines;
+            var b = new GeoBuilder { surface = Surface.Rubber };
+            string[] cols = { "#c8262c", "#e8c020", "#202227" };
+            const int turns = 9, per = 6;
+            for (int k = 0; k < 3; k++)
+            {
+                float z0 = (k - 1) * 0.085f;
+                var prev = Vector3.zero;
+                for (int i = 0; i <= turns * per; i++)
+                {
+                    float u = (float)i / (turns * per);
+                    float a = i * Mathf.PI * 2 / per + k;
+                    var p = new Vector3(u, 0.04f * Mathf.Sin(a), z0 + 0.04f * Mathf.Cos(a));
+                    if (i > 0)
+                    {
+                        var d = p - prev;
+                        float len = d.magnitude;
+                        d /= len;
+                        var mid = (p + prev) / 2;
+                        b.Box(len + 0.004f, 0.012f, 0.012f, mid.x, mid.y, mid.z, cols[k], new GeoBuilder.PartOpts { ry = Mathf.Atan2(-d.z, d.x), rz = Mathf.Asin(Mathf.Clamp(d.y, -1, 1)), gloss = 0.3f });
+                    }
+                    prev = p;
+                }
+                b.Box(0.06f, 0.05f, 0.05f, 0.97f, 0, z0, k == 2 ? "#202227" : "#8c939e", new GeoBuilder.PartOpts { surface = Surface.Metal });
+            }
+            return airLines = b.Build("air lines");
+        }
+
+        /// <summary>How far under their hips a person's model has its origin (WorldPeople's HIP).</summary>
+        public const float DRIVER_HIP = 0.86f;
+
+        /// <summary>
+        /// A driver at the wheel as a part of a one-mesh vehicle: `look` picks their face, hair and clothes
+        /// (WorldView.RoadDriver; `civ` in their own clothes, otherwise a lorry driver's hi-vis vest), `seat` is where their
+        /// hips go in Unity's frame of the part that `frame` places.
+        /// </summary>
+        public static CombineInstance DriverAt(Matrix4x4 frame, Vector3 seat, int look, bool civ) =>
+            new CombineInstance { mesh = WorldView.RoadDriver(look, civ), transform = frame * Matrix4x4.Translate(seat - new Vector3(0, DRIVER_HIP, 0)) };
     }
 }
