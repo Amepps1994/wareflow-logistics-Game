@@ -27,7 +27,8 @@ namespace WareFlow.Game
             var b = new GeoBuilder();
             var lamps = new LampSet();
             var wheels = new List<WheelSpec>();
-            Cab(b, lamps, fo, -1.25f, width, 0.82f, 2.95f, yellow, false, truckDark, WHEEL_R);
+            GeoBuilder glass = new GeoBuilder(), inside = new GeoBuilder();
+            Cab(b, glass, inside, lamps, fo, -1.25f, width, 0.82f, 2.95f, yellow, false, truckDark, WHEEL_R, out var seat);
             // the chassis, the hopper on its subframe, the salt heaped in it under a mesh cover's bars
             b.Box(wb + F(spec.rearOverhang) + 0.4f, 0.3f, 1.05f, (rear + fo) / 2 - 0.2f, 0.62f, 0, truckDark);
             float hx0 = -1.45f, hx1 = rear + 0.25f, hl = hx0 - hx1, hc = (hx0 + hx1) / 2;
@@ -80,12 +81,18 @@ namespace WareFlow.Game
             parts.Add(new CombineInstance { mesh = night ? on : off, transform = toFront });
             foreach (var w in wheels)
                 parts.Add(new CombineInstance { mesh = Wheel(w, w.z >= 0 ? 1 : -1, 1), transform = toFront * Matrix4x4.Translate(new Vector3(w.x, w.r, -w.z)) });
-            var mesh = new Mesh { name = $"gritter {key}", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.CombineMeshes(parts.ToArray(), true, true);
-            mesh.RecalculateBounds();
-            DropMesh(body);
-            DropMesh(on);
-            DropMesh(off);
+            // (real-world pass 8: its cab's inside with the council's driver at the wheel, and its glass, as submeshes of their own)
+            var opaque = Merged(parts, "gritter opaque");
+            var insideMesh = inside.Build("gritter inside", true);
+            var glassMesh = glass.Build("gritter glass");
+            var ins = Merged(new List<CombineInstance>
+            {
+                new CombineInstance { mesh = insideMesh, transform = toFront },
+                DriverAt(toFront, new Vector3(seat.x, seat.y, -seat.z), 5, false),
+            }, "gritter inside and driver");
+            var gl = Merged(new List<CombineInstance> { new CombineInstance { mesh = glassMesh, transform = toFront } }, "gritter glass placed");
+            var mesh = Submeshes($"gritter {key}", opaque, ins, gl);
+            foreach (var m in new[] { body, on, off, opaque, insideMesh, glassMesh, ins, gl }) DropMesh(m);
             return gritterCache[key] = mesh;
         }
 

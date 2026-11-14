@@ -339,6 +339,8 @@ namespace WareFlow.Game
             var sg = MakeSignals(v.body, v.trailer, t.kind);
             signalViews[t.id] = sg;
             v.lamps = ShellWithLamps(sg.sprung, m.body, m.bodyLit);
+            // the cab's glass, its inside and the driver at the wheel (real-world pass 8: WorldCabs)
+            AddCab(t, sg.sprung, m);
             AddWheels(v.body, m.wheels, v.wheels);
             v.beam = Beam(sg.sprung, TruckBeam(t.kind));
             var spec = Sim.Config.Vehicles.TRUCK_SPECS[t.kind];
@@ -407,6 +409,7 @@ namespace WareFlow.Game
                 v.root.SetParent(dynamicRoot, false);
                 v.body = v.root;
                 v.lamps = ShellWithLamps(v.root, m.body, m.bodyLit);
+                AddTractorCab(v.root, m);
                 AddWheels(v.root, m.wheels, v.wheels);
                 v.beam = Beam(v.root, TractorBeam());
                 v.shades.Add(GroundShade(TRACTOR_LEN, (float)YardSystem.TRACTOR.width));
