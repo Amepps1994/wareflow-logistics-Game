@@ -160,6 +160,8 @@ namespace WareFlow.Game
             foreach (var p in personViews.Values) Feet(p.root);
             foreach (var d in drivers.Values) Feet(d.person.root);
             foreach (var w in walkers) Feet(w.pv.root);
+            // (the office's visitors on their way in and out: WorldOffice8)
+            foreach (var v in visitorViews.Values) Feet(v.root);
             // (whatever has gone forgets where it was)
             trackGone.Clear();
             foreach (var k in trackLast.Keys) if (!trackSeen.Contains(k)) trackGone.Add(k);
