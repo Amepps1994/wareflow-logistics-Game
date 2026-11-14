@@ -54,7 +54,12 @@ namespace WareFlow.Sim.Config
         /// </summary>
         public double? express;
         public double? stock;
-    }
+        /// <summary>
+        /// Round 8 (Systems/ChallengeFeatures8): spot work switched on from the start, and the share of the general rack
+        /// positions full of the running clients' stock at the start (null: as the site opens).
+        /// </summary>
+        public bool spot;
+        public double? fill;    }
 
     /// <summary>
     /// Challenges (round 3, new game elements): short careers that start in a set situation, with three stars to earn
@@ -68,7 +73,8 @@ namespace WareFlow.Sim.Config
     /// scored on the grade its audit earns, on the first day of peak season. Round 7's four the same way: the two for
     /// the national stage (seeds 20481, 7, 99 and 1; briefs/progression-7/README.md), and the two for round 7's
     /// gameplay choices, with a third player that also makes them (`--player=grow7`): three stars there ask for more
-    /// than the career check's player alone reached, which that player reaches with them (briefs/gameplay-7/README.md).
+    /// than the career check's player alone reached, which that player reaches with them (briefs/gameplay-7/README.md). Round 8's
+    /// two the same way, the third player making round 8's choices (`--player=grow8`; briefs/gameplay-8/README.md).
     /// </summary>
     public static class Challenges
     {
@@ -172,7 +178,21 @@ namespace WareFlow.Sim.Config
                 briefing = "A market leader at last: flagship clients send artics by the dozen and expect nine loads in ten on time. Two more forklifts have come for it. Move as many shipments on time as three days allow without losing a flagship client.",
                 measure = ChallengeMeasure.onTime, stars = new double[] { 90, 170, 210 }, unlock = 17,
             },
-        };
+            // round 8, the gameplay feature enhancements (Config/Gameplay8; 19 and 21)
+            new ChallengeDef
+            {
+                id = "spot-market", title = "Spot market", site = "southfield", day = 2, cash = 8000, reputation = 70, level = 1, days = 3, spot = true,
+                blurb = "Two clients and spare room: sell it as spot work.",
+                briefing = "Southfield has two clients and doors and racks to spare, and the phones are ringing with one-off work: urgent orders, loads in and out the same day, stock to keep for a day or two. Spot work is on. Take the jobs the site can do well, mind the night work that pays more, and make the most of it: the stars go on the operating profit in three days.",
+                measure = ChallengeMeasure.profit, stars = new double[] { 2000, 5000, 10000 }, unlock = 19,
+            },
+            new ChallengeDef
+            {
+                id = "full-house", title = "Full house", site = "riverside", day = 3, cash = 25000, reputation = 76, level = 2, days = 3, fill = 0.95,
+                blurb = "The racks are full and the deliveries keep coming.",
+                briefing = "Riverside Hub's clients have stocked up for a promotion: the racks are all but full, and the deliveries keep coming. Make room before the yard backs up: send the slow movers to the overflow store and call them back when the orders want them. The stars go on the shipments out on time in three days.",
+                measure = ChallengeMeasure.onTime, stars = new double[] { 120, 300, 350 }, unlock = 21,
+            },        };
 
         static readonly Dictionary<string, ChallengeDef> BY_ID = Index();
 

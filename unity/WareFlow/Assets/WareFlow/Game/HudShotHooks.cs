@@ -55,6 +55,10 @@ namespace WareFlow.Game
                     // gameplay feature enhancements, round 7 (HudGameplay7Shot.ShotGameplay7): "g7:atrisk", "g7:agree", "g7:express", ...
                     ShotGameplay7(arg);
                     return true;
+                case "g8":
+                    // gameplay feature enhancements, round 8 (HudGameplay8Shot.ShotGameplay8): "g8:offer:through", "g8:take", "g8:fill:0.93", ...
+                    ShotGameplay8(arg);
+                    return true;
                 case "account":
                     if (arg == "off") CloseAccount();
                     else OpenAccount(arg == "editor" ? AccountView.editor : AccountView.menu);

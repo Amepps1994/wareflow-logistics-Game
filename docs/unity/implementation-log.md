@@ -916,3 +916,36 @@ chapter's goal ids (`nation-*`) and the five new achievement ids stay in the sav
 saved again by 2.7 loses what 2.7 does not know: back on 2.8 the board starts its record afresh with the month in hand,
 the chapter reopens with what it met counted (its paid goals stay paid), and past level 10 the stars are paid again,
 so a career past level 10 should not make the round trip.
+
+## 19. Round 8: gameplay feature enhancements (2026-11-14)
+
+On branch `claude/project-thread-7pkhfv` in `.worktrees\gameplay-8`, off main `8f8144c` (2.7.0): spot work and the
+overflow store. Report and pictures in [briefs/gameplay-8/README.md](../../briefs/gameplay-8/README.md).
+
+### 19.1 How the work was done
+
+1. Read the backlog and the earlier rounds' reports so nothing already built was built again (rush cards, slow stock,
+   collections, off-peak deliveries, dock appointments, reorder levels and back orders exist), and kept to this lane:
+   no staff, office, progression, world or rendering code.
+2. Each feature is the player's choice and off as built; its save fields are optional; offers are hashed from the
+   site's seed and the slot, and the trucks and pallets the features book leave the game's random stream as it was
+   (saved and restored around the booking, their details hashed), so a career that never uses them, the recordings and
+   the peaks suite play as before.
+3. Tests in `unity/Sim/WareFlow.Sim.Tests/Gameplay8/`, the Game code compiled against Unity 6000.6.8f1 with the
+   compile-only check after every change, HudShot pictures (`g8:` steps), then the gates and seventeen old careers.
+4. The two challenges' targets from `wareflow-sim challenge --player=all` (idle, grow, grow7 and grow8).
+
+### 19.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Spot work | `Sim/Config/Gameplay8.cs` SPOT, `Sim/Model/Gameplay8.cs` (GameState.spot, Shipment.spot), `Sim/Systems/SpotWork.cs`; `ContractSystem.CollectLeftovers` (a running job's product is kept); `Sim/UiModel/Gameplay8Views.cs`; `Game/HudGameplay8.cs` (Contracts tab, shipment panel line), `HudPanel` (the tab's count); `Gameplay8/SpotWorkTests`, `SpotPlayTests` | VERIFIED (tests, play-outs, pictures) |
+| The overflow store | OVERFLOW, GameState.overflow, Shipment.overflow, `Sim/Systems/OverflowStore.cs`; `ShipmentSystem.DeliverInbound`/`DeliverCollection` (one branch each), `ContractSystem.CollectLeftovers` (no client's collection); Stock tab section; `Gameplay8/OverflowStoreTests` | VERIFIED (tests, pictures) |
+| Challenges | `Sim/Config/Challenges.cs` (ChallengeDef spot, fill; two appended, unlock 19 and 21), `Sim/Systems/ChallengeFeatures8.cs`, `ChallengeSystem.Create` (one line); `Tools/Lib/Round8Player.cs`, `Tools/Commands/Challenge.cs` (`--player=grow8`); `Gameplay8/Challenge8Tests` | VERIFIED (tests, play-outs) |
+| Handbook and advisor | `Sim/UiModel/Handbook.cs` (page "spot"), `Sim/UiModel/Advisor.cs` (tips "spot", "overflow") | VERIFIED (tests, pictures) |
+| Pictures | `Game/HudGameplay8Shot.cs` (HudShot `g8:` steps), `HudShotHooks.cs` | VERIFIED |
+
+### 19.3 Validation
+
+See the brief's Checks: the round 8 tests and the challenge, Handbook and advisor tests 53/53; acceptance 19/19;
+seventeen old careers 24 game hours plain and with round 8 used, ALL OK; full suite 1,444 passed, 0 failed, 25 skipped of 1,469 (nothing re-recorded); peaks gates pass with all 36 runs equal to `baseline-hub.json`.

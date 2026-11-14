@@ -133,6 +133,9 @@ namespace WareFlow.Game
             foreach (var o in v.offers) OfferCardView(ob, o);
             if (v.offers.Count > 0) Hint(ob, $"{(renewals > 0 ? "A renewal keeps a client on for another term, on its new terms. " : "")}{v.payNote}. {v.reach}.");
 
+            // round 8 (HudGameplay8): one-off jobs to take or leave
+            SpotSection(c, s);
+
             var ab = Ui.Section(c, "Clients", v.active.Count > 0 ? $"{v.dailyTotal} a day" : null);
             if (v.active.Count > 0)
                 Hint(ab, $"{Bold("Off-peak deliveries:")} {offPeak.summary}").tooltip = "Off-peak deliveries: a client delivers outside the rush for 5% less a pallet, from the next midnight";
