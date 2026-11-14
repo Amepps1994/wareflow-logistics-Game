@@ -100,13 +100,13 @@ namespace WareFlow.Sim.UiModel
                     if (BoardSystem.ReadsDays(t.kind)) f ??= BoardSystem.Figures(states, m.fromDay, m.toDay);
                     double value = BoardSystem.Value(states, p, m, t, f);
                     double share = t.met ? 1
-                        : t.kind == BoardKind.safety ? (value <= 0 ? 1 : 0)
+                        : t.kind == BoardKind.safety ? (value <= t.target ? 1 : 0)
                         : t.kind == BoardKind.clean ? (value <= t.target ? Math.Min(1, f.shipments / Math.Max(1.0, t.min ?? 1)) : 0)
                         : t.kind == BoardKind.onTime ? Math.Min(1, f.shipments / Math.Max(1.0, t.min ?? 1)) * (value >= t.target ? 1 : value / Math.Max(0.01, t.target))
                         : t.target > 0 ? Math.Max(0, Math.Min(1, value / t.target)) : 0;
                     // only an accident settles a target before the month is out: on time and clean books may still come right
                     var state = t.met ? BoardTargetState.met
-                        : t.kind == BoardKind.safety && value > 0 ? BoardTargetState.missed
+                        : t.kind == BoardKind.safety && value > t.target ? BoardTargetState.missed
                         : Board.AtMonthEnd(t.kind) ? BoardTargetState.atMonthEnd : BoardTargetState.active;
                     v.rows.Add(new BoardTargetRow
                     {

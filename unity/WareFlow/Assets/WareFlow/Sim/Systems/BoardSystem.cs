@@ -83,6 +83,17 @@ namespace WareFlow.Sim.Systems
             return n;
         }
 
+        /// <summary>Days with an accident from day `from` to day `to`, every site together (the sites keep their last few: a board month without a closed month before it counts them).</summary>
+        public static int AccidentsIn(IList<GameState> states, int from, int to)
+        {
+            int n = 0;
+            foreach (var s in states)
+                if (s.safety?.accidentDays != null)
+                    foreach (var d in s.safety.accidentDays)
+                        if (d >= from && d <= to) n++;
+            return n;
+        }
+
         /// <summary>Clients the player has signed since this sim time, at any site (renewals and the opening clients do not count).</summary>
         public static int SignedSince(IList<GameState> states, double at)
         {
@@ -149,7 +160,7 @@ namespace WareFlow.Sim.Systems
         /// from before the board: its count targets are then cut to the share of the month left). Each is sized from the
         /// month before; each pays the same cash and XP, and all three the board's bonus of as much again.
         /// </summary>
-        public static BoardMonth MakeMonth(IList<GameState> states, Progress p, int month, double now, int seed)
+        public static BoardMonth MakeMonth(IList<GameState> states, Progress p, int month, double now, int seed, int? lastAccidents = null)
         {
             var lead = states[0];
             int from = League.FirstDay(month), to = League.LastDay(month);
@@ -177,7 +188,7 @@ namespace WareFlow.Sim.Systems
                         t.target = Math.Max(5, RoundTo(Math.Max(Board.MIN_SHIPMENTS, last.shipments * Board.GROW) * left, 5));
                         break;
                     case BoardKind.profit:
-                        double net = last.net > 0 ? last.net * Board.GROW : Math.Max(Board.PROFIT_FLOOR, last.revenue * Board.PROFIT_RECOVERY_SHARE);
+                        double net = last.net > 0 ? last.net * Board.GROW : Board.PROFIT_FLOOR;
                         t.target = Math.Max(500, RoundTo(net * left, 500));
                         break;
                     case BoardKind.xp:
@@ -192,11 +203,11 @@ namespace WareFlow.Sim.Systems
                         t.target = Math.Min(Board.REPUTATION_CAP, Math.Floor(lead.reputation) + Board.REPUTATION_STEP);
                         break;
                     case BoardKind.clean:
-                        t.target = Board.CLEAN_SHARE;
+                        t.target = last.revenue > 0 ? Math.Max(Board.CLEAN_MIN, Math.Min(Board.CLEAN_MAX, JsMath.Round(last.penalties / last.revenue * Board.CLEAN_CUT * 200) / 200)) : Board.CLEAN_SHARE;
                         t.min = min;
                         break;
                     case BoardKind.safety:
-                        t.target = 0;
+                        t.target = Math.Floor((lastAccidents ?? AccidentsIn(states, League.FirstDay(month - 1), League.LastDay(month - 1))) * Board.SAFETY_CUT * left);
                         break;
                     case BoardKind.sign:
                         t.target = p.level >= Board.TWO_CLIENTS_LEVEL && !late ? 2 : 1;
@@ -255,7 +266,7 @@ namespace WareFlow.Sim.Systems
         {
             switch (t.kind)
             {
-                case BoardKind.safety: return value <= 0;
+                case BoardKind.safety: return value <= t.target + 1e-9;
                 case BoardKind.clean: return f != null && f.shipments >= (t.min ?? 0) && value <= t.target + 1e-9;
                 case BoardKind.onTime: return f != null && f.shipments >= (t.min ?? 0) && value >= t.target - 1e-9;
             }
@@ -309,8 +320,8 @@ namespace WareFlow.Sim.Systems
                 case BoardKind.profit: return $"{Format.FmtMoney(value, false, true)} / {Format.FmtMoney(t.target, false, true)}";
                 case BoardKind.onTime:
                 case BoardKind.clean:
-                    return $"{Js.S(Math.Floor(value * 1000) / 10)}% / {Js.S(JsMath.Round(t.target * 100))}%";
-                case BoardKind.safety: return value <= 0 ? "No accident so far" : $"{Js.S(value)} accident{(value == 1 ? "" : "s")}";
+                    return $"{Js.S(Math.Floor(value * 1000) / 10)}% / {Js.S(JsMath.Round(t.target * 1000) / 10)}%";
+                case BoardKind.safety: return value <= 0 ? "No accident so far" : $"{Js.S(value)} accident{(value == 1 ? "" : "s")}{(t.target > 0 ? $", {Js.S(t.target)} at most" : "")}";
             }
             return $"{Format.FmtInt(Math.Max(0, value))} / {Format.FmtInt(t.target)}";
         }

@@ -74,7 +74,7 @@ namespace WareFlow.Sim.Tests.Progression8
             Assert.Equal(1, s.notifications.Count(x => x.title.EndsWith("the board's targets", System.StringComparison.Ordinal)));
         }
 
-        [Fact(DisplayName = "targets are sized from the month before: a tenth more shipments, profit and XP, on time two points up")]
+        [Fact(DisplayName = "targets are sized from the month before: 5% more shipments, profit and XP, on time two points up, penalties and accidents cut")]
         public void Sizing()
         {
             var n = Career(8, shipmentsADay: 30, revenueADay: 20000, xpADay: 4000);
@@ -91,9 +91,11 @@ namespace WareFlow.Sim.Tests.Progression8
                 {
                     switch (t.kind)
                     {
-                        case BoardKind.shipments: Assert.Equal(230, t.target); break; // 210 x 1.1 = 231, to the nearest 5
-                        case BoardKind.xp: Assert.Equal(30800, t.target); break;
-                        case BoardKind.profit: Assert.Equal(krounded(last.net * 1.1), t.target); break;
+                        case BoardKind.shipments: Assert.Equal(220, t.target); break; // 210 x 1.05 = 220.5, to the nearest 5
+                        case BoardKind.xp: Assert.Equal(29400, t.target); break;
+                        case BoardKind.profit: Assert.Equal(krounded(last.net * 1.05), t.target); break;
+                        case BoardKind.clean: Assert.Equal(0.02, t.target, 6); break; // 2% last month, cut a fifth, never under 2%
+                        case BoardKind.safety: Assert.Equal(0, t.target); break; // no accident last month: none
                         case BoardKind.onTime: Assert.Equal(0.92, t.target, 6); Assert.Equal(126, t.min); break; // 90% last month
                         case BoardKind.reputation: Assert.Equal(System.Math.Min(99, System.Math.Floor(n.Active.state.reputation) + 3), t.target); break;
                         case BoardKind.sign: Assert.Equal(1, t.target); break; // two from level 4

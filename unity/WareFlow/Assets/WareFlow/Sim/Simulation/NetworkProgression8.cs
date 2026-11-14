@@ -43,6 +43,7 @@ namespace WareFlow.Sim
             var m = b?.current;
             int month = League.MonthOf(lead.day);
             BoardResult closed = null;
+            int? lastAccidents = null;
             if (m != null)
             {
                 m.repBest = Math.Max(m.repBest, lead.reputation);
@@ -58,12 +59,13 @@ namespace WareFlow.Sim
                 var values = new List<double>();
                 foreach (var t in m.targets) values.Add(BoardSystem.Value(states, progress, m, t, figures));
                 closed = BoardSystem.Close(b, m, paid, values);
+                lastAccidents = Math.Max(0, BoardSystem.Accidents(states) - m.accidentsAt);
             }
             if (month < Board.FIRST_MONTH) return;
             // a month already judged is not set again
             if (b != null && b.history.Count > 0 && b.history[b.history.Count - 1].month >= month) return;
             b = progress.board ??= new BoardState();
-            m = BoardSystem.MakeMonth(States, progress, month, lead.time, CareerSeed);
+            m = BoardSystem.MakeMonth(States, progress, month, lead.time, CareerSeed, lastAccidents);
             b.current = m;
             var ctx = LeadContext();
             var titles = new List<string>();
