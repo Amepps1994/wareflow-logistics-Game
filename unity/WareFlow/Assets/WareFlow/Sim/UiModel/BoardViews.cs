@@ -139,7 +139,8 @@ namespace WareFlow.Sim.UiModel
             v.best = b.best;
             v.paid = b.paid;
             if (b.months > 0)
-                v.recordLine = $"{b.good} good month{(b.good == 1 ? "" : "s")} of {b.months}{(b.run > 1 ? $" · {b.run} in a row" : "")}{(b.best > 1 ? $" (best {b.best})" : "")} · {Format.FmtMoney(b.paid)} and {Format.FmtInt(b.xpPaid)} XP from the board so far";
+                v.recordLine = (b.good == 0 ? $"{b.months} month{(b.months == 1 ? "" : "s")} judged, none with all three met yet" : $"{b.good} good month{(b.good == 1 ? "" : "s")} of {b.months}{(b.run > 1 ? $", {b.run} in a row" : "")}{(b.best > 1 && b.best > b.run ? $" (best run {b.best})" : "")}")
+                    + $" · {Format.FmtMoney(b.paid)} and {Format.FmtInt(b.xpPaid)} XP from the board so far";
             return v;
         }
     }

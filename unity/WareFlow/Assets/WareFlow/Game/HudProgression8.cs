@@ -190,11 +190,16 @@ namespace WareFlow.Game
             switch (step)
             {
                 case "month":
-                    s.time = Board.DayStart(n) + Balance.DAY_SIM_SECONDS * 9 / 24;
+                {
+                    // "p8:month:15[:hour[:xp a day]]": the hour (9 unless given) and the XP of each day added (4,000 unless given)
+                    double hour = a.Length > 2 && double.TryParse(a[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hh) ? hh : 9;
+                    double per = a.Length > 3 && double.TryParse(a[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var xx) ? xx : 4000;
+                    s.time = Board.DayStart(n) + Balance.DAY_SIM_SECONDS * hour / 24;
                     s.day = n;
+                    int ships = (int)Math.Round(per / 133);
                     for (int d = 1; d < n; d++)
                         if (!s.economy.days.Exists(r => r.day == d))
-                            s.economy.days.Add(new DayRecord { day = d, shipments = 30, late = 2, revenue = 20000, costs = 12500, penalties = 300, xp = 4000 });
+                            s.economy.days.Add(new DayRecord { day = d, shipments = ships, late = 2, revenue = ships * 667, costs = ships * 417, penalties = 300, xp = per });
                     s.economy.days.Sort((p, q) => p.day.CompareTo(q.day));
                     while (s.economy.days.Count > 14) s.economy.days.RemoveAt(0);
                     s.metrics.completedToday = 0;
@@ -202,7 +207,17 @@ namespace WareFlow.Game
                     s.metrics.xpToday = 0;
                     net.progress.daily = Daily.MakeDailyTarget(net.States, n, 15, 0, 0);
                     net.Spread(s);
-                    what = $"day {n}, {League.MonthName(League.MonthOf(n))}";
+                    what = $"day {n} {hour}:00, {League.MonthName(League.MonthOf(n))}";
+                    break;
+                }
+                case "clock":
+                    s.time = Board.DayStart(s.day) + Balance.DAY_SIM_SECONDS * n / 24;
+                    what = $"day {s.day} {n}:00";
+                    break;
+                case "rep":
+                    s.reputation = n;
+                    net.Spread(s);
+                    what = $"reputation {n}";
                     break;
                 case "board":
                     net.CheckBoard();
@@ -213,7 +228,7 @@ namespace WareFlow.Game
                     s.metrics.completedToday += n;
                     s.metrics.lateToday += Math.Min(2, n);
                     s.metrics.xpToday = (s.metrics.xpToday ?? 0) + n * 120;
-                    s.economy.revenueToday += n * 700;
+                    s.economy.revenueToday += n * 667;
                     what = $"{n} shipments today";
                     break;
                 case "accident":
