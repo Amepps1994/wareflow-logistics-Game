@@ -567,6 +567,8 @@ namespace WareFlow.Game
                     z = (float)(m.prevZ + (m.z - m.prevZ) * alpha);
                     h = (float)(m.prevHeading + MathUtil.WrapAngle(m.heading - m.prevHeading) * alpha);
                     y = m.indoor ? (float)FLOOR_Y : OfficeDesks.InOfficeBlock(new Vec2(m.x, m.z)) ? (float)OfficeDesks.OFFICE_BLOCK.floorY : 0.02f;
+                    // at a start-of-shift briefing the crew turns to its lead at the board (round 8: WorldOffice8)
+                    h = BriefingFacing(s, L, m, x, z, h);
                 }
                 seen.Add(m.id);
                 bool deskMesh = desk || officeClothes;
@@ -604,7 +606,7 @@ namespace WareFlow.Game
                 float phase = (float)(officeStepping != null ? officeStride : m.stride) * 4.2f;
                 float sw = Mathf.Sin(phase) * stride;
                 // at their post: posed from their work, turned to face the pallet they scan (never while walking or sitting)
-                var work = seated || stepping ? null : WorkPoseOf(s, m);
+                var work = seated || stepping ? null : WorkPoseOf(s, m) ?? BriefingPose(s, m);
                 float turn = work != null ? TurnTowards(h, x, z, work.Value.face) : 0;
                 // the pelvis is highest over a straight stance leg and dips as both feet touch
                 float bob = walking ? (0.012f - 0.03f * sw * sw) * v.scale * stride : 0;

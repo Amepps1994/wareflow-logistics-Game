@@ -569,6 +569,8 @@ namespace WareFlow.Game
             Roster(c, v);
             // round 7: each shift's lead (HudOffice7)
             LeadsSection(c, s);
+            // round 8: who is away, booked off or leaving, and the Experts wearing down (HudOffice8)
+            AbsenceSection(c, s);
             // a career that keeps the real books: posts being recruited for, resignations, agency cover (HudFinance)
             RecruitmentSection(c, s);
             PaySection(c, s);

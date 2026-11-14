@@ -214,6 +214,8 @@ namespace WareFlow.Game
             SyncReal7(s, L);
             // drivers at the wheel, the air lines between tractor and trailer (real-world pass 8)
             SyncReal8(s, L);
+            // the briefing board and the office's visitors (office round 8: WorldOffice8)
+            SyncOffice8(s, L, alpha);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             PoseDockGear(s, alpha);
             UpdateWear();

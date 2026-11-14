@@ -233,8 +233,8 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// The same for one person: longer with a health and safety advisor in the office and, for the floor, while their
-        /// shift's lead is on site (round 7; exactly NearMissCooldown(s) with neither).
+        /// shift's lead is on site (round 7), more so on a briefed shift (round 8; exactly NearMissCooldown(s) with none of them).
         /// </summary>
-        public static double NearMissCooldown(GameState s, StaffMember m) => NearMissCooldown(s) * OfficeEffects.Of(s).nearMissCooldown * LeadSystem.NearMissFactor(s, m);
+        public static double NearMissCooldown(GameState s, StaffMember m) => NearMissCooldown(s) * OfficeEffects.Of(s).nearMissCooldown * LeadSystem.NearMissFactor(s, m) * BriefingSystem.NearMissFactor(s, m);
     }
 }

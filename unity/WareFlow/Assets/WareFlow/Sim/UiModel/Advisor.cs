@@ -37,6 +37,8 @@ namespace WareFlow.Sim.UiModel
             "spot", "overflow",
             // round 7, the office and the staff
             "shift-lead", "people-office",
+            // round 8, the office and the staff
+            "briefings",
         };
 
         /// <summary>The first tip not yet seen whose moment has come at the site on screen, or null.</summary>
@@ -161,6 +163,14 @@ namespace WareFlow.Sim.UiModel
                     var fx = OfficeEffects.Of(s);
                     if (!force && (s.upgrades.Get(UpgradeId.siteOffice) < 3 || fx.staffed[OfficeRole.hr] > 0 || fx.staffed[OfficeRole.safety] > 0)) return null;
                     return Tip(id, "The people office", "With both floors of the office block, the people office has desks for an HR advisor (fewer sick calls and resignations, posts filled sooner, calmer Experts) and a health and safety advisor (fewer near misses and accidents). Fill them from the Staff tab → Site office.", "people", "staff");
+                }
+                case "briefings":
+                {
+                    // round 8: a shift has a lead, and briefings are off
+                    bool led = false;
+                    if (s.staff != null) foreach (var sh in Staff.SHIFT_IDS) if (LeadSystem.LeadOf(s, sh) != null) led = true;
+                    if (!force && (!led || BriefingSystem.On(s))) return null;
+                    return Tip(id, "Start-of-shift briefings", $"Your shift leads can brief their crews before each shift (Staff tab → Shift leads): {Js.S(Briefings.BRIEFING.minutes)} minutes at the board in the break area, paid, and the crew then works {Js.S(JsMath.Round((Briefings.BRIEFING.pace - 1) * 100))}% faster and keeps to the walkways while its lead is at work.", "people", "staff");
                 }
             }
             return null;
