@@ -250,10 +250,10 @@ namespace WareFlow.Sim.Systems
             if (sh.status == ShipmentStatus.delivered) return;
             sh.status = ShipmentStatus.delivered;
             sh.steps.delivered = s.time;
-            // round 8: pallets back from the overflow store: no pay, no record (Overflow)
+            // round 8: pallets back from the overflow store: no pay, no record (OverflowStore)
             if (sh.overflow != null)
             {
-                Overflow.Unloaded(ctx, sh);
+                OverflowStore.Unloaded(ctx, sh);
                 return;
             }
             double fraction = sh.totalPallets != 0 ? (double)sh.picked / sh.totalPallets : 1;
@@ -357,10 +357,10 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         static void DeliverCollection(SimContext ctx, Shipment sh)
         {
-            // round 8: a trip to the overflow store: its pallets are there now (Overflow)
+            // round 8: a trip to the overflow store: its pallets are there now (OverflowStore)
             if (sh.overflow != null)
             {
-                Overflow.Delivered(ctx, sh);
+                OverflowStore.Delivered(ctx, sh);
                 return;
             }
             sh.late = false;

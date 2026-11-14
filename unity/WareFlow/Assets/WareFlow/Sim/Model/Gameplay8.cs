@@ -13,7 +13,7 @@ namespace WareFlow.Sim
         /// <summary>The site's spot work: on or off, the offers open and the jobs taken (Systems/SpotWork); missing until it is first switched on.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public SpotBook spot;
 
-        /// <summary>The site's pallets in the overflow store and what the store has cost (Systems/Overflow); missing until the first send.</summary>
+        /// <summary>The site's pallets in the overflow store and what the store has cost (Systems/OverflowStore); missing until the first send.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public OverflowBook overflow;
     }
 
@@ -22,7 +22,7 @@ namespace WareFlow.Sim
         /// <summary>The spot job a shipment carries (Systems/SpotWork); missing on every other shipment.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string spot;
 
-        /// <summary>A trip to or from the overflow store (Systems/Overflow); missing on every other shipment.</summary>
+        /// <summary>A trip to or from the overflow store (Systems/OverflowStore); missing on every other shipment.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public OverflowTrip? overflow;
     }
 

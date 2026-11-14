@@ -419,9 +419,10 @@ namespace WareFlow.Sim.Systems
         // -------------------------------------------------------------------------------------------------------------
 
         /// <summary>Why an offer could not be taken now; null when it could.</summary>
-        public static string Refusal(SimContext ctx, SpotOffer o)
+        public static string Refusal(SimContext ctx, SpotOffer o) => Refusal(ctx.s, ctx.L, o);
+
+        public static string Refusal(GameState s, SiteLayout L, SpotOffer o)
         {
-            var s = ctx.s;
             if (o == null) return "That offer has gone.";
             if (s.time >= o.closesAt) return "That offer has closed.";
             switch (o.kind)
@@ -430,7 +431,7 @@ namespace WareFlow.Sim.Systems
                 {
                     var c = s.contracts.active[o.contractId];
                     if (c == null || c.status != ContractStatus.active) return $"{o.customer} is no longer a client here.";
-                    var inv = Helpers.ComputeInventory(s, ctx.L);
+                    var inv = Helpers.ComputeInventory(s, L);
                     int free = Free(inv, o.sku);
                     if (free < o.pallets) return $"Only {Format.Plural(free, "pallet")} of {Products.Product(o.sku).name} free now.";
                     return null;
@@ -440,7 +441,7 @@ namespace WareFlow.Sim.Systems
                     var sh = s.shipments[o.shipmentId];
                     string why = AddOnRefusal(s, sh, o.pallets);
                     if (why != null) return why;
-                    var inv = Helpers.ComputeInventory(s, ctx.L);
+                    var inv = Helpers.ComputeInventory(s, L);
                     int free = Free(inv, o.sku);
                     if (free < o.pallets) return $"Only {Format.Plural(free, "pallet")} of {Products.Product(o.sku).name} free now.";
                     return null;
@@ -448,7 +449,7 @@ namespace WareFlow.Sim.Systems
                 default:
                 {
                     if (s.activeSkus.Contains(o.sku)) return $"A client here keeps {Products.Product(o.sku).name} now.";
-                    int room = Room(s, ctx.L, o.sku) - SPOT.roomMargin;
+                    int room = Room(s, L, o.sku) - SPOT.roomMargin;
                     if (room < o.pallets) return $"The racks have room for {Format.Plural(Math.Max(0, room), "more pallet")} of {Products.Product(o.sku).name}, not {o.pallets}.";
                     return null;
                 }

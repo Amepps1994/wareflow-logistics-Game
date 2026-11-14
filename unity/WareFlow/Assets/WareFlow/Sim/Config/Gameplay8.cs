@@ -78,7 +78,7 @@ namespace WareFlow.Sim.Config
     }
 
     /// <summary>
-    /// The overflow store (Systems/Overflow), the Stock tab's choice. When the racks fill, warehouses send slow stock to a
+    /// The overflow store (Systems/OverflowStore), the Stock tab's choice. When the racks fill, warehouses send slow stock to a
     /// nearby third-party store for a while and call it back when it is wanted: the room it frees lets deliveries unload
     /// instead of queueing in the yard. A trip either way costs a haulage fee and so much a pallet, every pallet there pays
     /// rent each night, and a pallet called back takes a while to come. With the automatic call-back on, a product an order

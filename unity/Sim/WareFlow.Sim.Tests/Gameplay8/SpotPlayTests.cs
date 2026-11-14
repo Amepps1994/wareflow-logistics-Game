@@ -41,7 +41,7 @@ namespace WareFlow.Sim.Tests.Gameplay8
                 if (i % 360 == 100 && sent < 3)
                 {
                     var L = h.L();
-                    var best = h.s.activeSkus.Where(Overflow.Storable).OrderByDescending(k => Overflow.FreeInRacks(h.s, L, k)).FirstOrDefault();
+                    var best = h.s.activeSkus.Where(OverflowStore.Storable).OrderByDescending(k => OverflowStore.FreeInRacks(h.s, L, k)).FirstOrDefault();
                     if (best != null && h.cmd.SendToOverflow(best, 4).ok) sent++;
                 }
                 var bad = Invariants.CheckInvariants(h.s);
@@ -49,7 +49,7 @@ namespace WareFlow.Sim.Tests.Gameplay8
             }
             var b = h.s.spot;
             output.WriteLine($"{start} seed {seed}: taken {b.taken}, done {b.done}, missed {b.missed}, earned {b.earned}; kinds {string.Join(",", b.jobs.GroupBy(j => j.kind).Select(g => $"{g.Key}:{g.Count()}"))}");
-            output.WriteLine($"overflow: sent {sent}, held {Overflow.HeldTotal(h.s)}, fees {h.s.overflow?.fees}; cash {h.s.economy.cash}, rep {h.s.reputation}");
+            output.WriteLine($"overflow: sent {sent}, held {OverflowStore.HeldTotal(h.s)}, fees {h.s.overflow?.fees}; cash {h.s.economy.cash}, rep {h.s.reputation}");
             foreach (var j in b.jobs) output.WriteLine($"  {j.id} {j.kind} {j.customer} {j.sku}×{j.pallets} pay {j.pay} earned {j.earned} missed {j.missed}");
             Assert.True(b.taken >= 4);
             Assert.True(b.done >= 2);

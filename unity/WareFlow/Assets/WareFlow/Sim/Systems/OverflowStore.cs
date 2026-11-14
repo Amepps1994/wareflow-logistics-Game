@@ -21,7 +21,7 @@ namespace WareFlow.Sim.Systems
     /// else is bringing it. A product no client here keeps any more goes back to its owner from the store. Nothing here
     /// draws from the game's random stream; a site that never sends a pallet has no book and nothing changes.
     /// </summary>
-    public static class Overflow
+    public static class OverflowStore
     {
         const double MIN = SIM_SECONDS_PER_GAME_MINUTE;
 
@@ -80,14 +80,15 @@ namespace WareFlow.Sim.Systems
         public static double TripFee(int pallets) => OVERFLOW.tripFee + OVERFLOW.perPallet * pallets;
 
         /// <summary>Why `pallets` of a product could not go to the store now; null when they could.</summary>
-        public static string SendRefusal(SimContext ctx, string sku, int pallets)
+        public static string SendRefusal(SimContext ctx, string sku, int pallets) => SendRefusal(ctx.s, ctx.L, sku, pallets);
+
+        public static string SendRefusal(GameState s, SiteLayout L, string sku, int pallets)
         {
-            var s = ctx.s;
             string name = Products.Product(sku).name;
             if (!Storable(sku)) return $"{name} needs racks the store does not have: it takes goods for the general racks only.";
             if (!s.activeSkus.Contains(sku)) return $"No client here keeps {name}.";
             if (pallets < 1) return "Choose how many pallets to send.";
-            int free = FreeInRacks(s, ctx.L, sku);
+            int free = FreeInRacks(s, L, sku);
             if (free < pallets) return $"Only {Format.Plural(free, "pallet")} of {name} free in the racks.";
             if (s.shipments.Some(sh => Sending(sh) && sh.lines.Any(l => l.sku == sku))) return $"A trip of {name} to the store is already booked.";
             int room = OVERFLOW.capacity - HeldTotal(s) - OnTheWay(s);

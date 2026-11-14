@@ -713,7 +713,7 @@ namespace WareFlow.Game
 
             // an icon button's place in the head (primitives .iconBtn): no face, Ink600, an Ink100 face under the pointer
             var track = StyleRp.Ghost("Tracking", () => TrackShipmentOnOverview(id), "Show in shipment tracking (Overview)", Theme.FsCaption);
-            TruckUi.Head(c, "route", inbound ? Tone.info : Tone.accent, sh.collection ? "Collection of stock left behind" : $"{(inbound ? "Inbound" : "Outbound")} shipment · {sh.priority}", $"#{sh.id}", false, sh.customer,
+            TruckUi.Head(c, "route", inbound ? Tone.info : Tone.accent, Gameplay8Views.Heading(sh) ?? (sh.collection ? "Collection of stock left behind" : null) ?? $"{(inbound ? "Inbound" : "Outbound")} shipment · {sh.priority}", $"#{sh.id}", false, sh.customer,
                 Describe.ShipmentStatusText(sh, s), Describe.ShipmentTone(sh, s), track);
             if (v.hold != null) OrderHoldBlock(c, v.hold);
             // round 7: ring the customer for a later time while it is at risk, or what was agreed (HudGameplay7)
@@ -731,6 +731,8 @@ namespace WareFlow.Game
             if (!string.IsNullOrEmpty(clock.due)) TruckUi.Kv(route, "Due at customer", clock.due);
             // round 7: the back order that follows it, or the order it follows (HudGameplay7)
             BackOrderKv(route, s, sh);
+            // round 8: a spot job's or an overflow trip's shipment (HudGameplay8)
+            Gameplay8Kv(route, s, sh);
 
             var products = Ui.Section(c, "Products", Format.Plural(sh.totalPallets, "pallet"));
             // Panel .lines: rows 4 apart, 13 px, the quantity in bold

@@ -35,26 +35,26 @@ namespace WareFlow.Sim.Commands
             return Ok("Turned down.");
         }
 
-        /// <summary>Send free pallets of a product to the overflow store (Systems/Overflow).</summary>
+        /// <summary>Send free pallets of a product to the overflow store (Systems/OverflowStore).</summary>
         public CommandResult SendToOverflow(string sku, int pallets)
         {
-            string why = Overflow.Send(Ctx(), sku, pallets);
+            string why = OverflowStore.Send(Ctx(), sku, pallets);
             if (why != null) return Fail(why);
-            return Ok($"{Format.Plural(pallets, "pallet")} of {Data.Products.Product(sku).name} go to {Config.OVERFLOW.store} ({Format.FmtMoney(Overflow.TripFee(pallets))}).");
+            return Ok($"{Format.Plural(pallets, "pallet")} of {Data.Products.Product(sku).name} go to {Config.OVERFLOW.store} ({Format.FmtMoney(OverflowStore.TripFee(pallets))}).");
         }
 
-        /// <summary>Call pallets of a product back from the overflow store (Systems/Overflow).</summary>
+        /// <summary>Call pallets of a product back from the overflow store (Systems/OverflowStore).</summary>
         public CommandResult RecallFromOverflow(string sku, int pallets)
         {
-            string why = Overflow.Recall(Ctx(), sku, pallets);
+            string why = OverflowStore.Recall(Ctx(), sku, pallets);
             if (why != null) return Fail(why);
-            return Ok($"{Format.Plural(pallets, "pallet")} of {Data.Products.Product(sku).name} come back in about {Format.FmtDuration(Config.OVERFLOW.recallMinutes)} ({Format.FmtMoney(Overflow.TripFee(pallets))}).");
+            return Ok($"{Format.Plural(pallets, "pallet")} of {Data.Products.Product(sku).name} come back in about {Format.FmtDuration(Config.OVERFLOW.recallMinutes)} ({Format.FmtMoney(OverflowStore.TripFee(pallets))}).");
         }
 
-        /// <summary>Have products an order is short of come back from the overflow store by themselves, or not (Systems/Overflow).</summary>
+        /// <summary>Have products an order is short of come back from the overflow store by themselves, or not (Systems/OverflowStore).</summary>
         public CommandResult SetOverflowAuto(bool on)
         {
-            string why = Overflow.SetAuto(S(), on);
+            string why = OverflowStore.SetAuto(S(), on);
             if (why != null) return Fail(why);
             return Ok(on
                 ? "A product an order is short of now comes back from the overflow store by itself."
