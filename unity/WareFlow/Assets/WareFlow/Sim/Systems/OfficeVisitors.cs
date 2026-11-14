@@ -220,12 +220,17 @@ namespace WareFlow.Sim.Systems
             bool hr = interviewer.role == StaffRole.hr;
             var into = hr ? ToHrChair() : ToManagerChair();
             double toChair = (Length(Clean(new List<Vec2>(UpTheCorridor(receptionAisle, into)))) + 1) / OfficeDay.WALK;
-            for (int tries = 0; tries < 6; tries++)
+            // the interview over by `to`: ten starts spread over the window, from a hashed one round, the first that
+            // finds the interviewer at their desk all through it
+            double lead = walkIn + wait * MIN + toChair;
+            double span = to - from - lead - talk * MIN;
+            if (span < 0) return null;
+            int first = (int)(Hash(s.siteId, day, $"candidate:{vac.shift}:{vac.role}") * 10);
+            for (int tries = 0; tries < 10; tries++)
             {
-                double start = from + Hash(s.siteId, day, $"candidate:{vac.shift}:{vac.role}", tries) * Math.Max(0, to - from - 2 * HOUR);
-                double talkFrom = start + walkIn + wait * MIN + toChair;
-                double end = talkFrom + talk * MIN + toChair + walkIn;
-                if (end > to + HOUR || start < from) continue;
+                int slot = (first + tries) % 10;
+                double start = from + span * (slot + 0.5 * Hash(s.siteId, day, $"candidateAt:{vac.shift}:{vac.role}", slot)) / 10;
+                double talkFrom = start + lead;
                 if (!AtDesk(s, interviewer, talkFrom - 2 * MIN, talkFrom + talk * MIN + MIN)) continue;
                 var v = new Visit { id = $"candidate:{day}:{k}", kind = VisitorKind.candidate, start = start };
                 string post = $"{Office.RoleWords(Staff.ROLE_LABEL[vac.role])}{(office ? "" : $" on the {Staff.SHIFT_BY_ID[vac.shift].label.ToLowerInvariant()} shift")}";

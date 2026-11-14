@@ -101,6 +101,15 @@ namespace WareFlow.Game
                                 break;
                             }
                         }
+                        else if (x == "interview")
+                        {
+                            var found = Sim.Systems.OfficeVisitors.At(s, s.time).Find(o => o.kind == Sim.Systems.VisitorKind.candidate && o.atTable);
+                            if (found.id != null)
+                            {
+                                what = $"{Format.ClockString(s.time)}: {found.id} {found.doing}";
+                                break;
+                            }
+                        }
                         else if (System.Enum.TryParse<Sim.Systems.VisitorKind>(x, out var kind))
                         {
                             var found = Sim.Systems.OfficeVisitors.At(s, s.time).Find(o => o.kind == kind && !o.walking);
@@ -117,7 +126,7 @@ namespace WareFlow.Game
                 case "board":
                 {
                     var spot = Sim.Layout.Walkways.BreakSlotAt(Sim.Layout.Site.GetLayout(s), Sim.Config.Briefings.LEAD_SLOT);
-                    Look(spot.x - 1.6, spot.z, (float)Sim.Layout.Site.FLOOR_Y + 1.0f, F(2, 7), F(3, 200), F(4, 38));
+                    Look(spot.x - 1.6, spot.z, (float)Sim.Layout.Site.FLOOR_Y + 1.0f, F(1, 7), F(2, 200), F(3, 38));
                     what = $"board at {spot.x:0.0}, {spot.z:0.0}";
                     break;
                 }
@@ -138,7 +147,8 @@ namespace WareFlow.Game
                     if (crew.Count >= 5)
                     {
                         (crew[0].off, crew[0].offUntil, crew[0].offFrom) = (StaffOff.sick, s.time + 9 * hour, null);
-                        (crew[1].off, crew[1].offFrom, crew[1].offUntil) = (StaffOff.rest, s.time + 15 * hour, s.time + 23 * hour);
+                        double rest = Sim.Systems.MoraleSystem.RestStart(s, crew[1]);
+                        (crew[1].off, crew[1].offFrom, crew[1].offUntil) = (StaffOff.rest, rest, rest + 8 * hour);
                         (crew[2].xp, crew[2].strain) = (Sim.Config.Staff.SKILL.xpFor[2], 2);
                         (crew[3].xp, crew[3].strain) = (Sim.Config.Staff.SKILL.xpFor[2], 1);
                         crew[4].xp = Sim.Config.Staff.SKILL.xpFor[2];
@@ -147,11 +157,25 @@ namespace WareFlow.Game
                     panelDirty = true;
                     break;
                 }
+                case "audit":
+                {
+                    // an announced audit today, 08:00 to 16:00 (the auditor's day), for the pictures
+                    var book = net.progress.accreditation ??= new AccreditationBook();
+                    int day = Format.DayOf(s.time);
+                    double at = Sim.Systems.WarningSystem.TimeAt(day, 8);
+                    book.audits.RemoveAll(au => au.site == s.siteId);
+                    book.audits.Add(new Audit { id = "AU-shot", site = s.siteId, scheme = "iso9001", at = at, until = at + 8 * 60 * Sim.Config.Balance.SIM_SECONDS_PER_GAME_MINUTE, fee = 0, bookedDay = day });
+                    what = $"audit today {Format.ClockString(at)}";
+                    break;
+                }
                 case "vacancy":
                 {
-                    s.staffing.vacancies ??= new System.Collections.Generic.List<Vacancy>();
-                    s.staffing.vacancies.Add(new Vacancy { shift = ShiftId.evening, role = StaffRole.checker, readyAt = s.time + 12 * 60 * Sim.Config.Balance.SIM_SECONDS_PER_GAME_MINUTE });
-                    what = $"{s.staffing.vacancies.Count} vacancies";
+                    // one more dock checker on the evening shift: the real books recruit for the post (BusinessStaff.Recruit)
+                    int n = s.staffing.roster.counts[ShiftId.evening].TryGetValue(FloorRole.checker, out var c) ? c : 0;
+                    what = cmd.SetStaffCount(ShiftId.evening, FloorRole.checker, n + 1).message;
+                    runner.FastForward(minute);
+                    s = net.Active.state;
+                    what += $"; {s.staffing.vacancies?.Count ?? 0} vacancies";
                     break;
                 }
                 case "near":
