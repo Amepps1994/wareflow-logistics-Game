@@ -33,6 +33,8 @@ namespace WareFlow.Sim.UiModel
             "company-tab", "accreditation", "audit-booked", "league", "volume-ask", "warned", "cold-chain", "real-business", "peak", "renewal", "breaks",
             // round 7 (Config/Gameplay7)
             "tight",
+            // round 8 (Config/Gameplay8)
+            "spot", "overflow",
             // round 7, the office and the staff
             "shift-lead", "people-office",
         };
@@ -119,6 +121,23 @@ namespace WareFlow.Sim.UiModel
                         if (Promises.Applies(s, sh) && sh.agreed == null && Describe.RunningLate(s, sh))
                             return Tip(id, "An order that will miss its time", $"{sh.id} for {sh.customer} will be late. {text}", "tight");
                     return null;
+                }
+                case "spot":
+                {
+                    // round 8: a quiet site from day 2 with spot work off: racks under half full, nothing waiting for a door (SpotWork)
+                    const string text = "Switch on Spot work on the Contracts tab: urgent orders, more on an order, loads in and out the same day and short storage, paid over the contract rates. Take only what your doors and racks have room for.";
+                    if (force) return Tip(id, "Room to spare", text, "spot");
+                    if (s.day < 2 || SpotWork.On(s) || !SpotWork.Available(s)) return null;
+                    if (Gameplay8Views.RacksFull(s, Layout.Site.GetLayout(s)) >= 0.5 || ReorderLevels.YardBacked(s)) return null;
+                    return Tip(id, "Room to spare", text, "spot");
+                }
+                case "overflow":
+                {
+                    // round 8: the general racks nine tenths full (OverflowStore)
+                    const string text = "Deliveries cannot unload into full racks, and the yard backs up behind them. The Stock tab's Overflow store takes free pallets of the slow movers for a fee and a nightly rent, and brings them back when they are wanted.";
+                    if (force) return Tip(id, "The racks are nearly full", text, "spot");
+                    if (Gameplay8Views.RacksFull(s, Layout.Site.GetLayout(s)) < 0.9) return null;
+                    return Tip(id, "The racks are nearly full", text, "spot");
                 }
                 case "breaks":
                     if (!force && (s.metrics.breaksToday ?? 0) == 0) return null;

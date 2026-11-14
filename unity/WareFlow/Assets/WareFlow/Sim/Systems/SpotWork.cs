@@ -140,6 +140,24 @@ namespace WareFlow.Sim.Systems
         // Offers
         // -------------------------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// An offer of this kind now, put on the board whatever the slot's hash says (developer tools, the batch pictures and
+        /// the tests); null when none of that kind can be made now. Spot work is switched on for it.
+        /// </summary>
+        public static SpotOffer ForceOffer(SimContext ctx, SpotKind kind)
+        {
+            var s = ctx.s;
+            Set(s, true);
+            int k = SlotOf(s.time);
+            var o = kind == SpotKind.urgent ? Urgent(ctx, k) : kind == SpotKind.addOn ? AddOn(ctx, k) : Outside(ctx, k, kind);
+            if (o == null) return null;
+            // its own id, so it never meets the slot's own offer
+            o.id = $"SPOT-{k}-{(int)kind}";
+            s.spot.offers.RemoveAll(x => x.id == o.id);
+            s.spot.offers.Add(o);
+            return o;
+        }
+
         /// <summary>The offer of slot `k`: its kind hashed (the next kind that can be made now, if that one cannot), or none.</summary>
         static SpotOffer MakeOffer(SimContext ctx, int k)
         {
@@ -219,7 +237,7 @@ namespace WareFlow.Sim.Systems
             };
         }
 
-        /// <summary>Can a client's order still take more pallets: one of its own orders, not yet loading, its truck not at a door, its leave-by time far enough off, with room aboard.</summary>
+        /// <summary>Can a client's order still take more pallets: one of its own orders with nothing aboard yet, its leave-by time far enough off, with room on its truck.</summary>
         public static string AddOnRefusal(GameState s, Shipment sh, int pallets = 1)
         {
             if (sh == null) return "The order has gone.";
@@ -228,8 +246,9 @@ namespace WareFlow.Sim.Systems
             if (sh.priority == Priority.rush) return $"{sh.id} is a rush order: nothing more goes on it.";
             var t = !string.IsNullOrEmpty(sh.truckId) ? s.trucks[sh.truckId] : null;
             if (t == null) return $"{sh.id} has no truck.";
-            if (t.status == TruckStatus.docking || t.status == TruckStatus.loading || t.status == TruckStatus.unloading || t.status == TruckStatus.waiting || t.status == TruckStatus.leaving || t.status == TruckStatus.inTransit || t.status == TruckStatus.completed)
-                return $"{sh.id}'s truck is at its door: too late to add to it.";
+            // nothing aboard yet: its truck on its way, in the yard or at its door waiting for its load
+            if (sh.loaded > 0 || t.status == TruckStatus.loading || t.status == TruckStatus.leaving || t.status == TruckStatus.inTransit || t.status == TruckStatus.completed)
+                return $"{sh.id} is loading: too late to add to it.";
             if (Helpers.LeaveBy(sh) - s.time < SPOT.addOnLeaveMinutes * MIN) return $"{sh.id} leaves too soon to take more.";
             if (sh.totalPallets + pallets > t.capacity) return $"{sh.id}'s truck has no room for {Format.Plural(pallets, "more pallet")}.";
             return null;

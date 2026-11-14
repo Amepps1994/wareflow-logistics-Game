@@ -23,7 +23,7 @@ namespace WareFlow.Sim.Config
         /// <summary>Open offers at once; a further one waits for a slot after one goes.</summary>
         public const int maxOpen = 3;
         /// <summary>How often each kind comes up: urgent order, add-on, through load, storage (in SpotKind's order).</summary>
-        public static readonly double[] kindWeights = { 0.3, 0.2, 0.3, 0.2 };
+        public static readonly double[] kindWeights = { 0.25, 0.25, 0.3, 0.2 };
 
         /// <summary>Urgent order: pallets (as many as are free, within this), the truck due this many game minutes after the offer comes, and the offer closing this long before it.</summary>
         public static readonly int[] urgentPallets = { 2, 5 };
@@ -32,7 +32,7 @@ namespace WareFlow.Sim.Config
         /// <summary>What an urgent order pays over the client's express rate.</summary>
         public const double urgentPay = 1.35;
 
-        /// <summary>Add-on: pallets added to a client's order whose truck has not yet docked, at this much over its rate, offered for this long.</summary>
+        /// <summary>Add-on: pallets added to a client's order with nothing aboard its truck yet, at this much over its rate, offered for this long.</summary>
         public static readonly int[] addOnPallets = { 1, 3 };
         public const double addOnPay = 1.3;
         public const double addOnOpenMinutes = 40;
