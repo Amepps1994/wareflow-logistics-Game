@@ -82,12 +82,13 @@ From the editor's HudShot (`o8:` steps in `Game/HudOffice8.cs`), the classic sit
 | Check | Result |
 | --- | --- |
 | `Office8/` tests | 11 passed: briefings off change nothing, the early call and the briefing at the board, the effects, save and reload, the Staff tab line, the advisor tip; the courier, the candidate (inside the vacancy's life, the HR advisor at their desk all through), the auditor; the board and the early rest day |
-| Full suite | see below |
-| `wareflow-sim acceptance` | see below |
-| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | see below |
+| Full suite (a3bd850) | 1429 passed, 25 skipped, 0 failed of 1454 (25 min); no recording moved, none re-recorded |
+| `wareflow-sim acceptance` | 19/19 |
+| `Office8/`, `Office7/`, view and Handbook tests (c1c51f2, the final code) | 59 passed, 1 skipped |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; all 144 run values of the 36 runs, the 4 gates and the 134 summary values equal to the baseline |
 | Old careers (8 saves made by 2.1.0 to 2.5.0, Andrew's 2.1.0 slot among them) | each loaded; the office rented up to both floors where the building allowed, HR and safety hired, a lead on every shift, briefings on, an early rest day given every 8 hours where one could be; 30 game hours with every view built each hour, the visitors and the briefing read every 5 game minutes, invariants every sim second and 5 saves and reloads: 0 findings; briefings held on every save, the courier seen on every save |
 | Game code against Unity 6000.6.8f1 | compiles, 0 errors; HudShot runs log no game errors (one `ArgumentOutOfRangeException` at start-up is Unity's own search indexer) |
-| Windows player, smoke, save check, Steam self-test | see below |
+| Windows player (c1c51f2), smoke, save check, Steam self-test | 184 MB; 0 errors; 5 of 5; 111 of 111 |
 | Frame-rate bench | not run: the bench scene has no lead, no briefings and no office, so nothing new is drawn or computed there; with them, the board is one small mesh and the visitors are at most four people with a cached plan |
 
 Not done: a person playing a career with briefings and the board by hand.
