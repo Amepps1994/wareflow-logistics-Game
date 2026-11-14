@@ -279,13 +279,16 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>The month's verdict, kept in the board's record; returns it. Runs and totals move with it.</summary>
-        public static BoardResult Close(BoardState b, BoardMonth m, double paid)
+        public static BoardResult Close(BoardState b, BoardMonth m, double paid, IList<double> values = null)
         {
             var r = new BoardResult { month = m.month, met = Met(m), paid = paid };
-            foreach (var t in m.targets)
+            for (int i = 0; i < m.targets.Count; i++)
             {
+                var t = m.targets[i];
                 r.kinds.Add(t.kind);
                 r.hits.Add(t.met);
+                r.targets.Add(t.target);
+                r.values.Add(values != null && i < values.Count ? values[i] : 0);
             }
             b.history.Add(r);
             if (b.history.Count > Board.HISTORY) b.history.RemoveRange(0, b.history.Count - Board.HISTORY);

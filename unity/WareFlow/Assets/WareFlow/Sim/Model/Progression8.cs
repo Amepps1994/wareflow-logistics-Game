@@ -94,6 +94,9 @@ namespace WareFlow.Sim
         public int met;
         public List<BoardKind> kinds = new List<BoardKind>();
         public List<bool> hits = new List<bool>();
+        /// <summary>What each target asked for, and where it stood when the month was judged (the verdict's figures).</summary>
+        public List<double> targets = new List<double>();
+        public List<double> values = new List<double>();
         public double paid;
     }
 }

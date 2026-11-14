@@ -72,7 +72,7 @@ namespace WareFlow.Game
                     dot.style.height = 9;
                     Ui.Round(dot, 4.5f);
                     dot.style.backgroundColor = r.hits[i] ? Theme.Green500 : Theme.Ink150;
-                    dot.tooltip = $"{r.kinds[i]}: {(r.hits[i] ? "met" : "missed")}";
+                    dot.tooltip = $"{r.kinds[i]}: {(r.hits[i] ? "met" : "missed")}{(i < r.figures.Count && r.figures[i] != "" ? $" ({r.figures[i]})" : "")}";
                     dots.Add(dot);
                 }
                 Color ink = r.met == r.of ? Theme.Green700 : r.met >= 2 ? Theme.Ink800 : r.met == 1 ? Theme.Amber700 : Theme.Red700;

@@ -185,6 +185,9 @@ namespace WareFlow.Sim.Tests.Progression8
             Assert.Single(b.history);
             Assert.Equal(2, b.history[0].met); // shipments and no accident; the dailies missed
             Assert.Equal(new[] { true, true, false }, b.history[0].hits);
+            // the figures the verdict was given on: 30 shipments a day for a week, no accident, no daily target
+            Assert.Equal(new double[] { 20, 0, 5 }, b.history[0].targets);
+            Assert.Equal(new double[] { 210, 0, 0 }, b.history[0].values);
             Assert.Equal(0, b.good);
             Assert.Equal(2, b.current.month);
             var s = n.Active.state;

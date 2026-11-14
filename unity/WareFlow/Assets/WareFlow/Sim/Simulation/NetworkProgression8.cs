@@ -52,7 +52,12 @@ namespace WareFlow.Sim
                 double paid = 0;
                 foreach (var t in m.targets) if (t.met) paid += t.cash;
                 if (BoardSystem.Met(m) == m.targets.Count) paid += m.bonus;
-                closed = BoardSystem.Close(b, m, paid);
+                // each target's figure as the month closed, kept with the verdict
+                var states = States;
+                var figures = BoardSystem.Figures(states, m.fromDay, m.toDay);
+                var values = new List<double>();
+                foreach (var t in m.targets) values.Add(BoardSystem.Value(states, progress, m, t, figures));
+                closed = BoardSystem.Close(b, m, paid, values);
             }
             if (month < Board.FIRST_MONTH) return;
             // a month already judged is not set again

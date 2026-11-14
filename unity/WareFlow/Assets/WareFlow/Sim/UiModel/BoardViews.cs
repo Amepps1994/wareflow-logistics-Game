@@ -35,6 +35,8 @@ namespace WareFlow.Sim.UiModel
         /// <summary>Each target's sort and whether it was met, in the order set.</summary>
         public List<string> kinds = new List<string>();
         public List<bool> hits = new List<bool>();
+        /// <summary>Each target's figure against what it asked ("26,400 / 29,100"), or "" for a month judged before they were kept.</summary>
+        public List<string> figures = new List<string>();
     }
 
     /// <summary>The board's month for the Goals tab and the Overview: the month in hand, its three targets and the record.</summary>
@@ -130,6 +132,7 @@ namespace WareFlow.Sim.UiModel
                 {
                     row.kinds.Add(Board.KIND_NAME[r.kinds[k]]);
                     row.hits.Add(k < r.hits.Count && r.hits[k]);
+                    row.figures.Add(k < r.values.Count && k < r.targets.Count ? BoardSystem.ProgressText(new BoardTarget { kind = r.kinds[k], target = r.targets[k] }, r.values[k]) : "");
                 }
                 v.record.Add(row);
             }
