@@ -26,8 +26,8 @@ second month (day 8) the company's board meets as each month begins and sets thr
 
 | Sort | Targets (one a month) | How it is sized |
 | --- | --- | --- |
-| Volume, in turn | Complete N shipments · Make $N net · Earn N XP | 10% more than last month (at least 40 shipments or 1,500 XP; after a month without profit, 5% of its revenue) |
-| Service | Keep N% of shipments on time · Raise reputation to N · Keep penalties under 3% of revenue · A month without an accident | On time: last month's share plus 2 points, between 90% and 97%, over at least 60% of last month's shipments. Reputation: 3 above where the month starts (never past 99; left out at 97 or more) |
+| Volume, in turn | Complete N shipments · Make $N net · Earn N XP | 5% more than last month (at least 40 shipments or 1,500 XP; after a month without profit, back in profit by $2,500) |
+| Service | Keep N% of shipments on time · Raise reputation to N · Keep penalties under N% of revenue · No more than N accidents | On time: last month's share plus 2 points, between 80% and 97%, over at least 60% of last month's shipments. Reputation: 3 above where the month starts (never past 99; left out at 97 or more). Penalties: last month's share cut by a fifth, to the nearest half per cent, between 2% and 15%. Accidents: three quarters of last month's, rounded down (a month without one after a month with one or none) |
 | Growth | Sign a new client (two from level 4) · Meet 5 daily targets · Finish a research project · Buy 2 upgrades | Research only while a project can be taken; investment only with the cash for two of the cheapest upgrades |
 
 - Each target pays **1.5% of last month's revenue** (at least $1,000) and **3% of last month's XP** (at least 150) the
@@ -80,19 +80,39 @@ achievements (106 icons) and 26 goals in four chapters; the five ids need adding
 
 ## How the board plays
 
-CALIBRATION
+Set from `wareflow-sim career` runs of 552 game hours, long enough for two board months to be judged (November, days 8
+to 14, and December, days 15 to 21): six careers, the career check's player growing a network (seeds 20481 and 7), the
+hybrid player (7 and 99) and the expanding player (99 and 20481). These players never look at the board: they sign, buy
+and expand by their own rules and never research, so they show what the targets ask of a company going about its
+business. A person who plays to the month's targets should do better.
+
+| Tuning | Judged targets met | Months with all three |
+| --- | --- | --- |
+| First try: 10% more each month, on time from 90%, penalties under 3%, no accident | 9 of 36 (25%) | 0 of 12 |
+| As built: 5% more, on time from 80%, penalties and accidents cut from last month, back in profit by $2,500 after a loss | 16 of 36 (44%); 16 of 32 leaving out research, which these players never do | 0 of 12 |
+
+What the first try showed: a busy site had 8 to 45 accidents a month and penalties of 4% to 18% of revenue, so a month
+without an accident or under 3% penalties was never met; two XP targets were missed by under 2%. As built, the volume
+targets were met 8 times of 12, service 3 of 12 and growth 5 of 12 (research 0 of 4; investment, new clients and daily
+targets 5 of 8). All three in one month is the stretch the board's bonus, "Delight the board" and the achievements are for.
+
+Two of the six careers went under late on day 22 or 23 (the hybrid player on seed 7 and the expanding player on seed 99).
+The same two careers on 2.7.0 ended at reputation 96.8 and 27.8. The board's money let the hybrid player buy sooner
+(capital spent $321,750 against $231,250) and grow into a distribution centre on day 22, which it then could not run;
+these players spend down to their last dollars, so a little more cash moves them to the edge sooner. The board takes no
+money away: it only pays.
 
 ## Checks
 
 | Check | Result |
 | --- | --- |
-| Full test suite (0d91012) | 1,435 passed, 0 failed, 25 skipped of 1,460 (24 min 49 s); main 8f8144c had 1,418 / 0 / 25 of 1,443. No recording moved, none re-recorded |
+| Full test suite (f942a95, the final code; also on 0d91012 before the retune) | 1,435 passed, 0 failed, 25 skipped of 1,460 (24 min 47 s); main 8f8144c had 1,418 / 0 / 25 of 1,443. No recording moved, none re-recorded |
 | New tests | `Progression8/`: BoardTests 10, NationTests 7; the ported achievement and Steam docs tests and round 7's career card test updated for the new counts and the stars |
-| `wareflow-sim acceptance` | 19 of 19 |
-| `wareflow-sim peaks` against `tests/fixtures/peaks/baseline-hub.json` | gates pass; 36 of 36 runs and the 138 gate and summary values equal to the baseline |
-| `wareflow-sim career`, 480 game hours, three players | the section above |
-| Game code against Unity 6000.6.8f1 | compiles, 0 errors; three HudShot runs, 0 game errors (an editor search-index exception at start-up, from Unity's own Search package) |
-| Windows player | PLAYER |
+| `wareflow-sim acceptance` (f942a95) | 19 of 19 |
+| `wareflow-sim peaks` against `tests/fixtures/peaks/baseline-hub.json` (0d91012 and f942a95) | gates pass; 36 of 36 runs and the 138 gate and summary values equal to the baseline |
+| `wareflow-sim career`, 552 game hours, six careers (and the same three on 2.7.0) | the section above |
+| Game code against Unity 6000.6.8f1 | compiles, 0 errors; four HudShot runs (the pictures from the last, on f942a95), 0 game errors (an editor search-index exception at start-up, from Unity's own Search package) |
+| Windows player (21c72a9) | built, 184 MB; smoke run 0 errors; save check 5 of 5; Steam self-test 111 of 111 |
 
 Not run: a frame-rate bench (nothing new is drawn in the world: the new parts are HUD sections and a card), and a person
 playing a career past day 8.
@@ -131,7 +151,7 @@ and reputation directly) in `pictures/`:
 
 ## For Andrew
 
-- **Nothing needs a decision to merge.** The numbers are set as recommended: targets 10% above last month, 1.5% of
+- **Nothing needs a decision to merge.** The numbers are set as recommended: targets 5% above last month, 1.5% of
   revenue and 3% of XP a target, the bonus as much again, the chapter's rewards ($167,000 together), a star every 60,000
   XP for $25,000. Each is one line in `Sim/Config`.
 - **Steam**: five more achievement ids (board-month, board-run, nation, hall-star, all-perks) to add with the earlier ones

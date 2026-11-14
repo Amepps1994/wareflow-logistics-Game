@@ -899,13 +899,13 @@ making the game feel more real). Report and pictures in [briefs/progression-8/RE
 
 | Check | Result | Status |
 | --- | --- | --- |
-| Full suite (0d91012) | 1435 passed, 25 skipped, 0 failed of 1460 (24 min 49 s); no recording moved, none re-recorded | VERIFIED |
+| Full suite (f942a95, the final code; also 0d91012) | 1435 passed, 25 skipped, 0 failed of 1460 (24 min 47 s); no recording moved, none re-recorded | VERIFIED |
 | `Progression8/` tests | 17 passed (board 10, chapter and stars 7) | VERIFIED |
 | `wareflow-sim acceptance` | 19/19 | VERIFIED |
 | `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 36 of 36 runs and 138 gate and summary values equal to the baseline | VERIFIED |
-| `wareflow-sim career 480`, three players | see the brief, "How the board plays" | VERIFIED |
+| `wareflow-sim career 552`, six careers, before and after the retune, and three on 2.7.0 | see the brief, "How the board plays": judged targets met 9 of 36 at first, 16 of 36 as built | VERIFIED |
 | Game code against Unity 6000.6.8f1 | compiles, 0 errors; HudShot runs log no game errors | VERIFIED |
-| Windows player, smoke, save check, Steam self-test | see the brief | VERIFIED |
+| Windows player (21c72a9), smoke, save check, Steam self-test | 184 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
 
 Not run: a person playing past day 8; a frame-rate bench (only HUD sections are new).
 
