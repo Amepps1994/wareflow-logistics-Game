@@ -35,8 +35,9 @@ namespace WareFlow.Sim.Tests.Ported
         public void ThirtyAchievementsWithDistinctIdsInThreeGroups()
         {
             // the original's thirty, the company group round 5 added after them (Features5/CompanyAchievementTests), and round 7's
-            // four for the national stage and the perks (Progression7/LevelsTests)
-            Assert.Equal(34, ACHIEVEMENTS.Count(a => a.group != AchievementGroup.company));
+            // four for the national stage and the perks (Progression7/LevelsTests), and round 8's five for the board, Lead the
+            // nation, the hall of fame's stars and the full perk board (Progression8/BoardTests)
+            Assert.Equal(39, ACHIEVEMENTS.Count(a => a.group != AchievementGroup.company));
             Assert.Equal(ACHIEVEMENTS.Count, ACHIEVEMENTS.Select(a => a.id).Distinct().Count());
             foreach (var group in new[] { AchievementGroup.career, AchievementGroup.mastery, AchievementGroup.oddities }) Assert.Contains(ACHIEVEMENTS, a => a.group == group);
             var net = new Network(new List<GameState> { UnitState() });
@@ -217,6 +218,8 @@ namespace WareFlow.Sim.Tests.Ported
                     "certified", "aa-plus", "fully-accredited", "specialist", "key-account", "courses",
                     // round 7's, appended after those: the national stage's levels, the perks and the Premier division
                     "level-6", "level-8", "level-10", "perks-5", "premier",
+                    // round 8's: the board's months, Lead the nation, the hall of fame's stars and the full perk board
+                    "board-month", "board-run", "nation", "hall-star", "all-perks",
                 },
                 ACHIEVEMENTS.Select(a => a.id).ToArray());
         }

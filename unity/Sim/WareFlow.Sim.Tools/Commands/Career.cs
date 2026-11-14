@@ -243,6 +243,15 @@ namespace WareFlow.Sim.Tools
             var past = St().contracts.past;
             int Outcome(ContractStatus k) => past.Count(c => c.status == k);
             Console.WriteLine($"levels: {levels}");
+            // round 8: the board's months (Config/Board), each month's targets and whether they were met
+            var board = net?.progress.board;
+            if (board != null)
+            {
+                string Fig(double v) => Math.Abs(v) < 1 ? Js.Fixed(v, 3) : S(JsMath.Round(v));
+                string Month(BoardResult r) => $"{League.MonthName(r.month)} {r.met}/{r.kinds.Count} ({string.Join(", ", r.kinds.Select((k, i) => $"{k}{(i < r.hits.Count && r.hits[i] ? "+" : "-")} {(i < r.values.Count ? Fig(r.values[i]) : "?")}/{(i < r.targets.Count ? Fig(r.targets[i]) : "?")}"))})";
+                string now = board.current != null ? $"; in hand {League.MonthName(board.current.month)}: {string.Join(", ", board.current.targets.Select(t => $"{Board.Title(t)}{(t.met ? " (met)" : "")}"))}" : "";
+                Console.WriteLine($"board: {board.months} months judged, {board.good} good, {board.met} targets met, ${S(board.paid)} and {S(board.xpPaid)} XP paid; {string.Join("; ", board.history.Select(Month))}{now}");
+            }
             var days = St().economy.days;
             var firstProfit = days.FindFirst(d => d.revenue - d.costs - d.penalties > 0);
             string daysNet = string.Join(", ", days.Select(d => $"d{d.day} {S(JsMath.Round((d.revenue - d.costs - d.penalties) / 100) / 10)}k"));

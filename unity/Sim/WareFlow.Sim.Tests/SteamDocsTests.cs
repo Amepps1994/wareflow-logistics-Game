@@ -52,7 +52,7 @@ namespace WareFlow.Sim.Tests
         static void CountsAreTheGames(string page)
         {
             string text = Read(page);
-            int goalCount = Goals.GOALS.Count, achievementCount = Achievements.ACHIEVEMENTS.Count;
+            int goalCount = Goals.TOTAL, achievementCount = Achievements.ACHIEVEMENTS.Count;
             var goals = Regex.Matches(text, @"\b(\d+) (?:career )?goals\b").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
             Assert.True(goals.Count > 0, $"{page} gives no number of goals");
             Assert.All(goals, n => Assert.True(n == goalCount, $"{page} says {n} goals; the game has {goalCount} (Sim/Config/Goals.cs)"));
@@ -70,7 +70,7 @@ namespace WareFlow.Sim.Tests
         public void TheIndexsCountsAreTheGames()
         {
             CountsAreTheGames("README.md");
-            string chapters = $"{Goals.GOALS.Count} goals in {Word(Goals.GOAL_CHAPTERS.Length)} chapters";
+            string chapters = $"{Goals.TOTAL} goals in {Word(Goals.GOAL_CHAPTERS.Length)} chapters";
             Assert.True(Read("README.md").Contains(chapters), $"README.md should say \"{chapters}\", as Sim/Config/Goals.cs has them");
         }
 

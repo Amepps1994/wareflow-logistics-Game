@@ -519,6 +519,8 @@ namespace WareFlow.Sim.Systems
                 return new ContractResult { ok = true, message = $"Renewed {rc.client} for {offer.terms.termDays} days.", contract = rc };
             }
             var c = NewContract(s, offer.client, offer.category, offer.skus, offer.destinations, TermsFor(offer, choice), false);
+            // a national or flagship client keeps its size class: the national stage's goals ask for one (round 8)
+            if (offer.tier >= Goals.NATIONAL_TIER) c.tier = offer.tier;
             RefreshSkus(s);
             Helpers.Record(ctx, NotificationSeverity.success, $"Contract signed: {c.client}", $"First delivery in about {Js.S(JsMath.Round(Format.GameMinutes(c.nextInAt - s.time)))} min; orders start once their stock is in.");
             ctx.fx.Add(new SoundEffect { id = SoundId.cash });

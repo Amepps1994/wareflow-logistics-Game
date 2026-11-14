@@ -36,6 +36,9 @@ namespace WareFlow.Sim.Config
         /// <summary>Perk points a career has earned at this network level: one with each level from 2.</summary>
         public static int Points(int level) => Math.Max(0, level - 1);
 
+        /// <summary>Round 8: hall of fame stars (Levels.HallStars) bring a perk point each until the board can be filled.</summary>
+        public static int STAR_POINTS => ALL.Count - Points(Levels.LEVELS.Count);
+
         // the figures each perk changes (Systems/PerkSystem)
         public const double SALES_TEAM_OFFER_PACE = 0.85;
         public const double FLEET_CARE_BREAKDOWN = 0.75;

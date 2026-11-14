@@ -27,6 +27,8 @@ namespace WareFlow.Game
             var net = runner.Net;
             var v = CareerViews.View(net.States, net.progress);
             LevelCard(c, v);
+            // round 8: the board's month (HudProgression8)
+            BoardSection(c);
             PerkBoard(c, s);
             Road(c, v);
         }
