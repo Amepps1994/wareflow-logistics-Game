@@ -333,7 +333,15 @@ namespace WareFlow.Sim.Systems
             {
                 // trucks enter at the end of the public road one at a time: a truck due while the entry point is still
                 // occupied waits off-map (the road queue)
-                if ((t.status == TruckStatus.scheduled || t.status == TruckStatus.delayed) && s.time >= t.spawnAt && SpawnPointClear(ctx, t)) Spawn(ctx, t);
+                if ((t.status != TruckStatus.scheduled && t.status != TruckStatus.delayed) || s.time < t.spawnAt) continue;
+                // a delivery the yard has no place for waits at the truck stop, off the map
+                if (t.direction == TruckDirection.inbound && !t.tutorial && YardFullForDelivery(s))
+                {
+                    t.note = TRUCK_STOP_NOTE;
+                    continue;
+                }
+                if (t.note == TRUCK_STOP_NOTE) t.note = "";
+                if (SpawnPointClear(ctx, t)) Spawn(ctx, t);
             }
             var live = trucks.Filter(t => t.spawned);
             foreach (var t in live)
@@ -344,6 +352,45 @@ namespace WareFlow.Sim.Systems
                 if (t.clearingDock != null) ReleaseClearedDock(s, t);
             }
             UpdateBarriers(ctx, live);
+        }
+
+        /// <summary>What a delivery held at the truck stop is doing (YardFullForDelivery).</summary>
+        public const string TRUCK_STOP_NOTE = "At the truck stop: the yard is full";
+
+        /// <summary>Is this truck due and held at the truck stop off the map, the yard having no place for it?</summary>
+        public static bool AtTruckStop(GameState s, Truck t) =>
+            !t.spawned && (t.status == TruckStatus.scheduled || t.status == TruckStatus.delayed) && s.time >= t.spawnAt && t.note == TRUCK_STOP_NOTE;
+
+        /// <summary>
+        /// Has the yard no place for one more delivery? Every staging bay, and every door a delivery could back onto, is
+        /// taken or spoken for by a delivery already on the road in or at the gate (and by a collection with no door of its
+        /// own free). A delivery due then waits at the truck stop off the map rather than at the gate: there it would have
+        /// nowhere to go, and the gate line is single file, so the collections behind it, whose loading frees the holding
+        /// rows and racks the deliveries are waiting on, would stand on the public road with it, across the way out of the
+        /// trucks leaving (the parcel hub's yard locked up so for good).
+        /// </summary>
+        static bool YardFullForDelivery(GameState s)
+        {
+            int places = 0;
+            foreach (var x in s.stalls) if (x == null) places++;
+            int freeOut = 0;
+            foreach (var d in s.docks.ValuesInPlace)
+            {
+                if (d.truckId != null || d.status != DockStatus.available || d.queue.Count > 0 || d.conveyor == DockConveyor.fitting) continue;
+                if (d.mode == DockMode.outbound) freeOut++;
+                else places++;
+            }
+            int comingIn = 0;
+            int comingOut = 0;
+            foreach (var o in s.trucks.ValuesInPlace)
+            {
+                if (!o.spawned || (o.status != TruckStatus.approaching && o.status != TruckStatus.waitingAtGate)) continue;
+                if (o.direction == TruckDirection.inbound) comingIn++;
+                else comingOut++;
+            }
+            // (a collection with no outbound door free takes a staging bay or a shared door first)
+            places -= Math.Max(0, comingOut - freeOut);
+            return comingIn >= places;
         }
 
         /// <summary>Is the road entry for this truck free of other vehicles?</summary>
@@ -861,17 +908,29 @@ namespace WareFlow.Sim.Systems
             double lookahead = Math.Min(28, (t.speed * t.speed) / (2 * TRUCK.decel) + 9);
             double leadOffset = m.reverse ? spec.rearOverhang : spec.frontOverhang;
             var lead = m.reverse ? t.pts[t.pts.Count - 1] : t.pts[0];
+            double myHalf = spec.width / 2;
+            List<Vec2> mine = null;
+            // A vehicle this truck already stands well inside (the two passed into each other by the deadlock breaker) is
+            // no obstacle: waiting for it frees nothing. With a third in the way of both, the one that had passed into the
+            // other found it in its way again as soon as its ghost ran out, and the three stood so for good.
+            bool Inside(List<Vec2> body, double half) => BodiesInside(mine ??= TruckBody(t), myHalf, body, half);
             var others = new List<Other>();
             foreach (var o in all)
             {
                 if (o == t || !o.spawned || o.pts.Count == 0 || o.id == ignore) continue;
                 if (Math.Abs(o.pts[0].x - lead.x) > 50 || Math.Abs(o.pts[0].z - lead.z) > 50) continue;
-                others.Add(new Other { body = TruckBody(o), half = Helpers.SpecOf(o).width / 2, id = o.id, truck = o });
+                var body = TruckBody(o);
+                double half = Helpers.SpecOf(o).width / 2;
+                if (Inside(body, half)) continue;
+                others.Add(new Other { body = body, half = half, id = o.id, truck = o });
             }
             if (tractor != null && tractor.id != ignore && Math.Abs(tractor.pts[0].x - lead.x) < 40 && Math.Abs(tractor.pts[0].z - lead.z) < 40)
-                others.Add(new Other { body = YardSystem.TractorBody(tractor), half = YardSystem.TRACTOR.width / 2, id = tractor.id, truck = null });
+            {
+                var body = YardSystem.TractorBody(tractor);
+                double half = YardSystem.TRACTOR.width / 2;
+                if (!Inside(body, half)) others.Add(new Other { body = body, half = half, id = tractor.id, truck = null });
+            }
             if (others.Count == 0) return null;
-            double myHalf = spec.width / 2;
             double total = m.cum[m.cum.Count - 1];
             for (double d = 0; d <= lookahead; d += 1.1)
             {
@@ -886,6 +945,19 @@ namespace WareFlow.Sim.Systems
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// Is one body well inside the other: the two centre lines closer than half the two widths together? Only vehicles
+        /// that passed into each other get so close (the deadlock breaker lets them); the obstacle test keeps others apart.
+        /// </summary>
+        static bool BodiesInside(List<Vec2> a, double aHalf, List<Vec2> b, double bHalf)
+        {
+            double reach = (aHalf + bHalf) / 2;
+            for (int i = 1; i < a.Count; i++)
+                for (int j = 1; j < b.Count; j++)
+                    if (MathUtil.SegSegDist(a[i - 1], a[i], b[j - 1], b[j]) < reach) return true;
+            return false;
         }
 
         static void UpdateBarriers(SimContext ctx, List<Truck> live)

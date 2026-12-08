@@ -273,6 +273,7 @@ namespace WareFlow.Sim.UiModel
         public static string TruckActivity(GameState s, Truck t)
         {
             string dock = !string.IsNullOrEmpty(t.assignedDock) ? DoorName(s, t.assignedDock) : "";
+            if (TruckSystem.AtTruckStop(s, t)) return t.note;
             switch (t.status)
             {
                 case TruckStatus.scheduled:

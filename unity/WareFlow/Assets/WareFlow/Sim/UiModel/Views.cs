@@ -453,8 +453,10 @@ namespace WareFlow.Sim.UiModel
                 {
                     case TruckStatus.scheduled:
                     case TruckStatus.delayed:
-                        where = $"To {Sites.SiteDef(s.siteId).@short}";
-                        eta = $"{Js.S(Math.Max(0, JsMath.Round(Format.GameMinutes(t.eta - s.time))))} min";
+                        // (held at the truck stop off the map while the yard has no place for it: TruckSystem.YardFullForDelivery)
+                        bool stop = TruckSystem.AtTruckStop(s, t);
+                        where = stop ? "Truck stop" : $"To {Sites.SiteDef(s.siteId).@short}";
+                        eta = stop ? "yard full" : $"{Js.S(Math.Max(0, JsMath.Round(Format.GameMinutes(t.eta - s.time))))} min";
                         break;
                     case TruckStatus.approaching:
                         where = "On the road";
