@@ -39,6 +39,8 @@ namespace WareFlow.Sim.UiModel
         public string pace;
         /// <summary>The next level's openings in one line ("national contract offers and a perk point"), or null at the top.</summary>
         public string nextBrings;
+        /// <summary>Hall of fame stars earned past the top level (round 8: Levels.HallStars); 0 below it.</summary>
+        public int stars;
         public List<LevelRow> levels = new List<LevelRow>();
     }
 
@@ -100,12 +102,19 @@ namespace WareFlow.Sim.UiModel
                 v.xpText = $"{Format.FmtInt(Math.Floor(p.xp))} / {Format.FmtInt(next.xp)} XP";
                 v.nextText = $"{Format.FmtInt(Math.Max(0, Math.Ceiling(next.xp - p.xp)))} XP to level {next.level}, {next.name}";
                 v.nextBrings = Brings(next.level);
-                v.pace = Pace(states, Math.Max(0, next.xp - p.xp), next.level);
+                v.pace = Pace(states, Math.Max(0, next.xp - p.xp), $"level {next.level}");
             }
             else
             {
-                v.share = 1;
-                v.xpText = $"Top level · {Format.FmtInt(Math.Floor(p.xp))} XP";
+                // round 8: past the top level the bar fills towards the next hall of fame star
+                int stars = Levels.HallStars(level, p.xp);
+                double from = Levels.StarXp(stars), to = Levels.StarXp(stars + 1);
+                v.stars = stars;
+                v.share = Math.Max(0, Math.Min(1, (p.xp - from) / (to - from)));
+                v.xpText = $"Hall of fame · {(stars == 0 ? "no stars yet" : stars == 1 ? "1 star" : $"{stars} stars")} · {Format.FmtInt(Math.Floor(p.xp))} XP";
+                v.nextText = $"{Format.FmtInt(Math.Max(0, Math.Ceiling(to - p.xp)))} XP to hall of fame star {stars + 1}";
+                v.nextBrings = stars + 1 <= Perks.STAR_POINTS ? $"{Format.FmtMoney(Levels.STAR_PRIZE)} and a perk point" : Format.FmtMoney(Levels.STAR_PRIZE);
+                v.pace = Pace(states, Math.Max(0, to - p.xp), $"star {stars + 1}");
             }
             foreach (var l in Levels.LEVELS)
                 v.levels.Add(new LevelRow
@@ -127,7 +136,7 @@ namespace WareFlow.Sim.UiModel
         /// The company's XP a day over its last PACE_DAYS closed days (every site's day records together), and when the next
         /// level comes at that pace; null before any day has closed with XP kept.
         /// </summary>
-        static string Pace(IList<GameState> states, double left, int nextLevel)
+        static string Pace(IList<GameState> states, double left, string next)
         {
             var byDay = new SortedDictionary<int, double>();
             foreach (var s in states)
@@ -139,7 +148,7 @@ namespace WareFlow.Sim.UiModel
             if (perDay < 1) return null;
             double days = left / perDay;
             string when = days < 1 ? "within a day" : days < 1.5 ? "in about a day" : $"in about {Js.S(JsMath.Round(days))} days";
-            return $"About {Format.FmtInt(perDay)} XP a day lately{(last.Count < PACE_DAYS ? "" : $" (the last {PACE_DAYS} days)")}: level {nextLevel} {when} at that pace.";
+            return $"About {Format.FmtInt(perDay)} XP a day lately{(last.Count < PACE_DAYS ? "" : $" (the last {PACE_DAYS} days)")}: {next} {when} at that pace.";
         }
 
         /// <summary>The smallest building size that takes contracts of this tier.</summary>
@@ -193,7 +202,9 @@ namespace WareFlow.Sim.UiModel
             if (level == Contracts.FOUR_OFFERS_LEVEL) o.Add($"{Contracts.MaxOpenOffers(level)} contract offers open at a time at every site, not {Contracts.OFFERS.maxOpen}");
             int row = Array.IndexOf(Perks.ROW_LEVELS, level);
             if (row >= 0) o.Add($"The {Perks.ROWS[row].ToLowerInvariant()} row of perks");
+            if (level == Goals.NATION_LEVEL) o.Add($"Goals: the {Goals.NATION_CHAPTER} chapter");
             if (level == Levels.LEVELS.Count) o.Add("A place in the trade's hall of fame");
+            if (level == Levels.LEVELS.Count) o.Add($"A hall of fame star every {Format.FmtInt(Levels.STAR_XP)} XP after it: {Format.FmtMoney(Levels.STAR_PRIZE)}, and a perk point for the first {Perks.STAR_POINTS}");
             o.Add(level == Levels.LEVELS.Count ? "The last perk point" : "A perk point");
             return o;
         }
@@ -233,6 +244,8 @@ namespace WareFlow.Sim.UiModel
             v.headline = v.free > 0
                 ? $"{(v.free == 1 ? "One perk point" : $"{v.free} perk points")} to spend. Each buys one perk for good, for every site."
                 : v.points == 0 ? "The first perk point comes with network level 2, and one more with every level after it."
+                : p.level >= top && v.taken >= Perks.ALL.Count ? $"All {v.points} perk points are spent: every perk is the company's."
+                : p.level >= top && Levels.HallStars(p.level, p.xp) < Perks.STAR_POINTS ? $"Every point is spent: the next comes with hall of fame star {Levels.HallStars(p.level, p.xp) + 1}."
                 : p.level >= top ? $"All {v.points} perk points are spent."
                 : $"Every point is spent: the next comes with network level {p.level + 1}.";
             for (int r = 0; r < Perks.ROWS.Length; r++)

@@ -20,7 +20,7 @@ namespace WareFlow.Sim.Systems
         static bool Has(GameState s, string id) => Has(s?.progress, id);
 
         /// <summary>Perk points earned at the career's network level (none in a challenge: Config/Perks).</summary>
-        public static int Points(Progress p) => p == null || p.challenge != null ? 0 : Perks.Points(p.level);
+        public static int Points(Progress p) => p == null || p.challenge != null ? 0 : Perks.Points(p.level) + Math.Min(Perks.STAR_POINTS, Levels.HallStars(p.level, p.xp));
 
         /// <summary>Perks taken so far.</summary>
         public static int Taken(Progress p) => p?.perks?.Count ?? 0;

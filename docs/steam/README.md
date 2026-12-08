@@ -16,7 +16,7 @@ uploaded, submitted or published, and the game has no Steam App ID yet.
 | Log | `Player.log` and `Player-prev.log` in `%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\` (Unity's; this folder follows the company and product names in Player Settings) |
 | Network | the GitHub copy's update check at launch (`Game/UpdateCheck.cs`), nothing else; the Steam build makes no request |
 | Steam features | none: no Steamworks code, Steam Cloud, Steam achievements or overlay work |
-| The career | ten network levels, 15 perks, 18 goals in three chapters, 48 achievements kept in the game, four sites, a ten-step guided first shift |
+| The career | ten network levels, 15 perks and hall of fame stars, the board's monthly targets, 26 goals in four chapters, 53 achievements kept in the game, four sites, a ten-step guided first shift |
 
 ## The pages
 
@@ -61,7 +61,7 @@ TypeScript checks on every push and pull request; it passes.
 
 - **Store art**: the capsules, library art, icons, five or more screenshots and a trailer. None is made
   ([marketing-assets-checklist.md](marketing-assets-checklist.md)).
-- **Achievement icons**: only if the game's 48 achievements become Steam achievements, which needs Steamworks code and
+- **Achievement icons**: only if the game's 53 achievements become Steam achievements, which needs Steamworks code and
   the App ID; two icons each. Meanwhile the Goals page tells players "a Steam copy will unlock the same ones there"
   (`Game/HudOverlays.cs`, the Goals page's summary), which no build does: Andrew to say whether that line stays.
 - **Steamworks and Steam Cloud**: the app, depot, launch option, build account, the first upload, the client checks

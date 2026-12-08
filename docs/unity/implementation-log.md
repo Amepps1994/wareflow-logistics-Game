@@ -863,3 +863,56 @@ Not done: a person playing a career with leads and the new roles by hand.
 Revert newest first. 2.6.1 cannot read a save holding an HR or a health and safety advisor (it does not know the
 roles): set both to none and let a day pass so they are struck off before going back. `StaffMember.lead` is ignored
 by 2.6.1. Nothing else new is kept in a save.
+
+## 18. Round 8: levels and progression (2026-11-13)
+
+On branch `claude/project-thread-dv02j1` in `.worktrees\progression-8`, off main `8f8144c` (2.7.0): the levels and
+progression part of round 8 (four sibling threads: graphics and animation, gameplay features, the office and staff,
+making the game feel more real). Report and pictures in [briefs/progression-8/README.md](../../briefs/progression-8/README.md).
+
+### 18.1 How the work was done
+
+1. Read the career as round 7 left it: daily targets, the league's months (the site calendar: seven game days a month),
+   peak seasons, 18 goals ending at level 4, the milestone ladders, ten levels and fifteen perks with nine points.
+2. Chose from the gaps: nothing asked for something new month by month; the national stage (levels 5 to 10) had no
+   goals; nothing came after level 10. Kept out of the other lanes (no challenges, which gameplay-8 owns this round; no
+   advisor tip; no world, staff or office rules; no tool or package changes).
+3. Everything waits for day 8, level 5 or level 10 and draws nothing from the game's random stream, so the recordings and
+   the peaks suite (whose runs end before day 6) play as on 2.7.0.
+4. Built the simulation and its views with tests, then the HUD (compiled against Unity's assemblies), three HudShot runs,
+   the full suite, acceptance, peaks, headless careers and the Windows player.
+
+### 18.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| The board's monthly targets | `Sim/Config/Board.cs`, `Sim/Systems/BoardSystem.cs`, `Sim/Simulation/NetworkProgression8.cs` (`CheckBoard`, slot 25), `Network.CheckDaily` (daily targets counted), `Sim/UiModel/BoardViews.cs`, `FinanceViews.IsReward` | VERIFIED (tests, pictures, careers) |
+| Lead the nation | `Sim/Config/Goals.cs` (`NATION`, `NationFacts`, the fourth chapter, `TOTAL`), `Network` (`OpenNation` on the tick level 5 is reached and as a carry on load, `PayNation` from `CheckGoals`), `GoalViews`, `ContractSystem.AcceptOffer` (`Contract.tier` for tiers 5 and 6) | VERIFIED (tests, pictures) |
+| Hall of fame stars | `Sim/Config/Levels.cs` (`STAR_XP`, `STAR_PRIZE`, `HallStars`, `StarXp`), `Perks.STAR_POINTS`, `PerkSystem.Points`, `CheckHallStars` (slot 9), `CareerViews` (level card, road, board headline), `HudTopBar` | VERIFIED (tests, pictures) |
+| Saved state | `Sim/Model/Progression8.cs`: `Progress.board`, `Progress.nation`, `Progress.hallStars`, `Contract.tier`, each missing until first used | VERIFIED (tests) |
+| Achievements | five appended to `Sim/Config/Achievements.cs`; Steam docs: 53 achievements, 106 icons, 26 goals in four chapters | VERIFIED (tests) |
+| Handbook | the Growth page: the stars, the board, the chapter | VERIFIED (picture) |
+| HUD | `Game/HudProgression8.cs` (Goals tab board section, Overview card, the chapter's line before level 5, `p8:` steps); `HudCareer`, `HudOverlays`, `HudPages`, `HudShotHooks` | VERIFIED (pictures) |
+| Tools | `wareflow-sim career` prints the board's months | VERIFIED |
+
+### 18.3 Checks
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (f942a95, the final code; also 0d91012) | 1435 passed, 25 skipped, 0 failed of 1460 (24 min 47 s); no recording moved, none re-recorded | VERIFIED |
+| `Progression8/` tests | 17 passed (board 10, chapter and stars 7) | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 36 of 36 runs and 138 gate and summary values equal to the baseline | VERIFIED |
+| `wareflow-sim career 552`, six careers, before and after the retune, and three on 2.7.0 | see the brief, "How the board plays": judged targets met 9 of 36 at first, 16 of 36 as built | VERIFIED |
+| Game code against Unity 6000.6.8f1 | compiles, 0 errors; HudShot runs log no game errors | VERIFIED |
+| Windows player (21c72a9), smoke, save check, Steam self-test | 184 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+
+Not run: a person playing past day 8; a frame-rate bench (only HUD sections are new).
+
+### 18.4 Rollback
+
+Revert newest first. 2.7 ignores `Progress.board`, `Progress.nation`, `Progress.hallStars` and `Contract.tier`; the
+chapter's goal ids (`nation-*`) and the five new achievement ids stay in the save's lists and 2.7 skips them. A career
+saved again by 2.7 loses what 2.7 does not know: back on 2.8 the board starts its record afresh with the month in hand,
+the chapter reopens with what it met counted (its paid goals stay paid), and past level 10 the stars are paid again,
+so a career past level 10 should not make the round trip.

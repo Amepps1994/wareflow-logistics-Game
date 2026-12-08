@@ -108,7 +108,8 @@ namespace WareFlow.Sim.Config
     /// </summary>
     public static class Goals
     {
-        public static readonly string[] GOAL_CHAPTERS = { "Find your feet", "Grow the business", "Run the network" };
+        /// <summary>The goals' chapters; the fourth (round 8, NATION) opens at network level 5 and its goals are kept apart from the first eighteen.</summary>
+        public static readonly string[] GOAL_CHAPTERS = { "Find your feet", "Grow the business", "Run the network", NATION_CHAPTER };
 
         /// <summary>A day only counts for the on-time goal with at least this many shipments.</summary>
         public const int ON_TIME_DAY_MIN = 20;
@@ -449,6 +450,117 @@ namespace WareFlow.Sim.Config
             var o = new List<string>();
             foreach (var g in GOALS) if (GoalStatus(g, f).done) o.Add(g.id);
             return o;
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Round 8, levels and progression: Lead the nation, the goals chapter for the national stage (network levels 5 to
+        // 10). The first eighteen goals end at level 4, so a career past it had only the milestone ladders to aim for; these
+        // eight walk it through what the national stage opens (national and flagship contracts, the know-how perks, the
+        // Premier league, a second company focus) and up to the hall of fame. They are kept apart from GOALS: the chapter
+        // opens at NATION_LEVEL (Progress.nation, Network.OpenNation), the milestones still open once the first eighteen
+        // are done, and a career short of level 5 shows and saves exactly as before.
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>The network level that opens the chapter, and its name.</summary>
+        public const int NATION_LEVEL = Contracts.NATIONAL_LEVEL;
+        public const string NATION_CHAPTER = "Lead the nation";
+
+        /// <summary>The contract size classes the chapter asks for: national (5) and flagship (6) (Config/Contracts TIERS).</summary>
+        public const int NATIONAL_TIER = 5;
+        public const int FLAGSHIP_TIER = 6;
+
+        /// <summary>What the chapter's goals are measured against, beside the goals' own facts.</summary>
+        public sealed class NationFacts : GoalFacts
+        {
+            /// <summary>A national (and a flagship) contract signed, running or finished (Contract.tier).</summary>
+            public bool national;
+            public bool flagship;
+            /// <summary>A perk of the board's second row taken.</summary>
+            public bool knowHow;
+            /// <summary>A month played in the Premier league.</summary>
+            public bool premier;
+            /// <summary>Company focuses finished in the research programme.</summary>
+            public int focuses;
+            /// <summary>Accreditations held now, at any site.</summary>
+            public int schemes;
+            /// <summary>Weeks with all three of the board's targets met.</summary>
+            public int goodWeeks;
+        }
+
+        static NationFacts Nf(GoalFacts f) => f as NationFacts ?? new NationFacts();
+
+        public static readonly List<GoalDef> NATION = new List<GoalDef>
+        {
+            new GoalDef { id = "nation-contract", chapter = 3, title = "Sign a national contract", detail = "National clients make offers at a distribution centre: fuller artics, more than half as much again as the standard pay, and tighter windows.", reward = 15000, format = GoalFormat.flag, measure = f => Flag(Nf(f).national) },
+            new GoalDef { id = "nation-perk", chapter = 3, title = "Take a know-how perk", detail = "Level 5 opens the perk board's second row: the Perks section above.", reward = 10000, format = GoalFormat.flag, measure = f => Flag(Nf(f).knowHow) },
+            new GoalDef { id = "nation-board", chapter = 3, title = "Delight the board", detail = "Meet all three of the board's targets in one month: the board sets them as each month begins, from the career's second.", reward = 12000, format = GoalFormat.flag, measure = f => Flag(Nf(f).goodWeeks > 0) },
+            new GoalDef { id = "nation-certs", chapter = 3, title = "Hold three accreditations at once", detail = "Book audits on the Company tab: ISO 9001, BRCGS, TAPA, GDP and ADR, at any of your sites.", reward = 15000, format = GoalFormat.count, measure = f => new GoalMeasure { value = Math.Min(Nf(f).schemes, 3), target = 3 } },
+            new GoalDef { id = "nation-premier", chapter = 3, title = "Play a month in the Premier league", detail = "Level 6 puts the company in the Premier Logistics League from the next month: the country's best firms and the biggest prizes.", reward = 20000, format = GoalFormat.flag, measure = f => Flag(Nf(f).premier), blocker = f => Blockers.LevelBlocker(f.level, League.DIVISIONS[League.DIVISIONS.Length - 1].fromLevel) },
+            new GoalDef { id = "nation-focus", chapter = 3, title = "Finish a second company focus", detail = "Level 7 lets the research programme take a second focus, with its follow-on (Company tab).", reward = 20000, format = GoalFormat.count, measure = f => new GoalMeasure { value = Math.Min(Nf(f).focuses, 2), target = 2 }, blocker = f => Nf(f).focuses >= 2 ? null : Blockers.LevelBlocker(f.level, Research.SECOND_FOCUS_LEVEL) },
+            new GoalDef { id = "nation-flagship", chapter = 3, title = "Sign a flagship contract", detail = "Level 8 brings the largest contracts the trade has: full artics by the dozen, and nine loads in ten on time expected.", reward = 25000, format = GoalFormat.flag, measure = f => Flag(Nf(f).flagship), blocker = f => Blockers.LevelBlocker(f.level, Contracts.FLAGSHIP_LEVEL) },
+            new GoalDef { id = "nation-hall", chapter = 3, title = "Reach the hall of fame", detail = "Network level 10, the top of the career. Its stars keep coming after it.", reward = 50000, format = GoalFormat.count, measure = LevelGoal(10) },
+        };
+
+        /// <summary>Every goal of every chapter: the first eighteen and the national stage's.</summary>
+        public static int TOTAL => GOALS.Count + NATION.Count;
+
+        /// <summary>The chapter's goal with this id, or null.</summary>
+        public static GoalDef NationById(string id) => NATION.FindFirst(g => g.id == id);
+
+        /// <summary>A month has been played, or is being played, in this league division or a higher one.</summary>
+        public static bool DivisionPlayed(Progress p, int division)
+        {
+            var lg = p?.league;
+            if (lg == null) return false;
+            if ((lg.division ?? -1) >= division) return true;
+            foreach (var m in lg.months)
+                if (m.division >= division) return true;
+            return false;
+        }
+
+        /// <summary>The goals' facts and the chapter's own.</summary>
+        public static NationFacts NationFactsOf(IList<GameState> states, Progress progress)
+        {
+            var f = new NationFacts();
+            GoalFactsOf(states, progress).CopyTo(f);
+            foreach (var s in states)
+            {
+                var all = new List<Contract>(s.contracts.active.Values);
+                all.AddRange(s.contracts.past);
+                foreach (var c in all)
+                {
+                    if (c.starter) continue;
+                    if ((c.tier ?? 0) >= NATIONAL_TIER) f.national = true;
+                    if ((c.tier ?? 0) >= FLAGSHIP_TIER) f.flagship = true;
+                }
+            }
+            if (progress.perks != null)
+                foreach (var id in progress.perks)
+                    if (Perks.ById(id)?.row >= 1) f.knowHow = true;
+            f.premier = DivisionPlayed(progress, League.DIVISIONS.Length - 1);
+            if (progress.research?.done != null)
+                foreach (var id in progress.research.done)
+                    if (Research.ById(id)?.focus == true) f.focuses++;
+            if (progress.accreditation != null && states.Count > 0) f.schemes = Systems.AccreditationSystem.SchemesHeld(progress, states[0].time).Count;
+            f.goodWeeks = progress.board?.good ?? 0;
+            return f;
+        }
+
+        /// <summary>The chapter's goals already met (a save from before the chapter, past level 5: they count as done, unpaid).</summary>
+        public static List<string> NationMet(IList<GameState> states, Progress progress)
+        {
+            var f = NationFactsOf(states, progress);
+            var o = new List<string>();
+            foreach (var g in NATION) if (GoalStatus(g, f).done) o.Add(g.id);
+            return o;
+        }
+
+        /// <summary>Every goal of the chapter is done.</summary>
+        public static bool NationDone(Progress progress)
+        {
+            if (progress?.goals == null) return false;
+            foreach (var g in NATION) if (!progress.goals.Contains(g.id)) return false;
+            return true;
         }
     }
 }

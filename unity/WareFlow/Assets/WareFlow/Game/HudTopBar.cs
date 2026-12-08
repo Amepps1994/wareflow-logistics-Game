@@ -707,11 +707,14 @@ namespace WareFlow.Game
             var next = Levels.LEVELS.Find(l => l.level == level + 1);
             double from = Levels.LevelDef(level).xp;
             double xp = Math.Floor(s.progress.xp);
-            double share = next != null ? Math.Max(0, Math.Min(1, (s.progress.xp - from) / (next.xp - from))) : 1;
+            // round 8: past the top level the bar fills towards the next hall of fame star
+            int stars = next == null ? Levels.HallStars(level, s.progress.xp) : 0;
+            double share = next != null ? Math.Max(0, Math.Min(1, (s.progress.xp - from) / (next.xp - from)))
+                : Math.Max(0, Math.Min(1, (s.progress.xp - Levels.StarXp(stars)) / Levels.STAR_XP));
             careerTrackerLevel.text = $"Level {level}";
             careerTrackerName.text = Levels.LevelDef(level).name;
             careerTrackerXpFill.style.width = Length.Percent((float)share * 100);
-            careerTrackerXp.text = next != null ? $"{Format.FmtInt(xp)} / {Format.FmtInt(next.xp)} XP" : "Top level";
+            careerTrackerXp.text = next != null ? $"{Format.FmtInt(xp)} / {Format.FmtInt(next.xp)} XP" : stars == 0 ? "Top level" : $"Hall of fame · {stars} star{(stars == 1 ? "" : "s")}";
             careerTrackerRep.text = Js.S(Math.Floor(s.reputation));
             // an old distribution centre (a save from before the building sizes) has no size to show
             bool legacy = s.building == null;

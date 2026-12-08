@@ -215,6 +215,22 @@ evidence in the [implementation log](implementation-log.md), section 16.
 | HANDBOOK-7 | Handbook page "When work runs tight" and an advisor tip | done |
 | R7-PLAY | A person plays the five features and the two challenges and says whether the costs and stars feel fair | open, needs a person |
 
+## 3j. Round 8: levels and progression (2026-11-13)
+
+On branch `claude/project-thread-dv02j1` in `.worktrees\progression-8`, off main 8f8144c (2.7.0): something to aim for
+at every stretch of a career, and through the national stage to its end. Report and pictures in
+[briefs/progression-8/README.md](../../briefs/progression-8/README.md); evidence in the
+[implementation log](implementation-log.md), section 18.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| BOARD-1 | The board's monthly targets: from the second month (day 8), three a month of the site calendar (volume, service, growth), sized from the month before, paid in cash and XP when met, a bonus for all three, a verdict kept for every month | done |
+| NATION-1 | Lead the nation: a fourth goals chapter of eight for levels 5 to 10, opened at level 5; a save from before past level 5 has what it met counted unpaid | done |
+| STARS-1 | Hall of fame stars past level 10: one every 60,000 XP, $25,000 each and a perk point for the first six (enough for every perk) | done |
+| ACH-8 | Five achievements: a good month, the board's favourite, Leader of the nation, Living legend, The complete company | done |
+| BOARD-PLAY | A person plays a career past day 8 and says whether the board's targets ask the right amount and pay the right amount | open, needs a person |
+| ACH-8-STEAM | The five new achievement ids in Steamworks (with ACH-LEVELS-STEAM) | open |
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |

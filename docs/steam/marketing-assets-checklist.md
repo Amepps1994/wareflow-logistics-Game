@@ -57,9 +57,9 @@ fails a folder with screenshots in it).
 
 ## Achievement icons (only with Steam achievements)
 
-The game has 48 achievements of its own (`Sim/Config/Achievements.cs`), shown on the Goals page. They become Steam
+The game has 53 achievements of its own (`Sim/Config/Achievements.cs`), shown on the Goals page. They become Steam
 achievements only with Steamworks code and an App ID, and neither exists. If Andrew wants them: two icons each (the
-achievement earned, and the greyed one not yet earned), 96 in all, at the size Steamworks' Stats and Achievements
+achievement earned, and the greyed one not yet earned), 106 in all, at the size Steamworks' Stats and Achievements
 page asks for on the day, drawn from the game's own world as the capsules are. NOT STARTED.
 
 ## Trailer

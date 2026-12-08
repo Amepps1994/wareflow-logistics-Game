@@ -227,10 +227,11 @@ namespace WareFlow.Sim.Tests.Progression7
             n.progress.level = 10;
             n.progress.xp = 512340;
             v = CareerViews.View(n.States, n.progress);
-            Assert.Equal("Top level · 512,340 XP", v.xpText);
-            Assert.Null(v.nextText);
-            Assert.Null(v.pace);
-            Assert.Equal(1, v.share);
+            // round 8: past the top level the card counts the hall of fame's stars (Progression8/NationTests)
+            Assert.Equal("Hall of fame · no stars yet · 512,340 XP", v.xpText);
+            Assert.Equal("27,660 XP to hall of fame star 1", v.nextText);
+            Assert.Equal("About 5,000 XP a day lately (the last 3 days): star 1 in about 6 days at that pace.", v.pace);
+            Assert.Equal((512340 - 480000) / 60000.0, v.share, 9);
         }
 
         [Fact(DisplayName = "the level-4 goal no longer calls itself the top on the Goals tab; its recorded line is untouched")]

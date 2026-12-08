@@ -88,6 +88,22 @@ namespace WareFlow.Sim.Config
         public static LevelDef LevelDef(int level) => LEVELS[Math.Max(0, Math.Min(LEVELS.Count - 1, level - 1))];
 
         /// <summary>
+        /// Round 8: the hall of fame's stars past the top level. Each STAR_XP of XP past level 10 is a star, paying STAR_PRIZE
+        /// and, while the perk board has perks left, a perk point (Perks.STAR_POINTS); Network.CheckHallStars tells each once.
+        /// </summary>
+        public const double STAR_XP = 60000;
+        public const double STAR_PRIZE = 25000;
+        /// <summary>The ledger label's start for a star's prize (FinanceViews.IsReward counts it).</summary>
+        public const string STAR_REWARD = "Hall of fame star ";
+
+        /// <summary>Total XP that earns star `n` (1-based).</summary>
+        public static double StarXp(int n) => LevelXp(LEVELS.Count) + STAR_XP * n;
+
+        /// <summary>Stars earned at this level and XP (none below the top level).</summary>
+        public static int HallStars(int level, double xp) =>
+            level < LEVELS.Count ? 0 : Math.Max(0, (int)Math.Floor((xp - LevelXp(LEVELS.Count)) / STAR_XP));
+
+        /// <summary>
         /// A career's XP carried over from the curve `from` (totals per level) to the current one. It keeps its level
         /// and the same share of the way to the next level, so its bar stands where it did; at the top level the XP
         /// past the top total carries over as it is. A level the old totals have no entry for keeps its XP.

@@ -217,6 +217,13 @@ namespace WareFlow.Sim.Config
             A("level-10", AchievementGroup.career, "Hall of fame", "Reach network level 10, the top of the career.", f => f.level >= 10),
             A("perks-5", AchievementGroup.career, "Shaped by experience", "Take five perks.", f => (f.progress?.perks?.Count ?? 0) >= 5),
             A("premier", AchievementGroup.company, "Top flight", "Play a month in the Premier Logistics League.", f => CompanyFacts.DivisionPlayed(f, League.DIVISIONS.Length - 1)),
+            // round 8: the board's monthly targets (Config/Board), Lead the nation (Config/Goals NATION), the hall of fame's
+            // stars (Config/Levels) and the perk board filled with them
+            A("board-month", AchievementGroup.mastery, "A good month", "Meet all three of the board's targets in one month.", f => (f.progress?.board?.good ?? 0) >= 1),
+            A("board-run", AchievementGroup.mastery, "The board's favourite", $"{Board.FAVOURITE_RUN} good months with the board in a row.", f => (f.progress?.board?.best ?? 0) >= Board.FAVOURITE_RUN),
+            A("nation", AchievementGroup.career, "Leader of the nation", $"Complete every goal of {Goals.NATION_CHAPTER}.", f => Goals.NationDone(f.progress)),
+            A("hall-star", AchievementGroup.career, "Living legend", "Earn a hall of fame star, past network level 10.", f => (f.progress?.hallStars ?? 0) >= 1),
+            A("all-perks", AchievementGroup.career, "The complete company", $"Take all {Perks.ALL.Count} perks.", f => (f.progress?.perks?.Count ?? 0) >= Perks.ALL.Count),
         };
 
         public static readonly Dictionary<string, AchievementDef> ACHIEVEMENT_BY_ID = Index();
