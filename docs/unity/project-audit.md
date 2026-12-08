@@ -77,7 +77,7 @@ bottom tool bar.
 | --- | --- |
 | Repository | `C:\Users\andre\Documents\GitHub\wareflow-logistics-command`, main at `9c16f93` (PR #50 merged); the main checkout's only change was the untracked `.claude/worktrees/` |
 | Work branch | `claude/project-thread-5sd3tn` in `.worktrees/brief-2.1`, from `9c16f93`; the brief and roadmap committed as `b64cfde` |
-| Unity | 6000.6.8f1 (`ProjectSettings/ProjectVersion.txt`), Unity Hub 3.22.5, Personal licence |
+| Unity | 6000.6.12f1 (`ProjectSettings/ProjectVersion.txt`), Unity Hub 3.22.5, Personal licence |
 | Packages | URP 17.6.0, Input System 1.20.0, Newtonsoft JSON 3.2.2, uGUI 2.6.0 (unused by the game; the HUD is UI Toolkit), Vector Graphics module, Visual Studio integration |
 | Render pipeline | URP, Forward+ (`Assets/Settings/PC_RPAsset.asset`, `PC_Renderer.asset` with SSAO); the template's Mobile assets remain unused |
 | Input | Input System only (`activeInputHandler: 1`); all input polls `Keyboard.current`, `Mouse.current` and touch; the template's `InputSystem_Actions.inputactions` is registered but unused; no gamepad path |

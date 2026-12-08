@@ -5,7 +5,7 @@ of work are in the port plan (a Claude Doc shared in the project). This folder h
 
 | Path | What it is |
 | --- | --- |
-| `WareFlow/` | The Unity 6 project (6000.6.8f1, Universal Render Pipeline, Input System), made from the 3D URP template |
+| `WareFlow/` | The Unity 6 project (6000.6.12f1, Universal Render Pipeline, Input System), made from the 3D URP template |
 | `WareFlow/Assets/WareFlow/Sim/` | The simulation in C#: a translation of `src/game` (model, config, data, layout, systems, commands, network, saves). Assembly `WareFlow.Sim`, no engine references, C# 9 |
 | `WareFlow/Assets/WareFlow/Game/` | The Unity side: the world view, camera, HUD and title screen (UI Toolkit), sound, settings, the game runner and its save slots, the desktop window; Steam to come |
 | `WareFlow/Assets/WareFlow/Scenes/WareFlow.unity` | The game's scene (build scene 0) |
@@ -18,7 +18,7 @@ of work are in the port plan (a Claude Doc shared in the project). This folder h
 
 ## Playing it in the editor
 
-Open `unity/WareFlow` in Unity 6000.6.8f1 (Unity Hub → Add), open `Assets/WareFlow/Scenes/WareFlow.unity` and press
+Open `unity/WareFlow` in Unity 6000.6.12f1 (Unity Hub → Add), open `Assets/WareFlow/Scenes/WareFlow.unity` and press
 Play. The title screen opens over a live world: Continue, New game (with the guided first shift) or Quick start, the
 three save slots (load, export, delete), Import a save, Settings and Quit. Untick **Show Title** on the WareFlow
 object's Game Runner to go straight into a game (slot 1 if it holds a career; tick **Unit** for a new career's unit).
@@ -92,7 +92,7 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
 ## Building the Windows player
 
 ```
-& "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe" -batchmode -quit -projectPath unity/WareFlow `
+& "C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe" -batchmode -quit -projectPath unity/WareFlow `
   -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows
 ```
 
@@ -386,7 +386,7 @@ The suites' runs are deterministic, so the C# suite reproduces a baseline file e
 ## Screenshots from the command line
 
 ```
-& "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe" -batchmode -quit -projectPath unity/WareFlow `
+& "C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe" -batchmode -quit -projectPath unity/WareFlow `
   -executeMethod WareFlow.Game.EditorTools.SceneTools.Shot -shotOut shot.png -shotTicks 27000 -shotTarget -14,8 -shotDistance 105
 ```
 
@@ -396,7 +396,7 @@ renders the world (not the HUD) after so many ticks of a new game; `-shotUnit` s
 With the HUD, as a player sees it (the main scene in play mode; slot 1 is neither read nor written):
 
 ```
-& "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe" -batchmode -projectPath unity/WareFlow `
+& "C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe" -batchmode -projectPath unity/WareFlow `
   -executeMethod WareFlow.Game.EditorTools.HudShot.Run -shotOut hud.png -shotTicks 36000 `
   -shotTab overview,contracts,staff -shotSelect truck:first,forklift:first
 ```
@@ -468,7 +468,7 @@ Recipes for them (the classic opening, seed 20481; the pick-up and report number
 the simulation):
 
 ```
-$unity = "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe"
+$unity = "C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe"
 $shot = "-batchmode", "-projectPath", "unity/WareFlow", "-executeMethod", "WareFlow.Game.EditorTools.HudShot.Run"
 # the "Saving failed" card, then the same game saving again (hud-savefail-on.png, hud-savefail-off.png)
 & $unity @shot -shotOut save.png -shotSaves -wareflowSaveDir "$env:TEMP\wf-shot-saves-$(Get-Random)" -shotTicks 3000 `
@@ -659,5 +659,5 @@ trace above), and the tools' reports line for line.
 Unity Hub → Add → `unity/WareFlow`, or from the command line:
 
 ```
-& "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe" -projectPath unity/WareFlow
+& "C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe" -projectPath unity/WareFlow
 ```

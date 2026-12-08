@@ -39,7 +39,7 @@ In PowerShell 7, from the repository root (paths without spaces):
 ```powershell
 git status                                  # clean: commit any settings file Unity really changed
 pwsh unity/Sim/test.ps1
-$unity = 'C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe'
+$unity = 'C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe'
 $p = Start-Process $unity -Wait -PassThru -ArgumentList "-batchmode -quit -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.BuildTools.Steam -logFile $PWD\unity\Build\steam-build.log"; $p.ExitCode
 # then the smoke and save checks in steam-build-and-qa.md: both exit 0, and the smoke log says "the Steam copy"
 pwsh unity/Steam/steam-depot.ps1 -Replace   # stages and checks unity\Build\Steam\depot, writes depot-manifest.json
