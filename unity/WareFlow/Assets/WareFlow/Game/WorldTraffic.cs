@@ -591,7 +591,8 @@ namespace WareFlow.Game
             go.transform.SetParent(trafficRoot, false);
             go.AddComponent<MeshFilter>();
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = VehicleMaterial();
+            // the body, the cab's inside and driver, the glass (TrafficModels' three submeshes; real-world pass 8)
+            r.sharedMaterials = TrafficMaterials();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             r.receiveShadows = true;
             return go.transform;

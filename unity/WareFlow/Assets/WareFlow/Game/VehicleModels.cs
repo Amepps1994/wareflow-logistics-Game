@@ -41,6 +41,13 @@ namespace WareFlow.Game
         /// <summary>The body's barn doors (curtain-siders and reefers), each built about its hinge (VehicleModels.BarnDoor); null on a box van.</summary>
         public Mesh doorLeft, doorRight;
         public TrailerBody bodyStyle;
+        /// <summary>
+        /// The cab's windows (real-world pass 8), see-through (drawn with the cab glass material), and its inside: the dash,
+        /// the wheel, the seats, the floor and the lining (drawn with the people's material, out of the weather), both in
+        /// the body's frame; and where the driver's hips go in it (Unity's frame). Null for a vehicle without a cab.
+        /// </summary>
+        public Mesh glass, interior;
+        public Vector3 seat;
         public List<WheelSpec> wheels = new List<WheelSpec>();
         public List<WheelSpec> trailerWheels = new List<WheelSpec>();
     }
@@ -348,8 +355,15 @@ namespace WareFlow.Game
         /// is lofted (GeoBuilder.Loft) from slices: rounded corners seen from above, the windscreen raked back, the roof
         /// crowned and drawn in at its edges; a van's cab (`bonnet` > 0) has a short bonnet ahead of a steeper screen. Every
         /// part on the front (windscreen and its rubber, wipers, sun visor, roof lamps, grille, badge) follows the rake.
+        ///
+        /// Real-world pass 8: the cab is open between the windows' foot and their head, so the driver can be seen at the
+        /// wheel. The shell is lofted in two (below the windows, capped at their foot, and the roof above them), with the
+        /// part behind the door windows (the sleeper, or a day cab's back) as a body of its own between them; the corner
+        /// pillars stand at the front; the windscreen and the door windows go into `glass` (see-through), and the inside
+        /// (dash, wheel, seats, floor, lining, a sleeper's curtain) into `inside` (CabInside). `seat` comes back as where the
+        /// driver's hips go, in the original's frame (the driver's side is -z: left-hand drive, as the game's yard has it).
         /// </summary>
-        static void Cab(GeoBuilder b, LampSet lamps, float x0, float x1, float width, float h0, float h1, string color, bool tall, string badge, float wheelR, float bonnet = 0)
+        static void Cab(GeoBuilder b, GeoBuilder glass, GeoBuilder inside, LampSet lamps, float x0, float x1, float width, float h0, float h1, string color, bool tall, string badge, float wheelR, out Vector3 seat, float bonnet = 0)
         {
             float len = x0 - x1;
             float hw = width / 2;
@@ -376,6 +390,8 @@ namespace WareFlow.Game
                 float fx = FrontX(y) - frontIn, bx = x1 + backIn;
                 secs.Add(new GeoBuilder.LoftSection(y, (fx + bx) / 2, fx - bx, width - 2 * sideIn, r));
             }
+            // the windows' foot and head (the windscreen's)
+            float yS = wsY - wsH / 2, yT = wsY + wsH / 2;
             Sec(h0, 0.03f, 0.02f, 0.012f, 0.1f);
             Sec(h0 + 0.07f, 0, 0, 0, 0.16f);
             if (bonnet > 0)
@@ -384,16 +400,44 @@ namespace WareFlow.Game
                 Sec(bonnetY - 0.1f, 0, 0, 0.01f, 0.2f);
                 Sec(bonnetY - 0.035f, 0.05f, 0, 0.025f, 0.2f);
                 Sec(bonnetY, 0, 0, 0.035f, 0.22f);
+                Sec(yS, 0, 0, 0.035f, 0.22f);
             }
-            else Sec(yb, 0, 0, 0, 0.2f);
-            Sec(h1 - 0.15f, 0, 0, 0.02f, 0.22f);
+            else Sec(yS, 0, 0, 0, 0.2f);
+            // below the windows, capped at their foot (the cab's floor covers it inside)
+            b.Loft(secs, fine ? 4 : 2, 0, 0, 0, color, O(ao: 0.86f));
+            secs.Clear();
+            // the roof over them, capped beneath (the lining covers it inside)
+            Sec(yT, 0, 0, 0.02f, 0.22f);
             Sec(h1 - 0.05f, 0.04f, 0.02f, 0.05f, 0.2f);
             Sec(h1, 0.13f, 0.08f, 0.13f, 0.16f);
-            b.Loft(secs, fine ? 4 : 2, 0, 0, 0, color, O(ao: 0.86f));
-            // the windscreen in its black rubber, leaning with the front
+            b.Loft(secs, fine ? 4 : 2, 0, 0, 0, color, O(ao: 0.95f));
+            // between them, the cab's back behind the door windows: a sleeper, a day cab's back, a van's bulkhead
+            float xb = bonnet > 0 ? x1 + 0.1f : x1 + len * 0.45f;
+            float rb = bonnet > 0 ? 0.045f : 0.2f;
+            b.Loft(new[]
+            {
+                new GeoBuilder.LoftSection(yS, (x1 + xb) / 2, xb - x1, width, rb),
+                new GeoBuilder.LoftSection(yT, (x1 + xb) / 2, xb - x1, width - 0.04f, rb),
+            }, fine ? 4 : 2, 0, 0, 0, color, O(ao: 0.95f), false, false);
+            // the corner pillars, leaning with the front, and the windscreen between them in its rubber
             float sx = FrontX(wsY);
-            b.Box(0.05f, wsH * slope + 0.08f, width * 0.9f, sx + 0.006f, wsY, 0, truckDark, O(rz: rake));
-            b.Box(0.05f, wsH * slope, width * 0.85f, sx + 0.022f, wsY, 0, cabGlass, O(rz: rake, gloss: GLASS));
+            foreach (int s in new[] { -1, 1 }) b.Cyl(0.06f, 0.06f, wsH * slope + 0.04f, 8, sx - 0.07f, wsY, s * (hw - 0.075f), color, O(rz: rake));
+            b.Box(0.05f, 0.05f, width - 0.2f, FrontX(yS + 0.02f) - 0.012f, yS + 0.02f, 0, truckDark, O(rz: rake));
+            b.Box(0.05f, 0.05f, width - 0.24f, FrontX(yT - 0.02f) - 0.012f, yT - 0.02f, 0, truckDark, O(rz: rake));
+            glass.Box(0.02f, wsH * slope, width - 0.2f, sx - 0.014f, wsY, 0, cabGlass, O(rz: rake, gloss: GLASS));
+            // the door windows, from the pillar back into the cab's back (their front edge leans with the pillar), over the
+            // door's black waist seal
+            float gb = xb - 0.15f;
+            foreach (int s in new[] { -1, 1 })
+            {
+                float fS = FrontX(yS) - 0.1f, fT = FrontX(yT) - 0.1f;
+                glass.Loft(new[]
+                {
+                    new GeoBuilder.LoftSection(yS, (fS + gb) / 2, fS - gb, 0.02f, 0.004f, s * (hw - 0.016f)),
+                    new GeoBuilder.LoftSection(yT, (fT + gb) / 2, fT - gb, 0.02f, 0.004f, s * (hw - 0.036f)),
+                }, 1, 0, 0, 0, cabGlass, O(gloss: GLASS));
+                b.Box(fS - xb, 0.03f, 0.02f, (fS + xb) / 2, yS + 0.012f, s * (hw - 0.004f), truckDark);
+            }
             // the wipers parked along its foot
             float wy = yb + 0.06f;
             foreach (int s in new[] { -1, 1 }) b.Box(0.03f, 0.03f, width * 0.34f, FrontX(wy) + 0.04f + (bonnet > 0 ? 0.03f : 0), wy, s * width * 0.2f, truckDark, O(rz: rake));
@@ -403,20 +447,17 @@ namespace WareFlow.Game
             if (!tall && bonnet <= 0) b.Box(0.26f, 0.05f, width * 0.88f, FrontX(h1 - 0.07f) + 0.04f, h1 - 0.06f, 0, truckDark, O(rz: -0.22f));
             float dx0 = FrontX(h0 + ch * 0.5f) - 0.34f;
             float dx1 = x1 + len * (bonnet > 0 ? 0.3f : 0.1f);
-            float wx0 = FrontX(wsY + wsH * 0.4f) - 0.3f;
-            float wx1 = x1 + len * (bonnet > 0 ? 0.32f : 0.45f);
             float stepX = x1 + (tall ? 0.6f : 0.4f) + (bonnet > 0 ? 0.3f : 0);
             foreach (int s in new[] { -1, 1 })
             {
-                // the door's window, the door's shut lines and handle, the steps, the side skirt
-                b.Box(wx0 - wx1, ch * 0.3f, 0.05f, (wx0 + wx1) / 2, wsY + ch * 0.01f, s * (hw - 0.012f), cabGlass, O(gloss: GLASS));
+                // the door's shut lines (up to the window) and handle, the steps, the side skirt (the window: above)
                 float lz = s * (hw + OFF - 0.005f);
                 float dy0 = h0 + 0.24f;
-                float dy1 = h1 - 0.3f;
+                float dy1 = Mathf.Min(h1 - 0.3f, yS - 0.03f);
                 b.Box(0.02f, dy1 - dy0, 0.02f, dx0, (dy0 + dy1) / 2, lz, seam);
                 b.Box(0.02f, dy1 - dy0, 0.02f, dx1, (dy0 + dy1) / 2, lz, seam);
                 b.Box(len - 0.5f, 0.02f, 0.02f, (dx0 + dx1) / 2, dy0, lz, seam);
-                Hard(b, 0.16f, 0.035f, 0.03f, dx1 + 0.18f, wsY - ch * 0.19f, s * (hw + 0.01f), truckGrey, O(gloss: CHROME));
+                Hard(b, 0.16f, 0.035f, 0.03f, dx1 + 0.18f, Mathf.Min(wsY - ch * 0.19f, yS - 0.12f), s * (hw + 0.01f), truckGrey, O(gloss: CHROME));
                 // a grab handle beside the door
                 b.Cyl(0.014f, 0.014f, ch * 0.42f, 6, dx1 - 0.06f, h0 + ch * 0.42f, s * (hw + 0.025f), truckGrey, O(gloss: CHROME));
                 foreach (float y in new[] { h0 - 0.26f, h0 - 0.5f }) b.Box(0.4f, 0.05f, 0.3f, stepX, y, s * (hw - 0.12f), truckDark);
@@ -465,6 +506,12 @@ namespace WareFlow.Game
                 b.Box(0.3f, 0.05f, width * 0.9f, FrontX(h1 - 0.12f) + 0.06f, h1 - 0.12f, 0, truckDark, O(rz: -0.25f));
                 foreach (int s in new[] { -1, 1 }) Hard(b, 0.4f, ch * 0.7f, 0.4f, x1 - 0.18f, h0 + ch * 0.55f, s * (hw - 0.21f), color, O(ao: 0.9f));
             }
+            // the driver's seat: the hips a little under the windows' foot, the hands on a wheel that stands well back from
+            // the screen (further on a lorry than a van), on the driver's side
+            float hipY = yS - 0.12f;
+            float wheelX = FrontX(hipY + DRIVER_HANDS.y) - (bonnet > 0 ? 0.3f : 0.42f);
+            seat = new Vector3(wheelX - DRIVER_HANDS.x, hipY, -(hw - 0.5f));
+            CabInside(inside, lamps, FrontX(yS + 0.15f) - 0.04f, FrontX(yT) - 0.05f, xb, width, yS, yT, seat, tall, bonnet > 0 ? 0.75f : 0.6f);
         }
 
         static float F(double x) => (float)x;
@@ -605,6 +652,9 @@ namespace WareFlow.Game
                 o.body = cab.body;
                 o.bodyLit = cab.bodyLit;
                 o.wheels = cab.wheels;
+                o.glass = cab.glass;
+                o.interior = cab.interior;
+                o.seat = cab.seat;
                 var tr = new GeoBuilder();
                 var trLamps = new LampSet();
                 const float front = 1.25f, y0 = 1.3f, y1 = 4.05f;
@@ -636,7 +686,9 @@ namespace WareFlow.Game
                 float cabBack = van ? -0.95f : -1.25f;
                 float r = van ? 0.42f : WHEEL_R;
                 float y0 = van ? 0.85f : 1.0f, y1 = van ? 3.0f : 3.55f;
-                Cab(b, lamps, fo, cabBack, width, van ? 0.7f : 0.82f, van ? 2.55f : 2.95f, cabColor, false, accent, r, van ? 0.55f : 0);
+                GeoBuilder glass = new GeoBuilder(), inside = new GeoBuilder();
+                Cab(b, glass, inside, lamps, fo, cabBack, width, van ? 0.7f : 0.82f, van ? 2.55f : 2.95f, cabColor, false, accent, r, out var seat, van ? 0.55f : 0);
+                CabParts(o, $"{kind}:{FineKey}", glass, inside, seat);
                 // a Luton van's box reaches forward over its cab roof
                 if (van) b.Loft(new[]
                 {
@@ -682,7 +734,9 @@ namespace WareFlow.Game
             float track = width / 2 - 0.22f;
             float fo = F(spec.frontOverhang);
             float wb = F(spec.links[0]);
-            Cab(t, lamps, fo, -1.75f, width, 0.95f, 3.15f, cabColor, true, accent, WHEEL_R);
+            GeoBuilder glass = new GeoBuilder(), inside = new GeoBuilder();
+            Cab(t, glass, inside, lamps, fo, -1.75f, width, 0.95f, 3.15f, cabColor, true, accent, WHEEL_R, out var seat);
+            CabParts(o, $"semi:{FineKey}", glass, inside, seat);
             t.Box(wb + 1.6f, 0.32f, 1.1f, -(wb + 1.6f) / 2 + 0.2f, 0.78f, 0, truckDark);
             t.Cyl(0.62f, 0.62f, 0.12f, 16, -wb, 1.02f, 0, "#3a4150");
             foreach (int s in new[] { -1, 1 }) t.Cyl(0.32f, 0.32f, 1.1f, 12, -1.9f, 0.72f, s * 0.95f, truckGrey, O(rz: PI / 2, gloss: CHROME));
@@ -691,6 +745,14 @@ namespace WareFlow.Game
             Axle(o.wheels, -wb - 0.55f, track, WHEEL_R, true);
             foreach (int s in new[] { -1, 1 }) t.Box(2.3f, 0.06f, 0.64f, -wb, 1.03f, s * track, truckDark);
             Mudflap(t, -wb - 0.55f, track, WHEEL_R, 0.5f);
+            // (real-world pass 8) the catwalk behind the cab: a tread-plate deck on its frame over the chassis, a grab handle
+            // on the cab's back, and the post the air lines to the trailer hang from (WorldCabs.SyncCouplings draws the lines)
+            t.Box(0.3f, 0.22f, 0.9f, -1.95f, 1.05f, 0, truckDark);
+            t.Box(0.36f, 0.04f, 1.0f, -1.95f, 1.18f, 0, truckGrey, O(gloss: CHROME));
+            for (int k = -3; k <= 3; k++) t.Box(0.34f, 0.006f, 0.02f, -1.95f, 1.203f, k * 0.13f, Shade(truckGrey, 0.78));
+            t.Cyl(0.015f, 0.015f, 0.55f, 6, -1.77f, 1.75f, -0.55f, truckGrey, O(gloss: CHROME));
+            t.Cyl(0.025f, 0.025f, 1.05f, 6, AIRLINE_POST.x, 1.72f, -AIRLINE_POST.z, truckDark);
+            t.Box(0.12f, 0.03f, 0.3f, AIRLINE_POST.x, AIRLINE_POST.y, -AIRLINE_POST.z, truckDark);
             WithLamps(t.Build($"cab {key}"), lamps, $"cab {key}", out o.body, out o.bodyLit);
             semiCabCache[key] = o;
             return o;
@@ -771,10 +833,14 @@ namespace WareFlow.Game
                 foreach (float pz in new[] { 0.08f, 1.12f }) b.RBox(0.08f, 1.12f, 0.08f, 0.025f, px, 2.28f, pz, Or);
             b.Box(cl - 0.14f, 0.06f, 0.06f, ccx, 2.03f, 1.15f, Or);
             b.Box(cl - 0.14f, 0.06f, 0.06f, ccx, 2.03f, 0.05f, Or);
-            b.Box(0.03f, 1.0f, 0.94f, cx0 - 0.03f, 2.27f, 0.6f, cabGlass, O(gloss: GLASS));
-            b.Box(0.03f, 1.0f, 0.94f, cx1 + 0.03f, 2.27f, 0.6f, cabGlass, O(gloss: GLASS));
-            b.Box(cl - 0.14f, 1.0f, 0.03f, ccx, 2.27f, 1.12f, cabGlass, O(gloss: GLASS));
-            b.Box(cl - 0.14f, 1.0f, 0.03f, ccx, 2.27f, 0.08f, cabGlass, O(gloss: GLASS));
+            // (real-world pass 8: the panes see-through, the driver at the wheel inside: TractorInside)
+            var glass = new GeoBuilder();
+            var inside = new GeoBuilder();
+            glass.Box(0.03f, 1.0f, 0.94f, cx0 - 0.03f, 2.27f, 0.6f, cabGlass, O(gloss: GLASS));
+            glass.Box(0.03f, 1.0f, 0.94f, cx1 + 0.03f, 2.27f, 0.6f, cabGlass, O(gloss: GLASS));
+            glass.Box(cl - 0.14f, 1.0f, 0.03f, ccx, 2.27f, 1.12f, cabGlass, O(gloss: GLASS));
+            glass.Box(cl - 0.14f, 1.0f, 0.03f, ccx, 2.27f, 0.08f, cabGlass, O(gloss: GLASS));
+            var tractorSeat = TractorInside(inside, lamps, cx0, cx1);
             // the door's handle and the wiper on the screen
             Hard(b, 0.03f, 0.18f, 0.03f, cx1 + 0.2f, 1.95f, 1.16f, truckGrey, O(gloss: CHROME));
             b.Box(0.02f, 0.5f, 0.025f, cx0 - 0.005f, 2.0f, 0.6f, truckDark, O(rx: 0.6f));
@@ -800,6 +866,7 @@ namespace WareFlow.Game
             var o = new TruckMeshes();
             Axle(o.wheels, 0, W / 2 - 0.28f, 0.56f, false, true);
             Axle(o.wheels, -wb, W / 2 - 0.3f, 0.56f, true);
+            CabParts(o, $"tractor:{FineKey}", glass, inside, tractorSeat);
             WithLamps(b.Build("tractor"), lamps, "tractor", out o.body, out o.bodyLit);
             tractorCache[slot] = o;
             return o;

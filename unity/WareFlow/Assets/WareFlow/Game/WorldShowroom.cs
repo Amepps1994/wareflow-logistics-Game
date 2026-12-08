@@ -33,6 +33,8 @@ namespace WareFlow.Game
                 root.SetParent(showroom, false);
                 root.localPosition = new Vector3(0, 0, -z);
                 ShellWithLamps(root, m.body, m.bodyLit);
+                // the cab's glass, inside and a driver at the wheel (real-world pass 8)
+                MakeCab(root, m, ShowroomDriver((int)kind * 3 + carrier.Length), 0);
                 AddWheels(root, m.wheels, new System.Collections.Generic.List<Wheel>());
                 Transform carrierPart = root;
                 if (m.trailer != null)
@@ -43,6 +45,8 @@ namespace WareFlow.Game
                     ShellWithLamps(tr, m.trailer, m.trailerLit);
                     AddWheels(tr, m.trailerWheels, new System.Collections.Generic.List<Wheel>());
                     carrierPart = tr;
+                    // the air lines between them (real-world pass 8)
+                    PoseAirLines(NewAirLines(root), root.TransformPoint(VehicleModels.AIRLINE_POST), tr.TransformPoint(VehicleModels.AIRLINE_SOCKET));
                 }
                 if (m.shutter != null)
                 {
@@ -83,6 +87,7 @@ namespace WareFlow.Game
                 root.SetParent(showroom, false);
                 root.localPosition = new Vector3(0, 0, -z);
                 ShellWithLamps(root, m.body, m.bodyLit);
+                MakeCab(root, m, ShowroomDriver(7), 0);
                 AddWheels(root, m.wheels, new System.Collections.Generic.List<Wheel>());
                 z += 4.5f;
             }

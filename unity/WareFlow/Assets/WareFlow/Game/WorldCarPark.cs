@@ -227,7 +227,8 @@ namespace WareFlow.Game
             body.transform.SetParent(c.root, false);
             c.filter = body.AddComponent<MeshFilter>();
             var r = body.AddComponent<MeshRenderer>();
-            r.sharedMaterial = VehicleMaterial();
+            // the body, the inside and driver, the glass (TrafficModels' three submeshes; real-world pass 8)
+            r.sharedMaterials = TrafficMaterials();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             return c;
         }
@@ -394,6 +395,8 @@ namespace WareFlow.Game
                 if (c.phase == CarPhase.arriving && now < c.startAt) show = false;
                 if (!BayPose(level, c.bay, out centre, out heading, out _)) show = false;
                 if (c.phase == CarPhase.leaving && now < c.startAt && lit) lamps = 1;
+                // parked, nobody sits in it (TrafficModels: no driver); about to leave, its driver is in
+                if (c.phase != CarPhase.leaving) lamps |= TrafficModels.EMPTY;
             }
             else
             {
