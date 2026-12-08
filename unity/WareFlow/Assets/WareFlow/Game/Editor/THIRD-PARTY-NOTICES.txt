@@ -138,7 +138,7 @@ domain dedication). TEXTURE-CREDITS.md, beside this one, names each set, its aut
 4. Unity
 --------
 
-WareFlow is made with Unity 6000.6.8f1, used under Unity Technologies' terms for it. WareFlow.exe (Unity's
+WareFlow is made with Unity 6000.6.12f1, used under Unity Technologies' terms for it. WareFlow.exe (Unity's
 Windows player, named for the game), UnityPlayer.dll, UnityCrashHandler64.exe, Unity's engine modules
 (WareFlow_Data\Managed\UnityEngine.dll and the UnityEngine.*Module.dll files) and the engine's resources in
 WareFlow_Data are Unity Technologies' runtime, copyright Unity Technologies. MonoBleedingEdge\ and the .NET class

@@ -191,6 +191,8 @@ namespace WareFlow.Game
             UpdateSiteField(GetLayout(sim.state), light.night);
             // the wind in the trees, and the exhaust, spray and steam (graphics round 7: WorldWind, WorldEffects)
             UpdateGraphics7(cam, light, runner != null && runner.speed == 0);
+            // the leaves' switch, the rain and snow on the GPU (graphics round 8: WorldGraphics8)
+            UpdateGraphics8(cam, light, runner != null && runner.speed == 0, camDistance);
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>

@@ -269,6 +269,13 @@ namespace WareFlow.Game
         {
             weatherTime += dt;
             wind = Mathf.Sin(weatherTime * 0.11f) * 3.5f;
+            // (graphics round 8: the rain and snow are drawn on the GPU in place of these, WorldPrecip)
+            if (PrecipOn)
+            {
+                if (rainT.gameObject.activeSelf) rainT.gameObject.SetActive(false);
+                if (snowT.gameObject.activeSelf) snowT.gameObject.SetActive(false);
+                return;
+            }
             float step = Mathf.Min(dt, 0.1f);
             bool rainOn = rain > 0.02f;
             if (rainT.gameObject.activeSelf != rainOn) rainT.gameObject.SetActive(rainOn);

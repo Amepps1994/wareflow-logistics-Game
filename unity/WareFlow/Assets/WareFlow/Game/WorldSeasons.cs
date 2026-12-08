@@ -84,6 +84,8 @@ namespace WareFlow.Game
             public Color col, autumn;
             public float early;
             public bool blossom;
+            /// <summary>A birch or a poplar (small leaves on its cards: WorldLeaves).</summary>
+            public bool small;
         }
 
         struct SeasonLobeInfo
@@ -142,6 +144,7 @@ namespace WareFlow.Game
             t.autumn = Palette.Hex(hue).linear;
             t.early = (kind == 1 ? 0.2f : kind == 2 ? 0.1f : 0) + ((float)r.NextDouble() - 0.45f) * 0.6f;
             t.blossom = kind == 0 && r.Next(7) == 0;
+            t.small = kind != 0;
             seasonTrees.Add(t);
             seasonTree = seasonTrees.Count - 1;
         }
@@ -152,9 +155,12 @@ namespace WareFlow.Game
             // lobes high and far out go first, the middle last; a little chance in it so neighbours differ
             float threshold = Mathf.Clamp(0.1f + 0.5f * order + 0.25f * (float)seasonRand.NextDouble(), 0.05f, 0.9f);
             seasonCrowns.bone = seasonLobes.Count;
-            seasonCrowns.Blob(r, x, y, z, color, amount, seed, wSeg, hSeg, o);
+            // (with leaf cards round it the lobe itself is the crown's dense middle, a little smaller: the sprays make its edge)
+            // (and in their shade: the inside of a crown, seen through the gaps between the sprays, is dark, as a real one is)
+            seasonCrowns.Blob(LeafCardsOn ? r * 0.7f : r, x, y, z, LeafCardsOn ? Shade(color, 0.55) : color, amount, seed, wSeg, hSeg, o);
             seasonCrowns.bone = -1;
             seasonLobes.Add(new SeasonLobeInfo { tree = seasonTree, centre = W(x, y, z), threshold = threshold });
+            LeafLobe(W(x, y, z), r, Palette.Hex(color).linear, seasonLobes.Count - 1, threshold, seasonTree >= 0 && seasonTrees[seasonTree].small, false);
         }
 
         /// <summary>
@@ -267,9 +273,20 @@ namespace WareFlow.Game
                 litterRenderer = OwnedChild(root, "fallen leaves", litterMesh, VertexMaterial()).GetComponent<MeshRenderer>();
                 litterRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+            EndLeaves(root);
             seasonCrowns = seasonTwigs = seasonLitter = null;
             seasonShown = -100;
             UpdateSeasons();
+        }
+
+        /// <summary>A tree's colour at month position `m` as a ratio to its summer green (what UpdateSeasons multiplies its vertex colours by).</summary>
+        static Color SeasonRatio(SeasonTree t, float m, Color fresh, Color blossom, Color late)
+        {
+            var l = Seasons.At(m, t.early);
+            var target = Color.Lerp(t.col, Color.Lerp(t.autumn, late, l.brown * 0.6f), l.tint);
+            target = Color.Lerp(target, fresh, l.fresh * 0.7f);
+            if (t.blossom) target = Color.Lerp(target, blossom, l.blossom);
+            return new Color(target.r / Mathf.Max(0.004f, t.col.r), target.g / Mathf.Max(0.004f, t.col.g), target.b / Mathf.Max(0.004f, t.col.b), 1);
         }
 
         static float Smooth01(float a, float b, float x)
@@ -286,7 +303,7 @@ namespace WareFlow.Game
         /// </summary>
         void UpdateSeasons()
         {
-            if (sim == null || (crownMesh == null && litterMesh == null)) return;
+            if (sim == null || (crownMesh == null && litterMesh == null && leafMesh == null)) return;
             float m = debugMonth ?? Seasons.MonthPos(sim.state);
             float step = Mathf.Round(m * 60) / 60f;
             if (Mathf.Abs(step - seasonShown) < 1e-4f) return;
@@ -320,6 +337,9 @@ namespace WareFlow.Game
                     float c = cover[lobe.tree];
                     // a lobe shrinks away as the cover drops past its threshold; the rest of the crown thins a little too
                     size[k] = Smooth01(lobe.threshold - 0.2f, lobe.threshold + 0.1f, c) * (0.45f + 0.55f * c);
+                    // (with leaf cards the lobe is only the crown's shaded middle: it goes as soon as the leaves start to
+                    // fall, so a thinning crown is its sprays and the branches between them, not a dark ball: WorldLeaves)
+                    if (LeafCardsOn) size[k] *= Smooth01(0.72f, 0.96f, c);
                     if (size[k] > 0.001f) any = true;
                 }
                 for (int v = 0; v < crownBase.Length; v++)
@@ -336,6 +356,8 @@ namespace WareFlow.Game
                 crownMesh.colors = crownNowCol;
                 crownMesh.RecalculateBounds();
                 if (crownRenderer.enabled != any) crownRenderer.enabled = any;
+                // the leaf cards (WorldLeaves): each spray turning a little ahead of or behind its tree, and dropping on its own
+                UpdateLeafCards(k => seasonLobes[k].tree, cover, (tree, ahead) => SeasonRatio(seasonTrees[tree], step + ahead, fresh, blossom, late));
             }
             // the bare branches, while any crown is thinner than full leaf
             if (twigRenderer != null)

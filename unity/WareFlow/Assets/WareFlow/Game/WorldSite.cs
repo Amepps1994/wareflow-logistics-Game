@@ -205,6 +205,8 @@ namespace WareFlow.Game
         void BuildSite(SiteLayout L, GameState s)
         {
             int detail = GraphicsQuality.Detail;
+            // the leaf cards on the hedges, shrubs and trees (graphics round 8: WorldLeaves; made with the seasons' crowns)
+            BeginLeaves(detail);
             var scenery = Sites.SiteDef(s.siteId).scenery;
             bool hub = L.hub;
             var SITE = L.site;
@@ -562,9 +564,14 @@ namespace WareFlow.Game
                         string c = k < 0.4f ? hedge : k < 0.75f ? Shade(hedge, 1.06) : Shade(hedgeLight, 0.96);
                         var o = ho;
                         o.ry = ang;
-                        if (detail >= 1) b.CBox(len / runs + 0.12f, hh, 0.95f, 0.22f, hx2, hh / 2, hz2, c, o);
-                        else b.Box(len / runs + 0.12f, hh, 0.95f, hx2, hh / 2, hz2, c, o);
-                        if (detail < 2) continue;
+                        // (graphics round 8: with sprays of leaves on it, WorldLeaves, the clipped box is their shaded inside)
+                        string cb = LeafCardsOn ? Shade(c, 0.72) : c;
+                        if (detail >= 1) b.CBox(len / runs + 0.12f, hh, 0.95f, 0.22f, hx2, hh / 2, hz2, cb, o);
+                        else b.Box(len / runs + 0.12f, hh, 0.95f, hx2, hh / 2, hz2, cb, o);
+                        float ta = (float)i / runs, tb = (float)(i + 1) / runs;
+                        HedgeCards(ax + (bx - ax) * ta, az + (bz - az) * ta, ax + (bx - ax) * tb, az + (bz - az) * tb, hh, 0.95f, Palette.Hex(c).linear);
+                        // (the leaf cards make its top uneven: no lumps of growth with them)
+                        if (detail < 2 || LeafCardsOn) continue;
                         int lumps = 2;
                         for (int j = 0; j < lumps; j++)
                         {
@@ -594,8 +601,11 @@ namespace WareFlow.Game
                         float r = 0.3f + (float)rs() * 0.2f;
                         float px0 = x + Mathf.Cos(a) * dd, pz0 = z + Mathf.Sin(a) * dd;
                         string c = k % 3 == 0 ? hedgeLight : k % 3 == 1 ? "#5d9a45" : Shade(hedge, 1.1);
-                        if (detail >= 1) b.Blob(r, px0, r * 0.7f, pz0, c, 0.14f, ++shrubSeed, 7, 5, so);
-                        else b.Sphere(r, px0, r * 0.7f, pz0, c, 6, 4, so);
+                        string cs = LeafCardsOn ? Shade(c, 0.6) : c;
+                        float rc = LeafCardsOn ? r * 0.75f : r;
+                        if (detail >= 1) b.Blob(rc, px0, r * 0.7f, pz0, cs, 0.14f, ++shrubSeed, 7, 5, so);
+                        else b.Sphere(rc, px0, r * 0.7f, pz0, cs, 6, 4, so);
+                        ShrubCards(px0, r * 0.7f, pz0, r, Palette.Hex(c).linear);
                     }
                     contact.Disc(x, z, spread + 0.75f, 0.24f * soft, CY, 8);
                 }
@@ -677,7 +687,10 @@ namespace WareFlow.Game
                     for (int t = 0; t < 5; t++)
                     {
                         float r = (1.55f - t * 0.27f) * sc, y = (1.55f + t * 1.05f) * sc;
-                        b.Cone(r, 1.6f * sc, cs, x, y, z, t % 2 == 0 ? treeDark : Shade(treeDark, 1.08), needles);
+                        string tc = t % 2 == 0 ? treeDark : Shade(treeDark, 1.08);
+                        // (with sprays of needles round it, graphics round 8's WorldLeaves, the tier is their denser core)
+                        b.Cone(LeafCardsOn ? r * 0.8f : r, 1.6f * sc, cs, x, y, z, LeafCardsOn ? Shade(tc, 0.6) : tc, needles);
+                        NeedleTier(x, y, -z, r, 1.6f * sc, Palette.Hex(tc).linear, far);
                     }
                     return;
                 }

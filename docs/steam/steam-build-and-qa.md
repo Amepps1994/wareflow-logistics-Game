@@ -28,7 +28,7 @@ spaces (Start-Process passes the line as it is):
 
 ```powershell
 New-Item -ItemType Directory -Force unity/Build | Out-Null
-$unity = 'C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe'
+$unity = 'C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe'
 $p = Start-Process $unity -Wait -PassThru -ArgumentList "-batchmode -quit -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.BuildTools.Steam -logFile $PWD\unity\Build\steam-build.log"; $p.ExitCode
 $b = "$env:TEMP\wareflow-steam-check-$(Get-Date -Format yyyyMMdd-HHmmss)"; New-Item -ItemType Directory $b | Out-Null
 $exe = (Resolve-Path unity/Build/WareFlow-Steam/WareFlow.exe).Path

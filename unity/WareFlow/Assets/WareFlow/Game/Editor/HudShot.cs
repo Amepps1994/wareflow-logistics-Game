@@ -217,6 +217,13 @@ namespace WareFlow.Game.EditorTools
                         if (view != null) view.debugWet = kv[1] == "off" ? (float?)null : float.Parse(kv[1], CultureInfo.InvariantCulture);
                     }
                     else if (kv[0] == "heat") hud.SetHeatmap(kv[1] == "on");
+                    // the trees without their leaf cards ("leaves:off", on), the rain and snow as before ("precip:off", on, and
+                    // the headlights in the air with them):
+                    // graphics round 8's before and after in one run (the world is built again for the leaves)
+                    else if (kv[0] == "leaves") WorldView.NoLeafCards = kv[1] == "off";
+                    else if (kv[0] == "precip") WorldView.BenchNoPrecip = kv[1] == "off";
+                    // the wheels' and people's tracks shown or not ("tracks:off", on; kept either way)
+                    else if (kv[0] == "tracks") WorldView.HideTracks = kv[1] == "off";
                     // a test plume of puffs at a plan point ("puffs:x:z": WorldEffects.TestPuffs)
                     else if (kv[0] == "puffs")
                     {
