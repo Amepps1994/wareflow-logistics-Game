@@ -133,6 +133,9 @@ namespace WareFlow.Game
             foreach (var o in v.offers) OfferCardView(ob, o);
             if (v.offers.Count > 0) Hint(ob, $"{(renewals > 0 ? "A renewal keeps a client on for another term, on its new terms. " : "")}{v.payNote}. {v.reach}.");
 
+            // round 8 (HudGameplay8): one-off jobs to take or leave
+            SpotSection(c, s);
+
             var ab = Ui.Section(c, "Clients", v.active.Count > 0 ? $"{v.dailyTotal} a day" : null);
             if (v.active.Count > 0)
                 Hint(ab, $"{Bold("Off-peak deliveries:")} {offPeak.summary}").tooltip = "Off-peak deliveries: a client delivers outside the rush for 5% less a pallet, from the next midnight";
@@ -566,6 +569,8 @@ namespace WareFlow.Game
             Roster(c, v);
             // round 7: each shift's lead (HudOffice7)
             LeadsSection(c, s);
+            // round 8: who is away, booked off or leaving, and the Experts wearing down (HudOffice8)
+            AbsenceSection(c, s);
             // a career that keeps the real books: posts being recruited for, resignations, agency cover (HudFinance)
             RecruitmentSection(c, s);
             PaySection(c, s);

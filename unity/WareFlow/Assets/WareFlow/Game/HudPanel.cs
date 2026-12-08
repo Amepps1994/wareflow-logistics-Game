@@ -440,7 +440,7 @@ namespace WareFlow.Game
                 var (button, _) = tabButtons[id];
                 if (button.tooltip != tip) button.tooltip = tip;
             }
-            Set(HudTab.contracts, offers + unhappy, unhappy > 0);
+            Set(HudTab.contracts, offers + unhappy + SpotBadge(s), unhappy > 0);
             Set(HudTab.stock, low, true);
             Set(HudTab.staff, staff, true);
             Set(HudTab.upgrades, upgrades, false);

@@ -13,10 +13,11 @@ namespace WareFlow.Sim.Tools
     /// the career check's player ("grow": it signs clients, buys upgrades and answers the cards), with the measure, the
     /// stars and the money at the end. One star should come to a career that runs itself, three to a very good one.
     ///
-    ///   challenge [id|all] [--seeds=N | --seed=S] [--player=idle|grow|both|grow7|all] [--par=8] [--trace=1]
+    ///   challenge [id|all] [--seeds=N | --seed=S] [--player=idle|grow|both|grow7|grow8|all] [--par=8] [--trace=1]
     ///
     /// Round 7: "grow7" is the career check's player with round 7's choices made as well (Round7Player); "all" plays idle,
-    /// grow and grow7. "both" (the default) is idle and grow, as before.
+    /// grow and grow7. "both" (the default) is idle and grow, as before. Round 8: "grow8" is the career check's player with
+    /// round 8's choices made as well (Round8Player: spot work and the overflow store); "all" plays it too.
     /// </summary>
     public static class Challenge
     {
@@ -38,6 +39,8 @@ namespace WareFlow.Sim.Tools
             public string audit;
             /// <summary>The round 7 player's choices (Round7Player), for the calibration; null for the other players.</summary>
             public string round7;
+            /// <summary>The round 8 player's choices (Round8Player), for the calibration; null for the other players.</summary>
+            public string round8;
         }
 
         public static Result Play(ChallengeDef d, int seed, bool grow) => Play(d, seed, grow, false);
@@ -45,13 +48,16 @@ namespace WareFlow.Sim.Tools
         /// <summary>`--trace`: a line every game hour of each run (cash, reputation, trucks in the yard, open orders), for a run that goes wrong.</summary>
         public static bool trace;
 
-        public static Result Play(ChallengeDef d, int seed, bool grow, bool round7)
+        public static Result Play(ChallengeDef d, int seed, bool grow, bool round7) => Play(d, seed, grow, round7, false);
+
+        public static Result Play(ChallengeDef d, int seed, bool grow, bool round7, bool round8)
         {
             var s = ChallengeSystem.Create(d, seed);
             var net = new Network(new List<GameState> { s });
             var home = net.Active;
             var player = grow ? new CareerPlayer(new PlayerOptions { maxLoad = 0.85, decide = true, policy = PlayerPolicy.grow }, home, net) : null;
             var r7 = round7 ? new Round7Player(net) : null;
+            var r8 = round8 ? new Round8Player(net) : null;
             long ticks = (long)Math.Round((s.progress.challenge.endsAt - s.time) / Balance.TICK) + 60;
             double peak = double.NegativeInfinity;
             for (long i = 0; i < ticks; i++)
@@ -67,6 +73,7 @@ namespace WareFlow.Sim.Tools
                     player.Decide((int)i);
                 }
                 r7?.Act(i);
+                r8?.Act(i);
                 if (trace && i % (60 * 60 * 6) == 0)
                 {
                     var st = net.Active.state;
@@ -88,9 +95,10 @@ namespace WareFlow.Sim.Tools
             var lead = net.Active.state;
             return new Result
             {
-                id = d.id, player = round7 ? (grow ? "grow7" : "idle7") : grow ? "grow" : "idle", seed = seed, best = Math.Max(run.best, peak), final = ChallengeSystem.Measure(d, run, net.States), stars = run.stars,
+                id = d.id, player = round8 ? "grow8" : round7 ? (grow ? "grow7" : "idle7") : grow ? "grow" : "idle", seed = seed, best = Math.Max(run.best, peak), final = ChallengeSystem.Measure(d, run, net.States), stars = run.stars,
                 gameOver = net.GameOver, cash = lead.economy.cash, reputation = lead.reputation, shipments = net.progress.shipmentsCompleted,
                 round7 = r7 == null ? null : $"{r7.calls} later times, {r7.backOrders} clients on back orders, {r7.levels} reorder levels, {r7.doors} express door(s); back orders {net.States.Sum(x => x.shipments.Values.Count(o => o.backOrderOf != null))}, level deliveries {net.States.Sum(x => x.reorders?.booked ?? 0)} today",
+                round8 = r8 == null ? null : $"{r8.taken} spot jobs taken ({net.States.Sum(x => x.spot?.done ?? 0)} done, {net.States.Sum(x => x.spot?.missed ?? 0)} missed, {Format.FmtMoney(net.States.Sum(x => x.spot?.earned ?? 0))}), {r8.sent} pallets sent to the overflow store ({Format.FmtMoney(net.States.Sum(x => x.overflow?.fees ?? 0))} in fees)",
                 audit = d.audit == null ? null : string.Join(" | ", (net.progress.accreditation?.history ?? new List<AuditRecord>()).Select(h => $"{h.grade ?? "fail"} ({h.majors}M {h.minors}m, {h.onTime}/{h.sampled} on time): {string.Join("; ", h.findings)}")),
             };
         }
@@ -109,26 +117,27 @@ namespace WareFlow.Sim.Tools
                 return 1;
             }
             int[] seedList = a.Flag("seed") != null ? new[] { (int)Args.NumberOr(a.Flag("seed"), 1) } : PeakScenarios.SEEDS12.Take(seeds).ToArray();
-            var jobs = new List<(ChallengeDef d, int seed, bool grow, bool r7)>();
+            var jobs = new List<(ChallengeDef d, int seed, bool grow, bool r7, bool r8)>();
             foreach (var d in defs)
                 foreach (int seed in seedList)
                 {
-                    if (who == "idle" || who == "both" || who == "all") jobs.Add((d, seed, false, false));
-                    if (who == "grow" || who == "both" || who == "all") jobs.Add((d, seed, true, false));
-                    if (who == "grow7" || who == "all") jobs.Add((d, seed, true, true));
+                    if (who == "idle" || who == "both" || who == "all") jobs.Add((d, seed, false, false, false));
+                    if (who == "grow" || who == "both" || who == "all") jobs.Add((d, seed, true, false, false));
+                    if (who == "grow7" || who == "all") jobs.Add((d, seed, true, true, false));
+                    if (who == "grow8" || who == "all") jobs.Add((d, seed, true, false, true));
                 }
             var results = new Result[jobs.Count];
             var gate = new object();
             Parallel.For(0, jobs.Count, new ParallelOptions { MaxDegreeOfParallelism = par }, i =>
             {
-                var r = results[i] = Play(jobs[i].d, jobs[i].seed, jobs[i].grow, jobs[i].r7);
+                var r = results[i] = Play(jobs[i].d, jobs[i].seed, jobs[i].grow, jobs[i].r7, jobs[i].r8);
                 // each run as it ends, so a long calibration shows its progress
                 lock (gate) Console.WriteLine($"run: {r.id} {r.player} seed {r.seed}: best {S(Math.Round(r.best))}, {r.stars} stars{(r.gameOver ? ", GAME OVER" : "")}");
             });
             foreach (var d in defs)
             {
                 Console.WriteLine($"{d.id} ({d.measure}, stars at {string.Join(" / ", d.stars.Select(S))}, {d.days} days):");
-                foreach (var p in new[] { "idle", "grow", "grow7" })
+                foreach (var p in new[] { "idle", "grow", "grow7", "grow8" })
                 {
                     var rs = results.Where(r => r.id == d.id && r.player == p).ToList();
                     if (rs.Count == 0) continue;
@@ -137,6 +146,7 @@ namespace WareFlow.Sim.Tools
                         Console.WriteLine($"  {p} seed {r.seed}: best {S(Math.Round(r.best))} (end {S(Math.Round(r.final))}), {r.stars} stars{(r.gameOver ? ", GAME OVER" : "")}; cash {S(Math.Round(r.cash))}, reputation {S(Math.Round(r.reputation, 1))}, {r.shipments} shipments");
                         if (r.audit != null) Console.WriteLine($"    audit: {r.audit}");
                         if (r.round7 != null) Console.WriteLine($"    round 7: {r.round7}");
+                        if (r.round8 != null) Console.WriteLine($"    round 8: {r.round8}");
                     }
                     var sorted = rs.Select(r => r.best).OrderBy(x => x).ToList();
                     Console.WriteLine($"  {p}: median best {S(Math.Round(sorted[sorted.Count / 2]))}, min {S(Math.Round(sorted[0]))}, max {S(Math.Round(sorted[sorted.Count - 1]))}, stars {string.Join(",", rs.Select(r => r.stars))}");

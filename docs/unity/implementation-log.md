@@ -916,3 +916,81 @@ chapter's goal ids (`nation-*`) and the five new achievement ids stay in the sav
 saved again by 2.7 loses what 2.7 does not know: back on 2.8 the board starts its record afresh with the month in hand,
 the chapter reopens with what it met counted (its paid goals stay paid), and past level 10 the stars are paid again,
 so a career past level 10 should not make the round trip.
+
+## 19. Round 8: gameplay feature enhancements (2026-11-14)
+
+On branch `claude/project-thread-7pkhfv` in `.worktrees\gameplay-8`, off main `8f8144c` (2.7.0): spot work and the
+overflow store. Report and pictures in [briefs/gameplay-8/README.md](../../briefs/gameplay-8/README.md).
+
+### 19.1 How the work was done
+
+1. Read the backlog and the earlier rounds' reports so nothing already built was built again (rush cards, slow stock,
+   collections, off-peak deliveries, dock appointments, reorder levels and back orders exist), and kept to this lane:
+   no staff, office, progression, world or rendering code.
+2. Each feature is the player's choice and off as built; its save fields are optional; offers are hashed from the
+   site's seed and the slot, and the trucks and pallets the features book leave the game's random stream as it was
+   (saved and restored around the booking, their details hashed), so a career that never uses them, the recordings and
+   the peaks suite play as before.
+3. Tests in `unity/Sim/WareFlow.Sim.Tests/Gameplay8/`, the Game code compiled against Unity 6000.6.8f1 with the
+   compile-only check after every change, HudShot pictures (`g8:` steps), then the gates and seventeen old careers.
+4. The two challenges' targets from `wareflow-sim challenge --player=all` (idle, grow, grow7 and grow8).
+
+### 19.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Spot work | `Sim/Config/Gameplay8.cs` SPOT, `Sim/Model/Gameplay8.cs` (GameState.spot, Shipment.spot), `Sim/Systems/SpotWork.cs`; `ContractSystem.CollectLeftovers` (a running job's product is kept); `Sim/UiModel/Gameplay8Views.cs`; `Game/HudGameplay8.cs` (Contracts tab, shipment panel line), `HudPanel` (the tab's count); `Gameplay8/SpotWorkTests`, `SpotPlayTests` | VERIFIED (tests, play-outs, pictures) |
+| The overflow store | OVERFLOW, GameState.overflow, Shipment.overflow, `Sim/Systems/OverflowStore.cs`; `ShipmentSystem.DeliverInbound`/`DeliverCollection` (one branch each), `ContractSystem.CollectLeftovers` (no client's collection); Stock tab section; `Gameplay8/OverflowStoreTests` | VERIFIED (tests, pictures) |
+| Challenges | `Sim/Config/Challenges.cs` (ChallengeDef spot, fill; two appended, unlock 19 and 21), `Sim/Systems/ChallengeFeatures8.cs`, `ChallengeSystem.Create` (one line); `Tools/Lib/Round8Player.cs`, `Tools/Commands/Challenge.cs` (`--player=grow8`); `Gameplay8/Challenge8Tests` | VERIFIED (tests, play-outs) |
+| Handbook and advisor | `Sim/UiModel/Handbook.cs` (page "spot"), `Sim/UiModel/Advisor.cs` (tips "spot", "overflow") | VERIFIED (tests, pictures) |
+| Pictures | `Game/HudGameplay8Shot.cs` (HudShot `g8:` steps), `HudShotHooks.cs` | VERIFIED |
+
+### 19.3 Validation
+
+See the brief's Checks: the round 8 tests and the challenge, Handbook and advisor tests 53/53; acceptance 19/19;
+seventeen old careers 24 game hours plain and with round 8 used, ALL OK; full suite 1,444 passed, 0 failed, 25 skipped of 1,469 (nothing re-recorded); peaks gates pass with all 36 runs equal to `baseline-hub.json`.
+
+## 20. Round 8: the office and the staff (2026-11-13)
+
+On branch `claude/project-thread-7xqhlx` in `.worktrees\office-8`, off main `8f8144c` (2.7.0): the "works for the office
+and staff" thread of round 8. Report and pictures in [briefs/office-8/README.md](../../briefs/office-8/README.md).
+
+### 20.1 How the work was done
+
+1. Read round 7's office and staff code (leads, the office's day, morale, breaks, recruitment, audits) and chose work
+   that builds on it: something for the leads to run, a way to look after the crews before they leave, and people from
+   outside coming into the office.
+2. Every new thing is opt-in (the briefings switch, the early rest day) or drawn only (the visitors), with multipliers
+   exactly 1 without it, so no recording or baseline moves.
+3. Each part with its tests, the Game code compiled against Unity's assemblies, HudShot pictures, then the gates, an
+   old-career run with everything switched on, and the player gates.
+
+### 20.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Start-of-shift briefings | `Config/Briefings`, `Model/Office8` (`Staffing.briefings`), `Systems/BriefingSystem`, hooks in `StaffSystem` (`Due`, `BreakSlot`, `StaffActivity`), `StaffBreaks.ShiftPace`, `PolicySystem.NearMissCooldown`; `Commands/Office8Commands`; `UiModel/Office8Views.Briefing`; `Game/HudOffice8.BriefingSwitch` (from `HudOffice7.LeadsSection`); `Game/WorldOffice8` (the board, the crew turned to the lead) and `WorldPeople`; `Office8/BriefingTests` | VERIFIED (tests, pictures) |
+| Absence and wellbeing board, early rest day | `UiModel/Office8Views.Board`, `BriefingSystem.GiveRestDay`/`RestBlock`, `Game/HudOffice8.AbsenceSection` (from `HudPages2.StaffPage`); `Office8/AbsenceBoardTests` | VERIFIED (tests, pictures) |
+| Office visitors | `Systems/OfficeVisitors` (plan, routes, cache), `Game/WorldOffice8` (people in their own clothes), `WorldSiteField.GatherFieldBlobs`; `Office8/VisitorTests` | VERIFIED (tests, pictures) |
+| Handbook and advisor | `UiModel/Handbook` (people page), `UiModel/Advisor` (tip `briefings`) | VERIFIED (tests) |
+| Pictures | `Game/HudOffice8.ShotOffice8` (HudShot `o8:` steps), `HudShotHooks` | VERIFIED |
+
+### 20.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (a3bd850) | 1429 passed, 25 skipped, 0 failed of 1454 (25 min); no recording moved, none re-recorded | VERIFIED |
+| `Office8/`, `Office7/`, view and Handbook tests (c1c51f2, the final code) | 59 passed, 1 skipped | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; all 144 run values of the 36 runs, the 4 gates and the 134 summary values equal to the baseline | VERIFIED |
+| Old careers (8 saves made by 2.1.0 to 2.5.0, Andrew's 2.1.0 slot among them) | the office rented up to both floors where the building allowed, HR and safety hired, a lead on every shift, briefings on, an early rest day every 8 hours where one could be given; 30 game hours with every view built each hour, the visitors and the briefing read every 5 game minutes, invariants every sim second, 5 saves and reloads: 0 findings | VERIFIED |
+| Game code against Unity 6000.6.8f1 | compiles, 0 errors; HudShot runs log no game errors | VERIFIED |
+| Windows player (c1c51f2), smoke, save check, Steam self-test | 184 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+| Frame-rate bench | not run: the bench scene has no lead, no briefings and no office | NOT RUN |
+
+Not done: a person playing a career with briefings and the board by hand.
+
+### 20.4 Rollback
+
+Revert newest first. 2.7.0 ignores `Staffing.briefings`; a save made during a briefing loads in 2.7.0 with the crew in
+the break area as before. Nothing else new is kept in a save.

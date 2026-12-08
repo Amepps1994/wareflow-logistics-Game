@@ -33,8 +33,12 @@ namespace WareFlow.Sim.UiModel
             "company-tab", "accreditation", "audit-booked", "league", "volume-ask", "warned", "cold-chain", "real-business", "peak", "renewal", "breaks",
             // round 7 (Config/Gameplay7)
             "tight",
+            // round 8 (Config/Gameplay8)
+            "spot", "overflow",
             // round 7, the office and the staff
             "shift-lead", "people-office",
+            // round 8, the office and the staff
+            "briefings",
         };
 
         /// <summary>The first tip not yet seen whose moment has come at the site on screen, or null.</summary>
@@ -120,6 +124,23 @@ namespace WareFlow.Sim.UiModel
                             return Tip(id, "An order that will miss its time", $"{sh.id} for {sh.customer} will be late. {text}", "tight");
                     return null;
                 }
+                case "spot":
+                {
+                    // round 8: a quiet site from day 2 with spot work off: racks under half full, nothing waiting for a door (SpotWork)
+                    const string text = "Switch on Spot work on the Contracts tab: urgent orders, more on an order, loads in and out the same day and short storage, paid over the contract rates. Take only what your doors and racks have room for.";
+                    if (force) return Tip(id, "Room to spare", text, "spot");
+                    if (s.day < 2 || SpotWork.On(s) || !SpotWork.Available(s)) return null;
+                    if (Gameplay8Views.RacksFull(s, Layout.Site.GetLayout(s)) >= 0.5 || ReorderLevels.YardBacked(s)) return null;
+                    return Tip(id, "Room to spare", text, "spot");
+                }
+                case "overflow":
+                {
+                    // round 8: the general racks nine tenths full (OverflowStore)
+                    const string text = "Deliveries cannot unload into full racks, and the yard backs up behind them. The Stock tab's Overflow store takes free pallets of the slow movers for a fee and a nightly rent, and brings them back when they are wanted.";
+                    if (force) return Tip(id, "The racks are nearly full", text, "spot");
+                    if (Gameplay8Views.RacksFull(s, Layout.Site.GetLayout(s)) < 0.9) return null;
+                    return Tip(id, "The racks are nearly full", text, "spot");
+                }
                 case "breaks":
                     if (!force && (s.metrics.breaksToday ?? 0) == 0) return null;
                     return Tip(id, "Rest breaks", $"Everyone gets a {Js.S(Operations.BREAKS.minutes)}-minute break in their shift, a few at a time, so the floor never stops. A forklift whose operator is on a break waits parked, or on charge.", "people");
@@ -142,6 +163,14 @@ namespace WareFlow.Sim.UiModel
                     var fx = OfficeEffects.Of(s);
                     if (!force && (s.upgrades.Get(UpgradeId.siteOffice) < 3 || fx.staffed[OfficeRole.hr] > 0 || fx.staffed[OfficeRole.safety] > 0)) return null;
                     return Tip(id, "The people office", "With both floors of the office block, the people office has desks for an HR advisor (fewer sick calls and resignations, posts filled sooner, calmer Experts) and a health and safety advisor (fewer near misses and accidents). Fill them from the Staff tab → Site office.", "people", "staff");
+                }
+                case "briefings":
+                {
+                    // round 8: a shift has a lead, and briefings are off
+                    bool led = false;
+                    if (s.staff != null) foreach (var sh in Staff.SHIFT_IDS) if (LeadSystem.LeadOf(s, sh) != null) led = true;
+                    if (!force && (!led || BriefingSystem.On(s))) return null;
+                    return Tip(id, "Start-of-shift briefings", $"Your shift leads can brief their crews before each shift (Staff tab → Shift leads): {Js.S(Briefings.BRIEFING.minutes)} minutes at the board in the break area, paid, and the crew then works {Js.S(JsMath.Round((Briefings.BRIEFING.pace - 1) * 100))}% faster and keeps to the walkways while its lead is at work.", "people", "staff");
                 }
             }
             return null;

@@ -47,6 +47,10 @@ namespace WareFlow.Game
                     // the office and the staff, round 7 (HudOffice7.ShotOffice7): "o7:office:3", "o7:clock:8.6", "o7:lead:day", ...
                     ShotOffice7(arg);
                     return true;
+                case "o8":
+                    // the office and the staff, round 8 (HudOffice8.ShotOffice8): "o8:brief:on", "o8:until:brief", "o8:board:7", "o8:until:courier", ...
+                    ShotOffice8(arg);
+                    return true;
                 case "f5":
                     // new features, round 5 (HudFeaturesShot.ShotFeatures5): "f5:certify:iso9001:AA", "f5:auditing:brcgs", "f5:offer", ...
                     ShotFeatures5(arg);
@@ -54,6 +58,10 @@ namespace WareFlow.Game
                 case "g7":
                     // gameplay feature enhancements, round 7 (HudGameplay7Shot.ShotGameplay7): "g7:atrisk", "g7:agree", "g7:express", ...
                     ShotGameplay7(arg);
+                    return true;
+                case "g8":
+                    // gameplay feature enhancements, round 8 (HudGameplay8Shot.ShotGameplay8): "g8:offer:through", "g8:take", "g8:fill:0.93", ...
+                    ShotGameplay8(arg);
                     return true;
                 case "account":
                     if (arg == "off") CloseAccount();

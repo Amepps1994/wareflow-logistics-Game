@@ -32,6 +32,15 @@ namespace WareFlow.Sim.UiModel
 
         static string Money(double v) => Format.FmtMoney(v);
 
+        /// <summary>"4, 8 or 16": the overflow store's sends (Config.OVERFLOW.sizes).</summary>
+        static string OverflowSizes()
+        {
+            var z = OVERFLOW.sizes;
+            var parts = new List<string>();
+            for (int i = 0; i < z.Length - 1; i++) parts.Add(Js.S(z[i]));
+            return parts.Count > 0 ? $"{string.Join(", ", parts)} or {Js.S(z[z.Length - 1])}" : Js.S(z[0]);
+        }
+
         static HandbookTopic T(string id, string title, string blurb, params string[] body) =>
             new HandbookTopic { id = id, title = title, blurb = blurb, body = new List<string>(body) };
 
@@ -80,8 +89,8 @@ namespace WareFlow.Sim.UiModel
             T("people", "People and shifts", "Crews, breaks, pay, courses and safety.",
                 $"Each shift has its operators, dock checkers, gate clerks and sorters (Staff tab). Everyone working more than six hours gets a {Js.S(Operations.BREAKS.minutes)}-minute break, taken in turns so the floor never stops; the small hours ({Js.S(Operations.SMALL_HOURS.from)}:00 to {Js.S(Operations.SMALL_HOURS.to)}:00) are a little slower.",
                 $"Pay can be set below the market (a tenth off, more sick calls, weaker welfare), at it, or above it (a tenth more, fewer sick calls, new hires with some experience). A pallet bonus of {Money(Pay.BONUS.perPallet)} a pallet makes a crew {Pct(Pay.BONUS.pace - 1)} quicker, and a little less careful.",
-                $"Courses teach a person a second strength; Experts are worth keeping, and strain shows on their panel before they think of leaving: a rest day or a raise keeps them. Make a Skilled or Expert person the lead of their shift for {Money(Leads.LEADS.pay)} an hour more: their crew works {Pct(Leads.LEADS.pace - 1)} faster and keeps to the walkways while they are at work, and a lead is not worn down.",
-                "The site office (Upgrades → Site) takes the operations manager, logistics coordinators, accountants, IT technicians and account managers, and with both floors a people office for an HR advisor (fewer sick calls and resignations, posts filled sooner, Experts eased on a shift with nothing wrong) and a health and safety advisor (fewer near misses and fewer of them ending in an accident). The office keeps a day of its own: a morning meeting, coffee, lunch in the kitchenette.",
+                $"Courses teach a person a second strength; Experts are worth keeping, and strain shows on their panel before they think of leaving: a rest day or a raise keeps them. Make a Skilled or Expert person the lead of their shift for {Money(Leads.LEADS.pay)} an hour more: their crew works {Pct(Leads.LEADS.pace - 1)} faster and keeps to the walkways while they are at work, and a lead is not worn down. With start-of-shift briefings on, each lead briefs their crew at the board in the break area before the shift: the crew comes in {Js.S(Briefings.BRIEFING.minutes)} minutes early, then works another {Pct(Briefings.BRIEFING.pace - 1)} faster and keeps to the walkways. The Staff tab's Absence and wellbeing board shows who is away, booked off or leaving and which Experts are wearing down; a rest day given early eases them before they think of leaving.",
+                "The site office (Upgrades → Site) takes the operations manager, logistics coordinators, accountants, IT technicians and account managers, and with both floors a people office for an HR advisor (fewer sick calls and resignations, posts filled sooner, Experts eased on a shift with nothing wrong) and a health and safety advisor (fewer near misses and fewer of them ending in an accident). The office keeps a day of its own: a morning meeting, coffee, lunch in the kitchenette, a courier with the post, candidates for the posts being recruited, and the auditor on an audit's day.",
                 $"Forklifts and people on foot share the floor. Near misses come before accidents; pedestrian barriers and safety training (Upgrades → Site) keep them apart. An accident costs a claim of {Money(SAFETY.claim)}, reputation and the person's shift."),
 
             T("fleet", "Forklifts and energy", "Charging, the energy contract, checks, services and hire.",
@@ -103,6 +112,16 @@ namespace WareFlow.Sim.UiModel
                 $"On the Stock tab every product of goods kept here can have a reorder level (mail and parcels flow through to their vans). Whenever fewer pallets than that are free in storage and no delivery of it is coming, the site books one from the client's supplier, in about {Js.S(REORDER_LEVEL.etaMinutes)} minutes for {Money(REORDER_LEVEL.fee)}; suppliers deliver in the day, so one due between {Js.S(REORDER_LEVEL.nightFrom)}:00 and {Js.S(REORDER_LEVEL.nightTo)}:00 comes at {Js.S(REORDER_LEVEL.nightTo)}:00; at most {REORDER_LEVEL.perDay} are booked a day, and none while trucks queue for a door. The expedited reorder is quicker and dearer.",
                 "## Forklift roles",
                 "A forklift on goods in only unloads, puts away, moves stock and counts; one on goods out only picks and loads, so an evening's loading never waits behind a delivery's put-away. Leave at least one forklift on each side, or on any work: the panel and Needs attention say when a side has none."),
+
+            // round 8: the gameplay feature enhancements (Config/Gameplay8)
+            T("spot", "Spot work and the overflow store", "One-off jobs to take or leave, and somewhere to put stock when the racks are full.",
+                "Contracts fill most of a day, but rarely all of it. Spot work sells the spare doors and racks; the overflow store buys racks back when they run out.",
+                "## Spot work",
+                $"Switch it on in the Contracts tab and a one-off job is offered every hour or two, open for a while: take the ones you have room for. An urgent order is a client's extra express order from the stock here; more on an order adds a few pallets to one of a client's orders before its loading starts; a through load is an outside firm's pallets in and out again the same day; storage keeps an outside firm's pallets for {Js.S(SPOT.storageDays[0])} or {Js.S(SPOT.storageDays[1])} days, at {Money(SPOT.storagePerPalletDay)} a pallet a day as well as the handling. They pay over the contract rates, and work in the night (from {((int)SPOT.nightFrom).ToString("00")}:00 to {((int)SPOT.nightTo).ToString("00")}:00) pays {Pct(SPOT.nightPay - 1)} more.",
+                "Taken, a job books its trucks at their times and pays as its work is done. Late or short, it costs as any late work does: penalties, reputation, and the job counts as missed. An outside firm's goods are a product no client here keeps, so no other order takes them; they need rack room, and a job is only offered while there is some.",
+                "## The overflow store",
+                $"When the racks fill, deliveries cannot unload and the yard backs up. The Stock tab can send free pallets of a product to {OVERFLOW.store}, {Js.S(OVERFLOW.transitMinutes)} minutes up the road ({OverflowSizes()} at a time; up to {Js.S(OVERFLOW.capacity)} pallets a site). A trip either way costs {Money(OVERFLOW.tripFee)} and {Money(OVERFLOW.perPallet)} a pallet, each pallet there pays {Money(OVERFLOW.perPalletNight)} a night, and a call-back takes about {Js.S(OVERFLOW.recallMinutes)} minutes to arrive. Its trucks are picked after every client's work and wait at no deadline.",
+                "With the automatic call-back on, a product an order is short of comes back from the store by itself when nothing else is bringing it. Send the slow movers, not what the evening's orders will want. A product no client here keeps any more goes back to its owner from the store."),
 
             T("money", "Money", "The books, the bank, and what costs what.",
                 "Every pallet in and out is paid at the contract's rates, with a bonus for work on time; late work costs penalties, waiting trucks cost detention, and damaged goods cost claims. Wages, running costs and energy come off every hour. Performance → Finances adds it all up.",

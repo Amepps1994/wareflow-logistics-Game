@@ -169,9 +169,10 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         /// <summary>
         /// What the hour and the shift's lead do to someone's own work: the small hours (SmallHours) and, while their shift's
-        /// lead is on site, LEADS.pace (round 7, LeadSystem). Exactly the small hours at a site with no lead.
+        /// lead is on site, LEADS.pace (round 7, LeadSystem), and a briefed shift's BRIEFING.pace (round 8, BriefingSystem).
+        /// Exactly the small hours at a site with no lead.
         /// </summary>
-        public static double ShiftPace(GameState s, StaffMember m) => SmallHours(s, m) * LeadSystem.Pace(s, m);
+        public static double ShiftPace(GameState s, StaffMember m) => SmallHours(s, m) * LeadSystem.Pace(s, m) * BriefingSystem.Pace(s, m);
 
         public static double SmallHours(GameState s, StaffMember m)
         {

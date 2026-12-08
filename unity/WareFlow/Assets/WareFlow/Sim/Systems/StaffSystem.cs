@@ -571,9 +571,12 @@ namespace WareFlow.Sim.Systems
         /// <summary>A free seat in the break area (the seats the breakroom level gives; everyone shares when it is full).</summary>
         static int BreakSlot(GameState s, StaffMember m)
         {
+            // the lead of a shift about to be briefed goes to the board (round 8); nobody else takes that place meanwhile
+            if (BriefingSystem.AtTheBoard(s, m)) return Briefings.LEAD_SLOT;
             int seats = Math.Min(BREAK_SLOTS.Length, BreakSeats(s.upgrades.Get(UpgradeId.breakroom)));
             var used = new HashSet<int>();
             foreach (var o in Members(s)) if (o != m && o.post is PostBreak pb && OnSite(o)) used.Add(pb.slot);
+            if (BriefingSystem.On(s)) used.Add(Briefings.LEAD_SLOT);
             int best = 0;
             for (int i = 0; i < seats; i++)
             {
@@ -923,7 +926,8 @@ namespace WareFlow.Sim.Systems
             if (m.dismissed || (m.injuredUntil ?? -1) > s.time || WarningSystem.Away(s, m)) return false;
             if (m.shift == ShiftAt(s.time)) return true;
             var next = NextShiftChange(s.time);
-            return m.shift == next.shift && next.at - s.time <= STAFF.callLeadMinutes * SIM_SECONDS_PER_GAME_MINUTE;
+            // (a shift that holds a briefing is called in earlier: BriefingSystem, round 8)
+            return m.shift == next.shift && next.at - s.time <= (STAFF.callLeadMinutes + BriefingSystem.CallEarly(s, m)) * SIM_SECONDS_PER_GAME_MINUTE;
         }
 
         public static bool DockNeedsChecker(GameState s, string dockId)
@@ -2105,6 +2109,8 @@ namespace WareFlow.Sim.Systems
                 }
                 case StaffStatus.idle:
                     if (OnBreak(s, m)) return $"On their rest break until {Format.ClockString(m.restUntil.Value)}";
+                    // the start-of-shift briefing (round 8)
+                    if (BriefingSystem.InBriefing(s, m)) return BriefingSystem.Doing(s, m);
                     return m.role == StaffRole.clerk ? "Waiting by the gate booth" : "In the break area";
                 case StaffStatus.leaving:
                     return (m.bay ?? 0) < 0 ? "Going home: walking out to the car on the road" : "Going home";

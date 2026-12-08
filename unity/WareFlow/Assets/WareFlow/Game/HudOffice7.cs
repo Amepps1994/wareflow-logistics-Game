@@ -53,6 +53,8 @@ namespace WareFlow.Game
                 body.Add(row);
             }
             Hint(body, $"{v.blurb} Anyone else Skilled or Expert can be made lead from their panel.");
+            // round 8: start-of-shift briefings, run by the leads (HudOffice8)
+            BriefingSwitch(body, s);
         }
 
         /// <summary>

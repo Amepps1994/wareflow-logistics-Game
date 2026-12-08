@@ -733,12 +733,15 @@ namespace WareFlow.Sim.Systems
             var L = ctx.L;
             var book = s.contracts;
             var under = new HashSet<string>(ContractSkus(s));
+            // (round 8: an outside firm's stock stays while its spot job runs: SpotWork)
+            under.UnionWith(SpotWork.HeldSkus(s));
             var open = new List<Shipment>();
             foreach (var sh in s.shipments.Values)
             {
                 // one called off while its truck was driving: the truck goes once it stops
                 if (sh.collection && sh.status == ShipmentStatus.cancelled && !string.IsNullOrEmpty(sh.truckId) && s.trucks[sh.truckId] != null) SendOffEmpty(ctx, s.trucks[sh.truckId]);
-                if (!Collecting(sh)) continue;
+                // (round 8: a trip to the overflow store is no client's collection: Overflow)
+                if (!Collecting(sh) || sh.overflow != null) continue;
                 // (slow stock a running client takes back at the player's ask stays booked: SlowStockSystem)
                 if (sh.returned != true && sh.lines.Any(l => under.Contains(l.sku)) && CallOffCollection(ctx, sh)) continue;
                 open.Add(sh);
