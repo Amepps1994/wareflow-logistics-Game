@@ -375,6 +375,9 @@ namespace WareFlow.Sim.Commands
             }
             string why = Blockers.CreditBlocker(s, ECONOMY.reorderFee);
             if (why != null) return Fail(why);
+            // the cold room or the hazard cage has no position for more: nothing is booked (or paid for)
+            string full = ScheduleSystem.ZoneFull(s, sku);
+            if (full != null) return Fail($"{char.ToUpperInvariant(full[0])}{full.Substring(1)}: more {pr.name} can come in once orders have taken some out.");
             Helpers.Spend(c, ECONOMY.reorderFee, $"Expedited reorder {sku}", LedgerKind.fee);
             var booking = ScheduleSystem.BookingForSku(s, sku);
             string id = ScheduleSystem.ScheduleInbound(c, new InboundOpts { booking = booking, sku = sku, pallets = Math.Min(booking.pallets[1], 6), etaMinutes = 12, expedite = true });

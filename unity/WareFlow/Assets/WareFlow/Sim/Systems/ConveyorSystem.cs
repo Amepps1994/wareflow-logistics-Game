@@ -83,7 +83,13 @@ namespace WareFlow.Sim.Systems
                 string feeder = net.feeder[dockId];
                 // the end of the boom must be clear of the last one put on
                 if (items.Any(p => B(p).seg == feeder && B(p).s < CONVEYOR.gap)) continue;
-                string pid = t.cargo.Pop();
+                // the next off is one with somewhere to go: goods only the cold room or the hazard cage takes stay on the
+                // truck while that room has no position for them (Audit 10: before, they went down the chutes and stood
+                // there scanned, until no chute was left for anything else and the line backed up to every door)
+                int next = NextOff(ctx, t);
+                if (next < 0) continue;
+                string pid = t.cargo[next];
+                t.cargo.RemoveAt(next);
                 var pal = s.pallets[pid];
                 if (pal == null) continue;
                 pal.loc = new PalletOnConveyor { dockId = dockId, seg = feeder, s = 0, ps = 0, lane = null, held = 0 };
@@ -100,6 +106,72 @@ namespace WareFlow.Sim.Systems
                 var at = PointAt(net.segments[feeder], 0);
                 ctx.fx.Add(new SoundEffect { id = SoundId.loadClunk, x = at.x, z = at.z });
             }
+        }
+
+        /// <summary>
+        /// Positions the cold room or the hazard cage has for one more cage of goods kept there: those free, less the cages
+        /// of such goods already off their trucks with no position booked yet (on the belt, in the chutes or at the repack
+        /// bench; one going straight onto an order's truck needs none). Null for goods kept in the general racks or rows, and
+        /// at a site with no such room (nothing is held for one).
+        /// </summary>
+        public static int? RoomAhead(SimContext ctx, StorageType storage)
+        {
+            if (storage != StorageType.cold && storage != StorageType.hazard) return null;
+            var s = ctx.s;
+            var L = ctx.L;
+            var zone = storage == StorageType.cold ? SlotZone.cold : SlotZone.hazard;
+            int capacity = 0;
+            int free = 0;
+            foreach (var id in L.rackSlotIds)
+            {
+                if (L.slots[id].zone != zone) continue;
+                capacity++;
+                if (Helpers.SlotFree(s, id)) free++;
+            }
+            if (capacity == 0) return null;
+            int onTheWay = 0;
+            foreach (var p in s.pallets.ValuesInPlace)
+            {
+                if (Data.Products.Product(p.sku).storage != storage) continue;
+                if (p.loc is PalletOnConveyor) onTheWay++;
+                else if (p.loc is PalletInSlot ps && L.slots[ps.slotId] is SlotDef def && (def.kind == SlotKind.sort || def.kind == SlotKind.repack))
+                {
+                    var k = !string.IsNullOrEmpty(p.taskId) ? s.tasks[p.taskId] : null;
+                    if (k != null && (k.type == TaskType.pick || !string.IsNullOrEmpty(k.destSlot))) continue;
+                    onTheWay++;
+                }
+            }
+            return free - onTheWay;
+        }
+
+        /// <summary>
+        /// Which of a docked delivery's load the crew lifts onto the boom next: the last one aboard, as always, unless its
+        /// goods' cold room or hazard cage has no position for it (RoomAhead), when the next one back that has somewhere
+        /// to go. -1 while nothing left aboard has (the rest stays on the truck, the cold chain unbroken, until there is room).
+        /// </summary>
+        public static int NextOff(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            Dictionary<StorageType, int?> room = null;
+            for (int k = t.cargo.Count - 1; k >= 0; k--)
+            {
+                var p = s.pallets[t.cargo[k]];
+                if (p == null) return k;
+                var storage = Data.Products.Product(p.sku).storage;
+                if (storage != StorageType.cold && storage != StorageType.hazard) return k;
+                room ??= new Dictionary<StorageType, int?>();
+                if (!room.TryGetValue(storage, out var r)) room[storage] = r = RoomAhead(ctx, storage);
+                if (r == null || r.Value > 0) return k;
+            }
+            return -1;
+        }
+
+        /// <summary>"The hazard cage" while a delivery at a conveyor door keeps the rest of its load aboard for want of room there (NextOff); null otherwise.</summary>
+        public static string HeldFor(SimContext ctx, Truck t)
+        {
+            if (t.cargo.Count == 0 || NextOff(ctx, t) >= 0) return null;
+            var p = ctx.s.pallets[t.cargo[t.cargo.Count - 1]];
+            return p != null && Data.Products.Product(p.sku).storage == StorageType.cold ? "The cold room" : "The hazard cage";
         }
 
         // -------------------------------------------------------------------------------------------------------------

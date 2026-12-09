@@ -226,6 +226,25 @@ namespace WareFlow.Sim.Systems
             return c.capacity - c.used - Math.Ceiling(incoming - 1e-9);
         }
 
+        /// <summary>
+        /// Pallet positions the cold room or the hazard cage has for one more delivery of a product (what is free there
+        /// less what is already on its way there); unbounded for goods kept in the general racks or rows.
+        /// </summary>
+        public static double ZoneRoom(GameState s, string sku)
+        {
+            var storage = Products.Product(sku).storage;
+            if (storage != StorageType.cold && storage != StorageType.hazard) return double.PositiveInfinity;
+            var L = Site.GetLayout(s);
+            return ZoneRoom(s, L, Helpers.ComputeInventory(s, L), sku);
+        }
+
+        /// <summary>"the hazard cage is full" when a product's room has no position for one more delivery of it; null when it has, or the product is kept in the general racks.</summary>
+        public static string ZoneFull(GameState s, string sku)
+        {
+            if (ZoneRoom(s, sku) >= 1) return null;
+            return Products.Product(sku).storage == StorageType.cold ? "the cold room is full" : "the hazard cage is full";
+        }
+
         static int Total(List<ShipmentLine> lines)
         {
             int n = 0;
@@ -290,15 +309,21 @@ namespace WareFlow.Sim.Systems
                 total = Math.Max(1, (int)JsMath.Round(total * factor));
             }
             var lines = SplitLines(s, chosen, total);
-            if (opts.pallets == null)
             {
-                // a product kept in the cold room or the hazard cage: no more of it than the room there
+                // A product kept in the cold room or the hazard cage: no more of it than the room there, a reorder level's
+                // or an expedited reorder's load (a set number of pallets) as much as a client's routine one, and two lines
+                // for the same room share it. Before (2.9.0) a set number went in whatever the room held: the parcel hub's
+                // chutes filled with cages its hazard cage could not take, and nothing else came off the belt (Audit 10).
                 var capped = new List<ShipmentLine>();
+                var taken = new Dictionary<StorageType, double>();
                 foreach (var l in lines)
                 {
-                    double room = ZoneRoom(s, L, inv, l.sku);
+                    var store = Products.Product(l.sku).storage;
+                    double room = ZoneRoom(s, L, inv, l.sku) - (taken.TryGetValue(store, out var had) ? had : 0);
                     double n = Math.Min(l.pallets, room);
-                    if (n > 0) capped.Add(new ShipmentLine(l.sku, (int)n));
+                    if (n <= 0) continue;
+                    capped.Add(new ShipmentLine(l.sku, (int)n));
+                    taken[store] = (taken.TryGetValue(store, out var was) ? was : 0) + (int)n;
                 }
                 lines = capped;
                 if (lines.Count == 0) return null;

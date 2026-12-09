@@ -1101,6 +1101,14 @@ namespace WareFlow.Sim.Systems
                 if (o.gathered != null) foreach (var id in o.gathered) claimed.Add(id);
             }
             if (m.gathered != null) foreach (var id in m.gathered) claimed.Add(id);
+            // (whether a holding row position takes a product now, asked once a beat for each)
+            Dictionary<string, bool> rowFor = null;
+            bool Room(string sku)
+            {
+                rowFor ??= new Dictionary<string, bool>();
+                if (!rowFor.TryGetValue(sku, out var has)) rowFor[sku] = has = HasRowSlot(ctx, sku);
+                return has;
+            }
             SortJob best = null;
             double bd = double.PositiveInfinity;
             foreach (var sid in L.sortSlotIds)
@@ -1109,6 +1117,10 @@ namespace WareFlow.Sim.Systems
                 var p = !string.IsNullOrEmpty(pid) ? s.pallets[pid] : null;
                 // at the hub a sorted cage still at the bank waits to be pushed (nowhere to put it before, or its sorter went off shift)
                 if (p == null || (p.sorted == true && !L.hub) || !string.IsNullOrEmpty(p.taskId) || claimed.Contains(p.id)) continue;
+                // ...but one with nowhere to go yet (its cold room or hazard cage full) is no job: taken into a train it led
+                // the push, found no position and the whole train stayed at the bank, so the sorter stood over it for good
+                // while the other cages filled the chutes (Audit 10)
+                if (L.hub && p.sorted == true && !p.damaged && !Room(p.sku)) continue;
                 var def = L.slots[sid];
                 double d = Math.Abs(def.x - m.x);
                 if (d < bd)
@@ -1124,6 +1136,8 @@ namespace WareFlow.Sim.Systems
                     string pid = s.slots[sid]?.palletId;
                     var p = !string.IsNullOrEmpty(pid) ? s.pallets[pid] : null;
                     if (p == null || (!p.damaged && !L.hub) || !string.IsNullOrEmpty(p.taskId) || claimed.Contains(p.id)) continue;
+                    // (a repacked cage with nowhere to go yet waits at the bench, as one does at the chutes)
+                    if (L.hub && !p.damaged && !Room(p.sku)) continue;
                     double d = Math.Abs(L.slots[sid].x - m.x);
                     if (d < bd)
                     {
@@ -1172,6 +1186,8 @@ namespace WareFlow.Sim.Systems
                 else StartPush(ctx, m, new List<Pallet> { p });
                 return;
             }
+            // nowhere to push it yet (its cold room or hazard cage full): it stays scanned at the bank, out of the train
+            if (!HasRowSlot(ctx, p.sku)) return;
             (m.gathered ??= new List<string>()).Add(p.id);
             if (m.gathered.Count >= STAFF.cageTrain) PushGathered(ctx, m);
         }
@@ -1225,15 +1241,24 @@ namespace WareFlow.Sim.Systems
             }
             else
             {
-                string lead = NearestRowSlot(ctx, first.sku, from.x);
+                // the train is led by its first cage with a position to go to: one whose cold room or hazard cage is full
+                // stays at the bank, and so before 2.10 did the whole train behind it (Audit 10)
+                string lead = null;
+                int li = 0;
+                for (; li < list.Count && lead == null; li++)
+                {
+                    if (list[li].damaged || !(list[li].loc is PalletInSlot)) continue;
+                    lead = NearestRowSlot(ctx, list[li].sku, from.x);
+                }
                 if (lead == null) return;
+                first = list[li - 1];
                 booked.Add(new Booking { p = first, to = lead });
                 var at = L.slots[lead];
                 var near = new Vec2(L.nodes[at.node]?.x ?? at.x, at.z);
-                for (int i = 1; i < list.Count; i++)
+                for (int i = 0; i < list.Count; i++)
                 {
                     var p = list[i];
-                    if (p.damaged) continue;
+                    if (p == first || p.damaged) continue;
                     var takenSet = new HashSet<string>();
                     foreach (var b in booked) takenSet.Add(b.to);
                     string to = NearestRowSlot(ctx, p.sku, from.x, near, takenSet);
@@ -1282,6 +1307,16 @@ namespace WareFlow.Sim.Systems
                 }
             }
             return best;
+        }
+
+        /// <summary>Has a holding row position (of the cold room or the hazard cage, for goods kept there) room for this product now?</summary>
+        static bool HasRowSlot(SimContext ctx, string sku)
+        {
+            var s = ctx.s;
+            var L = ctx.L;
+            foreach (var id in L.rackSlotIds)
+                if (Helpers.SlotFree(s, id) && Helpers.SlotAccepts(L.slots[id], sku)) return true;
+            return false;
         }
 
         /// <summary>Where a pusher stands to set a cage down in `slotId`.</summary>
@@ -1380,7 +1415,11 @@ namespace WareFlow.Sim.Systems
                 {
                     var q = s.pallets[t.id];
                     if (q == null || !Held(q, m)) continue;
-                    string free = (s.slots[t.to] != null && string.IsNullOrEmpty(s.slots[t.to].palletId) ? t.to : null) ?? L.rackSlotIds.FindFirst(id => Helpers.SlotFree(s, id));
+                    // (a position of its kind first: a hazard cage never goes down in a general row, nor a general one in the cold room)
+                    string free = (s.slots[t.to] != null && string.IsNullOrEmpty(s.slots[t.to].palletId) ? t.to : null)
+                        ?? L.rackSlotIds.FindFirst(id => Helpers.SlotFree(s, id) && Helpers.SlotAccepts(L.slots[id], q.sku))
+                        ?? L.sortSlotIds.FindFirst(id => Helpers.SlotFree(s, id))
+                        ?? L.rackSlotIds.FindFirst(id => Helpers.SlotFree(s, id));
                     if (free != null) SetDown(ctx, m, q, free);
                 }
                 var ids = new List<string> { m.pushTo };
@@ -1421,7 +1460,11 @@ namespace WareFlow.Sim.Systems
                 if (s.slots[slotId] == null || !string.IsNullOrEmpty(s.slots[slotId].palletId) || used.Contains(slotId))
                 {
                     var def0 = L.slots[t.to];
-                    slotId = (def0?.kind == SlotKind.repack ? L.repackSlotIds : L.rackSlotIds).FindFirst(id => !used.Contains(id) && Helpers.SlotFree(s, id));
+                    slotId = def0?.kind == SlotKind.repack
+                        ? L.repackSlotIds.FindFirst(id => !used.Contains(id) && Helpers.SlotFree(s, id))
+                        : L.rackSlotIds.FindFirst(id => !used.Contains(id) && Helpers.SlotFree(s, id) && Helpers.SlotAccepts(L.slots[id], q.sku))
+                          // (none of its kind: back into a free chute at the bank, to wait there for one)
+                          ?? L.sortSlotIds.FindFirst(id => !used.Contains(id) && Helpers.SlotFree(s, id));
                 }
                 if (slotId == null)
                 {
