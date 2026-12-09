@@ -530,12 +530,15 @@ namespace WareFlow.Game
             Net.speed = InTitle && Slot > 0 ? 0 : speed;
             // Settings → Rescue loan, for whichever career is on screen
             Net.rescueLoan = GameSettings.RescueLoan;
+            long t = BenchSections.Start();
             Net.Advance(Time.unscaledDeltaTime);
+            BenchSections.Lap(BenchSections.SIM, ref t);
             frameEffects.Clear();
             frameEffects.AddRange(Net.DrainEffects());
             if (viewing != Net.activeId) Show();
             sinceSave += Time.unscaledDeltaTime;
             if (sinceSave >= SAVE.autosaveSeconds && !Net.GameOver && !InTitle) Save();
+            BenchSections.Lap(BenchSections.SAVE, ref t);
         }
 
         /// <summary>A desktop game stops when you switch away (Settings: Pause in the background), and goes on when you come back.</summary>

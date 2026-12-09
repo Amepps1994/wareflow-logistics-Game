@@ -167,32 +167,42 @@ namespace WareFlow.Game
             float camDistance = rig != null ? rig.distance : 85;
             // the weather round the look-at point (nothing falls while the game is paused; the sky goes on)
             var runner = GetComponent<GameRunner>();
+            long t = BenchSections.Start();
             UpdateWeather(sim.state, GetLayout(sim.state).building, Time.unscaledDeltaTime, runner == null || runner.WeatherOn, runner != null && runner.speed == 0,
                 rig != null ? rig.target : Vector3.zero, 85f / Mathf.Max(1, camDistance), camDistance);
+            BenchSections.Lap(BenchSections.WEATHER, ref t);
             // with Day and night off the early afternoon light stays (the original's FIXED_HOUR)
             var light = Daylight.At(GameSettings.DayNight ? (float)Format.HourOf(sim.state.time) : 13.5f);
             Daylight.WithWeather(ref light, look, camDistance, out float fogNear, out float fogFar);
             Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
+            BenchSections.Lap(BenchSections.LIGHT, ref t);
             // the hall's rooflights and lamps for the hour (WorldHallLight)
             UpdateHallLight(light);
+            BenchSections.Lap(BenchSections.HALL_LIGHT, ref t);
             // the clouds' shadows drifting over the site (still while the game is paused or Reduced motion is on)
             bool still = (runner != null && runner.speed == 0) || GameSettings.Calm;
             CloudShadows.Apply(look, light, still ? 0 : Time.unscaledDeltaTime);
             SetNight(light.night);
+            BenchSections.Lap(BenchSections.CLOUDS, ref t);
             // the lamps' halos in rain, fog and snow after dark (WorldHalos)
             UpdateHalos(cam);
+            BenchSections.Lap(BenchSections.HALOS, ref t);
             // the night's bloom (PostStack); the shadows are fitted to the camera after it moves (CameraRig.LateUpdate)
             PostStack.Night = light.night;
             // the surface detail's textures drawn again if the GPU lost them
             SurfaceTextures.Tick();
             // how much sky each point sees, measured again every couple of seconds for the stock (WorldSkyOcclusion)
             UpdateSkyOcclusion(GetLayout(sim.state));
+            BenchSections.Lap(BenchSections.SKY_OCC, ref t);
             // the shade under everything that moves and the lamps' light on the ground (WorldSiteField)
             UpdateSiteField(GetLayout(sim.state), light.night);
+            BenchSections.Lap(BenchSections.SITE_FIELD, ref t);
             // the wind in the trees, and the exhaust, spray and steam (graphics round 7: WorldWind, WorldEffects)
             UpdateGraphics7(cam, light, runner != null && runner.speed == 0);
+            BenchSections.Lap(BenchSections.GRAPHICS7, ref t);
             // the leaves' switch, the rain and snow on the GPU (graphics round 8: WorldGraphics8)
             UpdateGraphics8(cam, light, runner != null && runner.speed == 0, camDistance);
+            BenchSections.Lap(BenchSections.GRAPHICS8, ref t);
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>
@@ -200,33 +210,55 @@ namespace WareFlow.Game
         {
             var s = sim.state;
             var L = GetLayout(s);
+            // (each step timed for the bench's -wareflowBenchSections: BenchSections; nothing when not asked for)
+            long t = BenchSections.Start();
             if (StaticKeyNow(s, L) != builtFor) Rebuild();
+            BenchSections.Lap(BenchSections.REBUILD, ref t);
             SyncVehicles(s, alpha);
+            BenchSections.Lap(BenchSections.VEHICLES, ref t);
             SyncPalletModels(s, L, alpha);
+            BenchSections.Lap(BenchSections.PALLETS, ref t);
             SyncPeopleModels(s, alpha);
+            BenchSections.Lap(BenchSections.PEOPLE, ref t);
             // the world's own life: drivers on foot at the doors (WorldDrivers), birds (WorldBirds)
             SyncLife(s, L);
+            BenchSections.Lap(BenchSections.LIFE, ref t);
             // the flags, the smoker, the road's traffic and the people in the street (world pass)
             SyncWorld4(s, L);
+            BenchSections.Lap(BenchSections.WORLD4, ref t);
             // the hall's bay lights and clock, the staff's cars coming and going (world pass 5)
             SyncWorld5(s, L, alpha);
+            BenchSections.Lap(BenchSections.WORLD5, ref t);
             // the trees through the year, snow heaps in winter (real-world pass 7)
             SyncReal7(s, L);
+            BenchSections.Lap(BenchSections.REAL7, ref t);
             // drivers at the wheel, the air lines between tractor and trailer (real-world pass 8)
             SyncReal8(s, L);
+            BenchSections.Lap(BenchSections.REAL8, ref t);
             // the briefing board and the office's visitors (office round 8: WorldOffice8)
             SyncOffice8(s, L, alpha);
+            BenchSections.Lap(BenchSections.OFFICE8, ref t);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
+            BenchSections.Lap(BenchSections.SHELL, ref t);
             PoseDockGear(s, alpha);
+            BenchSections.Lap(BenchSections.DOCK_GEAR, ref t);
             UpdateWear();
+            BenchSections.Lap(BenchSections.WEAR, ref t);
             SyncConveyors(s, L, alpha, Time.unscaledDeltaTime);
+            BenchSections.Lap(BenchSections.CONVEYORS, ref t);
             SyncHub(s, L, alpha);
+            BenchSections.Lap(BenchSections.HUB, ref t);
             SyncSiteBuildings(s, L);
+            BenchSections.Lap(BenchSections.SITE_BUILDINGS, ref t);
             SyncCars(s);
+            BenchSections.Lap(BenchSections.CARS, ref t);
             UpdateOffice(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward);
+            BenchSections.Lap(BenchSections.OFFICE, ref t);
             SyncMarkers(s, L, alpha, RoofOff);
+            BenchSections.Lap(BenchSections.MARKERS, ref t);
             // the traffic heat map on the floor, with the roof lifted (WorldHeatmap)
             SyncHeatmap(s, RoofOff);
+            BenchSections.Lap(BenchSections.HEATMAP, ref t);
         }
 
         static double Lerp(double a, double b, double t) => a + (b - a) * t;

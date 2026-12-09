@@ -258,8 +258,10 @@ namespace WareFlow.Game
             if (runner?.Net == null || doc.rootVisualElement == null) return;
             var net = runner.Net;
             var s = net.Active.state;
+            long t = BenchSections.Start();
             // site, clock, speeds, weather, cash, bell and the career tracker; decision pauses (HudTopBar)
             UpdateTopBar(net, s);
+            BenchSections.Lap(BenchSections.HUD_TOP, ref t);
             // pause while reading, the interface size against the window's, high contrast's focus ring (HudAccess)
             UpdateAccess(net);
             // ('[' and ']' or the network menu may have switched sites)
@@ -279,7 +281,9 @@ namespace WareFlow.Game
             UpdateTooltip();
             // the search box, the camera toolbar, the debug panel, the frame counter and the running-slowly notice (HudDebug)
             UpdatePlayerTools(s);
+            BenchSections.Lap(BenchSections.HUD_REST, ref t);
             UpdateLabels(s, runner.frameEffects);
+            BenchSections.Lap(BenchSections.HUD_LABELS, ref t);
             for (int i = live.Count - 1; i >= 0; i--)
             {
                 if (Time.unscaledTime < live[i].until) continue;
@@ -288,11 +292,14 @@ namespace WareFlow.Game
             }
 
             UpdatePanel();
+            BenchSections.Lap(BenchSections.HUD_PANEL, ref t);
             // the decision cards in the left column, the dialogs, milestones and the day report (HudOverlays; pausing for
             // a decision and carrying on once it is settled is HudTopBar's WatchDecisionPauses)
             UpdateOverlays(s);
+            BenchSections.Lap(BenchSections.HUD_OVERLAYS, ref t);
             // the tab the guided shift asks for (HudTopBar), over the colours UpdatePanel gives the tabs
             UpdateTabCoach(s);
+            BenchSections.Lap(BenchSections.HUD_REST, ref t);
         }
     }
 }

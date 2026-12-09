@@ -50,12 +50,21 @@ namespace WareFlow.Game
 
         public static bool Requested => Has("-wareflowBench");
 
-        internal static bool Has(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
+        internal static bool Has(string name) => Array.IndexOf(CommandLine, name) >= 0;
+
+        /// <summary>
+        /// The command line, read once: Environment.GetCommandLineArgs builds a new array of new strings at every call,
+        /// and Has and Arg are asked every frame by the world (WorldSiteField) and the bench itself (BenchPasses), whose
+        /// garbage the bench then counted as the game's (audit 2.10).
+        /// </summary>
+        static string[] commandLine;
+
+        static string[] CommandLine => commandLine ??= Environment.GetCommandLineArgs();
 
         /// <summary>The value after `name` on the command line, or null (missing, or another switch follows).</summary>
         internal static string Arg(string name)
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = CommandLine;
             int i = Array.IndexOf(args, name);
             return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal) ? args[i + 1] : null;
         }
@@ -519,6 +528,7 @@ namespace WareFlow.Game
                 c.sum = 0;
             }
             BenchPasses.Begin();
+            BenchSections.Begin();
         }
 
         /// <summary>One frame's numbers (nothing allocated here: the capture measures the game's allocations, not the bench's).</summary>
@@ -551,6 +561,7 @@ namespace WareFlow.Game
                 if (v > 0) c.positive++;
             }
             BenchPasses.Record();
+            BenchSections.Record();
             frames++;
         }
 
@@ -618,6 +629,7 @@ namespace WareFlow.Game
             row["antialiasing"] = Camera.main != null ? Camera.main.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>()?.antialiasing.ToString() : "";
             rows.Add(row);
             BenchPasses.End(PRESETS[preset], n, Base());
+            BenchSections.End(PRESETS[preset], n, Base());
             Debug.Log($"WareFlow bench: {Building} {PRESETS[preset]} ({(row["upscaler_mode"].ToString() is string um && um.Length > 0 ? um : "no upscaler")}): {all} frames in {seconds:0.0} s, {row["fps"]} fps; frame time p50 {row["frame_ms_p50"]} ms, p95 {row["frame_ms_p95"]}, p99 {row["frame_ms_p99"]}, max {row["frame_ms_max"]}; " +
                 $"main thread {Text(row, "main_thread_ms")} ms, render thread {Text(row, "render_thread_ms")} ms, GPU {Text(row, "gpu_ms")} ms; {Text(row, "draw_calls")} draw calls, {Text(row, "setpass_calls")} set-pass calls, {Text(row, "triangles")} triangles; " +
                 $"GC {Text(row, "gc_alloc_bytes_per_frame")} B a frame (growth {Text(row, "gc_growth_bytes_per_frame")} B); {row["total_used_mb"]} MB in use.");
