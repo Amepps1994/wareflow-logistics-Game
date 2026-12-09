@@ -42,7 +42,7 @@ namespace WareFlow.Game
             /// <summary>The sun's soft-shadow filter: High 7×7, Medium 5×5, Low 4 taps (the original's shadow radius 5, 3.5 and 2).</summary>
             public SoftShadowQuality softShadows;
             /// <summary>
-            /// Multisampling: 4 on Ultra, 2 on High (none on integrated graphics: <see cref="ForThisGpu"/>), none on Balanced
+            /// Multisampling: 4 on Ultra, 2 on High (none on integrated graphics for either: <see cref="ForThisGpu"/>), none on Balanced
             /// and Low. Without it the Ultra, High and Balanced renderers prime the depth (their depth priming is Auto, and
             /// URP primes only without MSAA): the depth-and-normals pass the ambient occlusion draws first stands as the
             /// depth, and the opaque pass shades each pixel once, where it shaded every surface behind it too. The world's
@@ -125,15 +125,17 @@ namespace WareFlow.Game
         }
 
         /// <summary>
-        /// The preset as this GPU draws it: as it is, but High on integrated graphics smooths its edges in post-processing
+        /// The preset as this GPU draws it: as it is, but High and Ultra on integrated graphics smooth their edges in post-processing
         /// instead of multisampling (<see cref="INTEGRATED_HIGH_AA"/>), so the renderer primes the depth (Preset.msaa): on the
         /// Intel GPU that made High about 28 % faster than 2.3.0 at the bench's 15:00 and 40 % at 22:00 in rain (runs
-        /// interleaved with 2.3.0's, 10 November 2026). A `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the
+        /// interleaved with 2.3.0's, 10 November 2026). Ultra followed in the 2.10 audit (backlog INTEL-ULTRA): its 4× MSAA
+        /// kept the Intel GPU from priming the depth, and Ultra ran at 44 fps at the bench's 15:00 where SMAA gives 83 (A/B on
+        /// the 2.9.0 player, 9 December 2026); everything else Ultra draws stays. A `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the
         /// command line sets the anti-aliasing for any preset, for pictures and the bench.
         /// </summary>
         public static Preset ForThisGpu(Preset p)
         {
-            if (p.renderer == RENDERER_HIGH && Integrated)
+            if ((p.renderer == RENDERER_HIGH || p.renderer == RENDERER_ULTRA) && Integrated)
             {
                 p.msaa = 1;
                 p.antialiasing = INTEGRATED_HIGH_AA;
