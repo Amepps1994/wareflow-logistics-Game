@@ -64,8 +64,12 @@ namespace WareFlow.Sim.Systems
             }
         }
 
-        /// <summary>Is the shipment still on the clock (its deadline not yet met or missed for good)?</summary>
-        static bool Counting(Shipment sh) => sh.status != ShipmentStatus.delivered && sh.status != ShipmentStatus.cancelled && sh.status != ShipmentStatus.inTransit;
+        /// <summary>
+        /// Is the shipment still on the clock (its deadline not yet met or missed for good)? An order in transit has left; a
+        /// delivery in transit is still on its way here (held at the truck stop, say).
+        /// </summary>
+        static bool Counting(Shipment sh) =>
+            sh.status != ShipmentStatus.delivered && sh.status != ShipmentStatus.cancelled && !(sh.status == ShipmentStatus.inTransit && sh.type == ShipmentType.outbound);
 
         /// <summary>Book `seconds` of lost time against a truck's shipment and today's totals.</summary>
         public static void AddDelay(GameState s, Truck t, DelayCause cause, double seconds)
@@ -90,6 +94,8 @@ namespace WareFlow.Sim.Systems
             double dt = STEP * ctx.dt;
             foreach (var t in s.trucks.ValuesInPlace)
             {
+                // a delivery held at the truck stop, the yard having no door or staging bay for it: a dock shortage
+                if (TruckSystem.AtTruckStop(s, t)) AddDelay(s, t, DelayCause.dock, dt);
                 if (!t.spawned) continue;
                 var cause = DelayCauseOf(ctx, t);
                 if (cause != null) AddDelay(s, t, cause.Value, dt);

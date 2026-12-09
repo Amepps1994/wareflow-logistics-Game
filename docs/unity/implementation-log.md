@@ -994,3 +994,56 @@ Not done: a person playing a career with briefings and the board by hand.
 
 Revert newest first. 2.7.0 ignores `Staffing.briefings`; a save made during a briefing loads in 2.7.0 with the crew in
 the break area as before. Nothing else new is kept in a save.
+
+## 21. The parcel hub's yard gate deadlock (2026-12-08, for 2.9)
+
+On branch `claude/project-thread-gon6ay` in `.worktrees\gate-9`, off main `298d02c` (2.8.0). Andrew said yes to the fix on
+2026-12-08 for a later release (2.9). Found in round 7 (section 15.3): the Regional DC's yard stalled about one flagship
+play-out in four.
+
+### 21.1 How the work was done
+
+1. Replayed flagship seed 99 with a scratch tool that prints the yard, the gate, the belt and the sorting area, and scanned
+   every Regional DC challenge (12 seeds; the career player alone and with the round 7 and round 8 players) on 2.8.0 for a
+   cage standing 10 sim minutes on the belt (a belt jam) and a checked-in truck standing 200 game minutes at the gate (a
+   gate jam).
+2. The stall had two causes that fed each other, each fixed with a test that fails on 2.8.0; the peaks suite then found a
+   third lock (in a starter-site career, which is a parcel hub too), fixed the same way.
+3. Each fix tried on its own and together over the scans, then the whole suite, acceptance, the peaks suite, and the
+   recordings and the peaks baseline re-recorded.
+
+### 21.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| The loop sorter never fills: it is a ring (the run from where the return leg comes on, and the leg, 30 places at the belt's gap), and the line from the doors counted only cages going round, so it could fill bumper to bumper and never move again. Now the line from the doors holds its next cage back while all but two places are taken (`RING_SPARE`), and a cage from the doors with no chute and no room waits a hair short of where the leg comes on instead of at the turn, inside the leg's gap, where it kept the loop from moving and took the next free chute from one going round | `Systems/ConveyorSystem.Move` (loop sorters only; the classic building's belt unchanged); `Fixes9/LoopSorterTests` | VERIFIED (tests, scans) |
+| The truck stop: a delivery due while every staging bay and every door it could take is taken or spoken for (by a delivery already on the road in or at the gate, or a collection with no outbound door free) waits off the map "At the truck stop: the yard is full", and comes in once there is a place. Before, it came to the gate, stood there "Staging is full", and the single-file gate line kept the collections behind it, whose loading frees the holding rows, on the public road. Its wait is booked as a dock shortage; the trucks list shows "Truck stop", "yard full" | `Systems/TruckSystem` (`YardFullForDelivery`, `AtTruckStop`, `TRUCK_STOP_NOTE`), `DelaySystem` (an inbound shipment in transit is on the clock), `UiModel/Describe.TruckActivity`, `UiModel/Views.TruckRows`; `Fixes9/TruckStopTests` | VERIFIED (tests, scans) |
+| A truck pays no heed to a vehicle it already stands well inside (centre lines closer than half the two widths together). After the deadlock breaker let two trucks pass into each other, a third across the way of both locked all three for good: each time one passed through the third its ghost ran out with the other still inside it | `Systems/TruckSystem.ObstacleAhead`, `BodiesInside`; `Fixes9/DockLaneJamTests` | VERIFIED (tests, peaks) |
+| Recordings | 10 of the C# game's own recordings re-recorded (`dayReport`, `invariants`, `offPeakAdvice`, `serviceAdvice`, `sim`, `soundscape`, `storage`, `traffic`, `trafficCause`, `views`); `harness` and `saves` came out identical and were left as they were | VERIFIED |
+| Peaks baseline | `tests/fixtures/peaks/baseline-hub.json` re-recorded: 34 of the 36 runs move | VERIFIED |
+
+### 21.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| `Fixes9/` (4 tests) | pass; all 4 fail on 2.8.0 | VERIFIED |
+| Full suite (before the re-record) | the only failures were the 26 comparisons with the C# game's own recordings (unit, riverside, regional, network cases) | VERIFIED |
+| Full suite (final code, recordings re-recorded) | 1476 passed, 25 skipped, 0 failed of 1501 (28 min) | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks` against the 2.8.0 baseline | gates pass; regional10 collapses 4 of 6 -> 1 of 6, median reputation 43.9 -> 70.6, penalties 40,224 -> 31,992; grow, grown and regional4 within their gates (grow on time 94.6 -> 93.8 %, revenue 192,044 -> 197,428). The one regional10 run that now collapses (seed 1) keeps its yard moving: reputation falls with the staged breakdowns | VERIFIED |
+| `wareflow-sim peaks` against the new baseline | gates pass, every value equal | VERIFIED |
+| The Big One, Dangerous goods, National account (12 seeds x the career player, round 7 and round 8 players: 108 runs each) | 2.8.0: 30 game overs, 30 gate jams; now: 1 game over, 0 gate jams | VERIFIED |
+| The flagship (12 seeds x idle and the three players: 48 runs) | 2.8.0: 11 game overs (grow 2, round 7 player 8, round 8 player 1), gate jams with the round 7 and 8 players 11; now: 1 game over (round 7 player, seed 11), 0 gate jams; with the career player alone every run 2 stars, median best 183 | VERIFIED |
+
+Found, not fixed (a separate task): at the parcel hub, cages whose goods only a special room takes (hazard, cold) stay in
+the chutes once that room is full. In The Big One, seed 123 with the round 7 player, eleven of the sixteen chutes held
+scanned SLV-H cages for the rest of the run with 104 rack positions free elsewhere, and the run went bankrupt; the
+flagship game over left (seed 11 with the round 7 player) had seven such cages in the chutes, its racks nearly full too.
+
+Not run: a frame-rate bench (no rendering changed); a person playing a hub career by hand.
+
+### 21.4 Rollback
+
+Revert the commit. A save made with a delivery at the truck stop loads in 2.8.0 with that delivery due at once (its note
+is replaced when it comes onto the map); nothing else new is kept in a save. Revert the recordings and the peaks baseline
+with the code.

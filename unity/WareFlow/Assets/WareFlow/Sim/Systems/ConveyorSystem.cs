@@ -24,6 +24,12 @@ namespace WareFlow.Sim.Systems
         /// <summary>How full the hub's loop sorter may get with consignments going round (a share of what its run and return leg hold at the belt's gap).</summary>
         const double LOOP_ROOM = 0.7;
 
+        /// <summary>
+        /// Places on the hub's loop sorter (its run from where the return leg comes on, and the leg, at the belt's gap) the
+        /// line from the doors always leaves empty, whatever is on the loop and whether it has a chute to go to.
+        /// </summary>
+        const int RING_SPARE = 2;
+
         /// <summary>The reservation a consignment on the belt holds on the sort lane it is heading for.</summary>
         public static string BeltClaim(string palletId) => $"belt:{palletId}";
 
@@ -130,12 +136,24 @@ namespace WareFlow.Sim.Systems
             double rootLen = net.segments[ROOT].length;
             bool merging = false;
             bool roomOnLoop = false;
+            bool ringFull = false;
+            // where the line from the doors waits on a loop sorter: a hair short of the leg's gap either side of where it
+            // comes on, so one waiting there never keeps one coming round from getting on
+            double holdAt = entersAt - gap - 1e-6;
             if (loop && loopSeg != null)
             {
                 var onLeg = Get(bySeg, LOOP) ?? new List<Pallet>();
+                var onRun = Get(bySeg, ROOT) ?? new List<Pallet>();
                 merging = onLeg.Any(p => B(p).s >= loopSeg.length - 1e-6);
-                int going = onLeg.Count + (Get(bySeg, ROOT) ?? new List<Pallet>()).Count(p => B(p).lane == null && B(p).s >= entersAt);
-                roomOnLoop = going < Math.Floor(((rootLen - entersAt + loopSeg.length) / gap) * LOOP_ROOM);
+                double places = Math.Floor((rootLen - entersAt + loopSeg.length) / gap);
+                int going = onLeg.Count + onRun.Count(p => B(p).lane == null && B(p).s >= entersAt);
+                roomOnLoop = going < Math.Floor(places * LOOP_ROOM);
+                // The loop is a ring: the last on the run waits for room on the leg, the leg's head for a gap on the run where
+                // it comes on. Filled bumper to bumper (cages with a chute ahead of them count as much as those going round)
+                // nothing could move again, so the line from the doors holds its next consignment back, short of where the
+                // leg comes on, while every place but RING_SPARE is taken (those already past that point included).
+                int onRing = onLeg.Count + onRun.Count(p => B(p).s > entersAt - gap + 1e-6);
+                ringFull = onRing >= places - RING_SPARE;
             }
             // each segment's consignments move up to the one ahead (downstream first, so it has already moved)
             foreach (var id in net.order)
@@ -152,15 +170,21 @@ namespace WareFlow.Sim.Systems
                     double target = Math.Min(loc.s + step, Math.Min(ahead - gap, seg.length));
                     if (id == ROOT)
                     {
-                        // over the sorting area it needs a lane to drop into, or it waits at the turn (at the hub it goes on round
-                        // the loop sorter while the loop has room, and takes the first free chute it comes to)
-                        if (loc.lane == null && target >= net.decideAt)
+                        // (the loop sorter full: no more onto it for now)
+                        if (ringFull && loc.s <= entersAt - gap + 1e-6) target = Math.Min(target, holdAt);
+                        // over the sorting area it needs a lane to drop into, or it waits at the turn. At the hub it goes on round
+                        // the loop sorter while the loop has room, and takes the first free chute it comes to; with no lane and no
+                        // room it waits short of where the return leg comes on (waiting at the turn, inside the leg's gap, it kept
+                        // the loop from moving at all until a lane came free, and the lane went to it rather than to one going round)
+                        double decide = loop ? holdAt : net.decideAt;
+                        if (loc.lane == null && target >= decide)
                         {
                             loc.lane = ClaimLane(ctx, net, p.id, loc.s >= net.decideAt ? loc.s : double.NegativeInfinity);
-                            if (loc.lane == null && !(loop && (loc.s >= entersAt || roomOnLoop))) target = Math.Min(target, net.decideAt);
+                            if (loc.lane == null && !(loop && (loc.s > decide + 1e-6 || roomOnLoop))) target = Math.Min(target, decide);
                         }
-                        // the line from the doors gives way to a consignment coming round onto the run
-                        if (loop && merging && loc.s < entersAt - gap) target = Math.Min(target, entersAt - gap);
+                        // the line from the doors gives way to a consignment coming round onto the run (the one already waiting at
+                        // the edge of the leg's gap too)
+                        if (loop && merging && loc.s <= entersAt - gap + 1e-6) target = Math.Min(target, holdAt);
                         double? chute = loc.lane != null && net.chutes.TryGetValue(loc.lane, out var c) ? c : (double?)null;
                         if (loc.lane != null && chute != null && target >= chute.Value)
                         {
