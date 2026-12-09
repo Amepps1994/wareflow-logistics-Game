@@ -74,21 +74,21 @@ namespace WareFlow.Sim.Tests.Audit10
 
         static int InChutes(SimHarness h, string sku) => h.L().sortSlotIds.Count(id => h.s.slots[id].palletId is string pid && h.s.pallets[pid]?.sku == sku);
 
-        [Fact(DisplayName = "a reorder's set number of pallets of hazard goods is kept within the hazard cage's room: one position, one pallet; a full cage, no delivery")]
+        [Fact(DisplayName = "a reorder level brings no more hazard goods than the hazard cage has room for: one position free, one drum")]
         public void ReorderKeptWithinTheRoom()
         {
             var h = Hub();
             var s = h.s;
             var L = h.L();
             Assert.Equal(0, HazardOnTheWay(s, L));
+            Assert.Null(Helpers.InboundFor(s, HAZ));
             Assert.Equal(4, CagePositions(h).Count);
             FillCage(h, 1);
-            // what a reorder level (ReorderLevels.Book) and an expedited reorder book: the product, a set number of pallets
-            string id = ScheduleSystem.ScheduleInbound(h.Ctx(), new InboundOpts { booking = ScheduleSystem.BookingForSku(s, HAZ), sku = HAZ, pallets = 8, etaMinutes = 30 });
-            Assert.NotNull(id);
-            Assert.Equal(1, s.shipments[id].totalPallets);
-            // the cage's last position is spoken for by that delivery: nothing more is booked
-            Assert.Null(ScheduleSystem.ScheduleInbound(h.Ctx(), new InboundOpts { booking = ScheduleSystem.BookingForSku(s, HAZ), sku = HAZ, pallets = 8, etaMinutes = 30 }));
+            // a level of four: fewer than that free, so a delivery is booked (a whole load before, whatever the cage held)
+            Assert.True(h.cmd.SetReorderLevel(HAZ, 4).ok);
+            Assert.True(h.Run(30 * MIN, () => Helpers.InboundFor(s, HAZ) != null), "a delivery was booked");
+            var sh = Helpers.InboundFor(s, HAZ);
+            Assert.Equal(1, sh.totalPallets);
             Assert.Empty(Invariants.CheckInvariants(s));
         }
 
@@ -105,6 +105,11 @@ namespace WareFlow.Sim.Tests.Audit10
             Assert.StartsWith("The hazard cage is full", r.message);
             Assert.Equal(cash, s.economy.cash);
             Assert.Null(Helpers.InboundFor(s, HAZ));
+            // one position frees: the expedited reorder brings one drum
+            EmptyCagePosition(h);
+            Assert.Null(ReorderLevels.Refusal(s, HAZ));
+            Assert.True(h.cmd.ReorderSku(HAZ).ok);
+            Assert.Equal(1, Helpers.InboundFor(s, HAZ).totalPallets);
         }
 
         [Fact(DisplayName = "the dock crew keeps on the truck the drums the hazard cage has no position for: none stands in the chutes, and they come off as positions free")]

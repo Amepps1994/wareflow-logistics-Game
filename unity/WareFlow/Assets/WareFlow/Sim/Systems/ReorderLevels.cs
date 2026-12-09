@@ -124,6 +124,10 @@ namespace WareFlow.Sim.Systems
             var s = ctx.s;
             var booking = ScheduleSystem.BookingForSku(s, sku);
             int pallets = Math.Max(booking.pallets[0], Math.Min(booking.pallets[1], level + REORDER_LEVEL.over - free));
+            // goods kept in the cold room or the hazard cage: no more than it has room for (Refusal books none when it has
+            // none). Before (2.9.0) a level brought a whole load whatever the room held, and at the parcel hub the drums
+            // the four-position hazard cage could not take stood in the chutes until nothing else came off the belt (Audit 10)
+            pallets = (int)Math.Min(pallets, Math.Max(1, Math.Floor(ScheduleSystem.ZoneRoom(s, sku))));
             int saved = s.rng;
             string id = ScheduleSystem.ScheduleInbound(ctx, new InboundOpts { booking = booking, sku = sku, pallets = pallets, etaMinutes = EtaMinutes(s) });
             s.rng = saved;

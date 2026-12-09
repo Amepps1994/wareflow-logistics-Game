@@ -309,11 +309,11 @@ namespace WareFlow.Sim.Systems
                 total = Math.Max(1, (int)JsMath.Round(total * factor));
             }
             var lines = SplitLines(s, chosen, total);
+            if (opts.pallets == null)
             {
-                // A product kept in the cold room or the hazard cage: no more of it than the room there, a reorder level's
-                // or an expedited reorder's load (a set number of pallets) as much as a client's routine one, and two lines
-                // for the same room share it. Before (2.9.0) a set number went in whatever the room held: the parcel hub's
-                // chutes filled with cages its hazard cage could not take, and nothing else came off the belt (Audit 10).
+                // a product kept in the cold room or the hazard cage: no more of it than the room there, two lines for the
+                // same room sharing it (a load asked for outright is sent as asked: a reorder level and the expedited
+                // reorder keep within the room themselves, ReorderLevels and OperationsCommands.ReorderSku)
                 var capped = new List<ShipmentLine>();
                 var taken = new Dictionary<StorageType, double>();
                 foreach (var l in lines)

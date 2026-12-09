@@ -375,12 +375,12 @@ namespace WareFlow.Sim.Commands
             }
             string why = Blockers.CreditBlocker(s, ECONOMY.reorderFee);
             if (why != null) return Fail(why);
-            // the cold room or the hazard cage has no position for more: nothing is booked (or paid for)
+            // the cold room or the hazard cage has no position for more: nothing is booked (or paid for); with some, no more than that comes
             string full = ScheduleSystem.ZoneFull(s, sku);
             if (full != null) return Fail($"{char.ToUpperInvariant(full[0])}{full.Substring(1)}: more {pr.name} can come in once orders have taken some out.");
             Helpers.Spend(c, ECONOMY.reorderFee, $"Expedited reorder {sku}", LedgerKind.fee);
             var booking = ScheduleSystem.BookingForSku(s, sku);
-            string id = ScheduleSystem.ScheduleInbound(c, new InboundOpts { booking = booking, sku = sku, pallets = Math.Min(booking.pallets[1], 6), etaMinutes = 12, expedite = true });
+            string id = ScheduleSystem.ScheduleInbound(c, new InboundOpts { booking = booking, sku = sku, pallets = (int)Math.Min(Math.Min(booking.pallets[1], 6), ScheduleSystem.ZoneRoom(s, sku)), etaMinutes = 12, expedite = true });
             Helpers.Record(c, NotificationSeverity.info, $"Reorder placed: {pr.name}", id != null ? $"{id} arrives in about 12 min." : "", id != null ? new EntityRef(EntityKind.shipment, id) : null);
             return Ok($"Expedited delivery of {pr.name} booked (${Js.S(ECONOMY.reorderFee)}).");
         }
