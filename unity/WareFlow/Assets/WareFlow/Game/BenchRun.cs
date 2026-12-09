@@ -343,6 +343,19 @@ namespace WareFlow.Game
                 }
                 PRESETS = list.ToArray();
             }
+            string sv = Arg("-wareflowBenchSave");
+            if (sv != null)
+            {
+                savePath = Path.GetFullPath(sv);
+                if (!File.Exists(savePath))
+                {
+                    Debug.LogError($"WareFlow bench: -wareflowBenchSave names no file ({savePath}).");
+                    Finish(false);
+                    return;
+                }
+                // a save is measured where it was saved unless -wareflowBenchTicks runs it on
+                ticks = 0;
+            }
             string t = Arg("-wareflowBenchTicks");
             if (t != null && (!int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks) || ticks < 0))
             {
@@ -383,6 +396,7 @@ namespace WareFlow.Game
                 if (++framesSeen < 3) return;
                 loadSeconds = now;
                 SetUp();
+                if (quitting) return;
                 stageAt = Time.realtimeSinceStartupAsDouble;
                 giveUpAt = stageAt + PRESETS.Length * (WARM_UP + CAPTURE) + GIVE_UP_AFTER;
                 ApplyPreset();
@@ -433,6 +447,11 @@ namespace WareFlow.Game
             // measured as fast as it will go: no v-sync, no frame cap (GameRunner sets them from the settings at the start)
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
+            if (savePath != null && !UseSave())
+            {
+                Finish(false);
+                return;
+            }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             runner.SetSpeed(1);
             runner.FastForward(ticks);
@@ -446,7 +465,39 @@ namespace WareFlow.Game
             Debug.Log($"WareFlow bench: {Building} seed {SEED}, {ticks} ticks run on in {fastForwardSeconds:0.0} s to {siteClock}; loaded in {loadSeconds:0.0} s; {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}), {Screen.width}×{Screen.height}.");
         }
 
-        string Building => classic ? "classic" : "hub";
+        /// <summary>
+        /// `-wareflowBenchSave <file>` (audit 2.10): a saved game read once from that file, put on screen as it is
+        /// (never written back, no slot), so a BUSY site can be measured: the new career's hub at 15:00 has two forklifts,
+        /// at most one truck and about 30 pallets, which says little about how the game scales. The bench case of the
+        /// audit is `wareflow-sim peaks save regional10 20481 3 15 <file> --busy=4` (the Regional DC with ten forklifts on
+        /// day 3 at the afternoon rush). Without -wareflowBenchTicks the save is measured from the moment it was saved.
+        /// </summary>
+        string savePath;
+
+        string Building => savePath != null ? "save:" + Path.GetFileNameWithoutExtension(savePath) : classic ? "classic" : "hub";
+
+        /// <summary>The bench's save on screen; false (with the reason logged) when it cannot be read.</summary>
+        bool UseSave()
+        {
+            try
+            {
+                var loaded = WareFlow.Sim.Save.SaveSystem.RestoreSave(File.ReadAllText(savePath));
+                if (loaded == null)
+                {
+                    Debug.LogError($"WareFlow bench: {savePath} is not a saved game this version can open.");
+                    return false;
+                }
+                var states = new List<GameState> { loaded.state };
+                states.AddRange(loaded.others);
+                runner.UseForCheck(new Network(states, loaded.selectedSite));
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"WareFlow bench: {savePath} could not be read ({e.GetType().Name}: {e.Message}).");
+                return false;
+            }
+        }
 
         string Base() => Path.Combine(Path.GetDirectoryName(outPath), Path.GetFileNameWithoutExtension(outPath));
 

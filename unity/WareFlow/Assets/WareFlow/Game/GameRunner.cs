@@ -183,6 +183,19 @@ namespace WareFlow.Game
         /// <summary>A slot's career as a network, or null (no file, or one that cannot be read).</summary>
         Network ReadSlot(int slot, out JToken settings) => Store.Read(slot, out settings);
 
+        /// <summary>
+        /// A network read by a check (the bench's -wareflowBenchSave) put on screen with no slot: nothing is saved over
+        /// it and no slot is read or written.
+        /// </summary>
+        internal void UseForCheck(Network n)
+        {
+            Slot = 0;
+            Practice = false;
+            careerSpeed = null;
+            InTitle = false;
+            Use(n);
+        }
+
         /// <summary>Put a network on screen.</summary>
         void Use(Network n)
         {
