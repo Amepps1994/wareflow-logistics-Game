@@ -49,21 +49,29 @@ namespace WareFlow.Sim.Tests.Depth
             }
         }
 
-        [Fact(DisplayName = "a busier site's prices grow with its clients' bookings, to the nearest $50, up to the most the cards grow")]
+        [Fact(DisplayName = "a busier site's prices grow with its clients' bookings, to the nearest $50 ($10 under $250), up to 1.5 times while its rush orders and surges grow on")]
         public void PricesGrowWithTheBookings()
         {
             var h = Create();
             double booked = Daily.BookedShipments(new[] { h.s });
-            Grow(h.s, 2 * INCIDENT.reference / booked);
+            Grow(h.s, 1.2 * INCIDENT.reference / booked);
+            Assert.Equal(1.2, EventSystem.IncidentScale(h.s), 2);
+            Assert.Equal(350, EventSystem.DockRepairCost(h.s));
+            Assert.Equal(300, EventSystem.ForkliftRepairCost(h.s));
+            Assert.Equal(180, EventSystem.RerouteCost(h.s));
+            Assert.Equal(70, EventSystem.RecountCost(h.s));
+            Assert.Equal(180, EventSystem.RepackCost(h.s));
+            // twice the reference work: the cards' counts grow on, their prices stop at INCIDENT.maxPriceScale (audit 2.10)
+            Grow(h.s, 2 / 1.2);
             Assert.Equal(2, EventSystem.IncidentScale(h.s), 2);
-            Assert.Equal(1600, EventSystem.DockRepairCost(h.s));
-            Assert.Equal(1200, EventSystem.ForkliftRepairCost(h.s));
-            Assert.Equal(800, EventSystem.RerouteCost(h.s));
-            Assert.Equal(250, EventSystem.RecountCost(h.s));
-            Assert.Equal(700, EventSystem.RepackCost(h.s));
+            Assert.Equal(450, EventSystem.DockRepairCost(h.s));
+            Assert.Equal(400, EventSystem.ForkliftRepairCost(h.s));
+            Assert.Equal(230, EventSystem.RerouteCost(h.s));
+            Assert.Equal(90, EventSystem.RecountCost(h.s));
+            Assert.Equal(230, EventSystem.RepackCost(h.s));
             Grow(h.s, 10);
             Assert.Equal(INCIDENT.maxScale, EventSystem.IncidentScale(h.s));
-            Assert.Equal(2000, EventSystem.DockRepairCost(h.s));
+            Assert.Equal(450, EventSystem.DockRepairCost(h.s));
         }
 
         [Fact(DisplayName = "a busier site's dock fault card states the bigger price, and repairing pays what the card stated")]
@@ -76,13 +84,13 @@ namespace WareFlow.Sim.Tests.Depth
             var ev = EventSystem.TriggerEvent(h.Ctx(), EventKind.dockFault);
             Assert.NotNull(ev);
             var repair = ev.options.First(o => o.id == "repair");
-            Assert.Equal(1200, repair.cost);
-            Assert.Equal("Repair now · $1,200", repair.label);
+            Assert.Equal(450, repair.cost);
+            Assert.Equal("Repair now · $450", repair.label);
             // the site grows again before the player answers: the card's price stands
             Grow(h.s, 1.2);
             double cash = h.s.economy.cash;
             Assert.True(EventSystem.ResolveEvent(h.Ctx(), ev.id, "repair"));
-            Assert.Equal(cash - 1200, h.s.economy.cash);
+            Assert.Equal(cash - 450, h.s.economy.cash);
         }
 
         [Fact(DisplayName = "a busier site's rush orders and surges are bigger, as far as the stock goes")]
@@ -132,7 +140,7 @@ namespace WareFlow.Sim.Tests.Depth
             double cash = h.s.economy.cash;
             Assert.True(h.cmd.RepackPallet(p.id).ok);
             Assert.Equal(cash - EventSystem.RepackCost(h.s), h.s.economy.cash);
-            Assert.Equal(700, cash - h.s.economy.cash);
+            Assert.Equal(230, cash - h.s.economy.cash);
         }
     }
 }

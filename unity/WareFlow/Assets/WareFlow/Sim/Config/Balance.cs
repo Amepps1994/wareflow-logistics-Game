@@ -138,8 +138,12 @@ namespace WareFlow.Sim.Config
         /// from 1.0 to 1.11) is the owner's choice of 19 October 2026 (post-v1.11 report, section C).
         /// </summary>
         public const double roadQueueRepPerMinute = 0.3;
-        public const double recountCost = 120;
-        public const double repackCost = 350;
+        /// <summary>
+        /// What an incident card's recount and repack cost before the scale (audit 2.10: 120 and 350 until 2.9; with the repair
+        /// call-outs and the reroute they took 84 % of a small unit's revenue from a player who paid on every card).
+        /// </summary>
+        public const double recountCost = 60;
+        public const double repackCost = 150;
         public const double reorderFee = 450;
     }
 
@@ -195,17 +199,17 @@ namespace WareFlow.Sim.Config
         public const double windowMinutes = 480;
     }
 
-    /// <summary>A dock door fault: what the repair crew costs and how long it takes (the fault itself lasts 120 s).</summary>
+    /// <summary>A dock door fault: what the repair crew costs and how long it takes (the fault itself lasts 120 s). $800 until 2.9 (audit 2.10: see INCIDENT).</summary>
     public static class DOCK_REPAIR
     {
-        public const double cost = 800;
+        public const double cost = 300;
         public const double seconds = 18;
     }
 
-    /// <summary>A forklift breakdown: what the call-out costs and how long the repair takes (the breakdown itself lasts 90 s).</summary>
+    /// <summary>A forklift breakdown: what the call-out costs and how long the repair takes (the breakdown itself lasts 90 s). $600 until 2.9 (audit 2.10: see INCIDENT).</summary>
     public static class FORKLIFT_REPAIR
     {
-        public const double cost = 600;
+        public const double cost = 250;
         public const double seconds = 12;
     }
 
@@ -214,15 +218,24 @@ namespace WareFlow.Sim.Config
     /// what a repair, reroute, recount or repack costs grow with the work the site's clients book, so that paying is not
     /// always right late in a career (EventSystem.IncidentScale). A site booking up to `reference` shipments a day (every
     /// site as it opens) plays at 1, as before.
+    ///
+    /// Audit 2.10: the paid answers cost too much to be a choice. About 41 cards come to a site a game day; a player who
+    /// took the highlighted (paid) answer on each paid $27k a day in a small unit against $32k of revenue (84 %), ran at a
+    /// loss and reached level 4 on day 8 against day 4 to 5 for one who let every card lapse (wareflow-sim career, decide
+    /// against --nodecide, 4 seeds). The repair call-outs, the reroute, the recount and the repack now cost about 40 % of
+    /// what they did and their prices grow to 1.5 times at most (2.5 until 2.9; the counts on the cards still grow to 2.5):
+    /// paying on every card reaches level 4 on day 5.
     /// </summary>
     public static class INCIDENT
     {
         /// <summary>Shipments a day the site's clients book (Daily.BookedShipments) at which the cards start to grow.</summary>
         public const double reference = 48;
-        /// <summary>The most the cards grow.</summary>
+        /// <summary>The most the cards grow (a rush order's pallets, a surge's loads).</summary>
         public const double maxScale = 2.5;
+        /// <summary>The most the cards' prices grow (audit 2.10; they grew as far as the counts, 2.5 times, until 2.9).</summary>
+        public const double maxPriceScale = 1.5;
         /// <summary>A traffic delay's reroute (before the scale).</summary>
-        public const double rerouteCost = 400;
+        public const double rerouteCost = 150;
     }
 
     /// <summary>

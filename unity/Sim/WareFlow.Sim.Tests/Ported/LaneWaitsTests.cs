@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using WareFlow.Sim.Config;
 using WareFlow.Sim.Systems;
 using WareFlow.Sim.UiModel;
 using Xunit;
@@ -78,7 +79,7 @@ namespace WareFlow.Sim.Tests.Ported
             var w = Waiting.DockWait(h.s, "D1");
             Assert.Equal("Waiting for aisle 1", w.title);
             Assert.Equal(Tone.warn, w.tone);
-            Assert.Matches(new Regex($"^Repair {broken.id} now from its breakdown card \\(\\$600\\) to open it sooner\\.$"), w.action);
+            Assert.Matches(new Regex($"^Repair {broken.id} now from its breakdown card \\(\\${FORKLIFT_REPAIR.cost}\\) to open it sooner\\.$"), w.action);
             ev.resolved = true;
             Assert.True(Waiting.DockWait(h.s, "D1").action == "", "no card, no repair to offer");
         }

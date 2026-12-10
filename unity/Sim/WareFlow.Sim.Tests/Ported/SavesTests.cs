@@ -122,7 +122,7 @@ namespace WareFlow.Sim.Tests.Ported
             foreach (var o in (JArray)saved["options"]) ((JObject)o).Remove("cost");
             var res = SaveSystem.RestoreSave(file);
             var back = res.state.events.FindFirst(e => e.id == ev.id);
-            Assert.Equal((double?)800, back.options.FindFirst(o => o.id == "repair")?.cost);
+            Assert.Equal((double?)DOCK_REPAIR.cost, back.options.FindFirst(o => o.id == "repair")?.cost);
             Assert.Null(back.options.FindFirst(o => o.id == "schedule")?.cost);
         }
 

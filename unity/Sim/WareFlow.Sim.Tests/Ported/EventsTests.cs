@@ -29,7 +29,7 @@ namespace WareFlow.Sim.Tests.Ported
             Assert.True(f.taskId == null, "its job went back to the queue");
             double cash = h.s.economy.cash;
             Assert.True(h.cmd.ResolveEvent(ev.id, "repair").ok);
-            Assert.Equal(cash - 600, h.s.economy.cash);
+            Assert.Equal(cash - FORKLIFT_REPAIR.cost, h.s.economy.cash);
             Assert.True(h.Run(15, () => f.status != ForkliftStatus.broken), "back in service");
         }
 
@@ -160,13 +160,14 @@ namespace WareFlow.Sim.Tests.Ported
             var h = Create();
             Quiet(h.s);
             var ev = Trigger(h, EventKind.dockFault);
-            Assert.True(Cost(ev, "repair") == 800, "the option carries its price");
+            Assert.True(Cost(ev, "repair") == DOCK_REPAIR.cost, "the option carries its price");
             Assert.True(Cost(ev, "schedule") == null, "the default is free");
-            double cash = CREDIT_LIMIT + 300;
+            // $100 less left than the repair costs
+            double cash = CREDIT_LIMIT + DOCK_REPAIR.cost - 100;
             h.s.economy.cash = cash;
             var r = h.cmd.ResolveEvent(ev.id, "repair");
             Assert.False(r.ok);
-            Assert.Equal("That would pass the $15,000 credit line; $300 of credit is left.", r.message);
+            Assert.Equal($"That would pass the $15,000 credit line; ${DOCK_REPAIR.cost - 100} of credit is left.", r.message);
             Assert.True(!ev.resolved, "the decision is still open");
             Assert.True(h.s.economy.cash == cash, "nothing was charged");
             Assert.True(h.cmd.ResolveEvent(ev.id, "schedule").ok, "the free option is always there");
@@ -264,8 +265,8 @@ namespace WareFlow.Sim.Tests.Ported
             var p = h.s.pallets[ev.data.palletId];
             p.recordedUnits = p.units + 4;
             double cash = h.s.economy.cash;
-            // past the credit line
-            h.s.economy.cash = CREDIT_LIMIT + 100;
+            // past the credit line (less left than the cheaper of the two, a recount)
+            h.s.economy.cash = CREDIT_LIMIT + ECONOMY.recountCost - 10;
             Assert.Matches(new Regex("credit line"), h.cmd.RepackPallet(p.id).message);
             Assert.Matches(new Regex("credit line"), h.cmd.RecountPallet(p.id).message);
             h.s.economy.cash = cash;
