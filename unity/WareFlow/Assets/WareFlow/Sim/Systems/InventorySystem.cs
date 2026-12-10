@@ -42,7 +42,16 @@ namespace WareFlow.Sim.Systems
                     // order's books here, and the sorter pushes every sorted cage to a holding row (StaffSystem)
                     if (L.hub)
                     {
-                        if (p.sorted == true && !p.damaged && L.slots[sid].kind == SlotKind.sort) CrossDock(ctx, p, sid, false);
+                        if (p.sorted == true && !p.damaged && L.slots[sid].kind == SlotKind.sort)
+                        {
+                            // ...but only while a holding row position can take it, since the pick is made from the row. One
+                            // booked with the rows full left its order short of nothing, so the truck at the door neither left
+                            // part-loaded at its time nor gave the door up to a truck with its load staged, and the rows,
+                            // emptied only by those loads, stayed full: every door held for good (Audit 10). Off the books
+                            // again, the order is short as it really is, and waits, gives way or leaves the way a short one does.
+                            if (StaffSystem.HasRowSlot(ctx, p.sku)) CrossDock(ctx, p, sid, false);
+                            else Unbook(s, p);
+                        }
                         continue;
                     }
                     bool atBench = L.slots[sid].kind == SlotKind.repack;
@@ -157,6 +166,19 @@ namespace WareFlow.Sim.Systems
         /// allocated to that order (the one that must leave soonest) and picked straight from the sort lane to its staging
         /// lane, never into the racks. False when no order wants it.
         /// </summary>
+        /// <summary>
+        /// A cage at the hub's chute bank taken off the outbound order it was booked to (InventorySystem.Run: no holding row
+        /// position can take it). It counts as stock again, as it did before it was booked, and the order is short of it.
+        /// </summary>
+        static void Unbook(GameState s, Pallet p)
+        {
+            var sh = !string.IsNullOrEmpty(p.shipmentId) ? s.shipments[p.shipmentId] : null;
+            if (sh == null || sh.type != ShipmentType.outbound) return;
+            sh.palletIds.Remove(p.id);
+            sh.@short++;
+            p.shipmentId = null;
+        }
+
         public static bool CrossDock(SimContext ctx, Pallet p, string slotId, bool pick = true)
         {
             var s = ctx.s;

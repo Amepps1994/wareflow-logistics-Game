@@ -239,8 +239,13 @@ namespace WareFlow.Sim.Systems
             var s = ctx.s;
             var sh = s.shipments[t.shipmentId];
             // a conveyor door stops unloading only when the line has backed up to it: every sort lane is full
+            // (or the rest of the load is goods whose cold room or hazard cage has no position for them: ConveyorSystem.NextOff)
             if (t.direction == TruckDirection.inbound && t.assignedDock != null && s.docks[t.assignedDock]?.conveyor == DockConveyor.fitted)
+            {
+                string room = ConveyorSystem.HeldFor(ctx, t);
+                if (room != null) return ($"{room} is full: the rest of the load stays on the truck until there is room", DelayCause.storage);
                 return ("The conveyor has backed up to the door: every sort lane is full", DelayCause.sorting);
+            }
             var tasks = scan.pendingByTruck.TryGetValue(t.id, out var list) ? list : new List<Task>();
             var blocked = tasks.FindFirst(k => !string.IsNullOrEmpty(k.blockedReason));
             if (blocked != null) return (blocked.blockedReason, !string.IsNullOrEmpty(blocked.heldBy) ? DelayCause.lanes : CauseOfBlock(blocked.blockedReason));

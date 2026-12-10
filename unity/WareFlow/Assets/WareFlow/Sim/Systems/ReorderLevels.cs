@@ -11,8 +11,9 @@ namespace WareFlow.Sim.Systems
     /// client's supplier in REORDER_LEVEL.etaMinutes for REORDER_LEVEL.fee, bringing it REORDER_LEVEL.over pallets over its
     /// level (within the client's usual load), at most REORDER_LEVEL.perDay a day, arriving in the day (REORDER_LEVEL.nightFrom
     /// to nightTo is moved to nightTo). It books nothing during the guided shift, while the yard is backed up
-    /// (REORDER_LEVEL.holdQueue trucks waiting for a door), for a product that needs a cold room the site lacks, or when the
-    /// fee would pass the credit line (the player is told once). The game's random
+    /// (REORDER_LEVEL.holdQueue trucks waiting for a door), for a product that needs a cold room the site lacks, for one
+    /// whose cold room or hazard cage has no position for more (and no more than it has: ScheduleSystem.ScheduleInbound),
+    /// or when the fee would pass the credit line (the player is told once). The game's random
     /// stream is left as it was by the booking. A site with no levels does nothing here.
     /// </summary>
     public static class ReorderLevels
@@ -60,7 +61,8 @@ namespace WareFlow.Sim.Systems
             if (pr.storage == StorageType.cold && !Sites.EffectiveFixtures(s).coldRoom) return "needs a cold room";
             if (!s.activeSkus.Contains(sku)) return "no client here keeps it";
             if (Blockers.CreditBlocker(s, REORDER_LEVEL.fee) != null) return "past the credit line";
-            return null;
+            // its room has no position for more (what is on its way there counted): a delivery would only stand in the chutes
+            return ScheduleSystem.ZoneFull(s, sku);
         }
 
         /// <summary>Set a product's level (one of REORDER_LEVEL.levels; 0 takes it off). Returns why not, or null.</summary>
@@ -126,6 +128,10 @@ namespace WareFlow.Sim.Systems
             var s = ctx.s;
             var booking = ScheduleSystem.BookingForSku(s, sku);
             int pallets = Math.Max(booking.pallets[0], Math.Min(booking.pallets[1], level + REORDER_LEVEL.over - free));
+            // goods kept in the cold room or the hazard cage: no more than it has room for (Refusal books none when it has
+            // none). Before (2.9.0) a level brought a whole load whatever the room held, and at the parcel hub the drums
+            // the four-position hazard cage could not take stood in the chutes until nothing else came off the belt (Audit 10)
+            pallets = (int)Math.Min(pallets, Math.Max(1, Math.Floor(ScheduleSystem.ZoneRoom(s, sku))));
             int saved = s.rng;
             string id = ScheduleSystem.ScheduleInbound(ctx, new InboundOpts { booking = booking, sku = sku, pallets = pallets, etaMinutes = EtaMinutes(s) });
             s.rng = saved;
