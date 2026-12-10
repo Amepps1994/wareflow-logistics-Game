@@ -162,11 +162,6 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>
-        /// Cross-docking, as a parcel hub does it: a sorted cage or pallet that an open outbound order is short of is
-        /// allocated to that order (the one that must leave soonest) and picked straight from the sort lane to its staging
-        /// lane, never into the racks. False when no order wants it.
-        /// </summary>
-        /// <summary>
         /// A cage at the hub's chute bank taken off the outbound order it was booked to (InventorySystem.Run: no holding row
         /// position can take it). It counts as stock again, as it did before it was booked, and the order is short of it.
         /// </summary>
@@ -179,6 +174,11 @@ namespace WareFlow.Sim.Systems
             p.shipmentId = null;
         }
 
+        /// <summary>
+        /// Cross-docking, as a parcel hub does it: a sorted cage or pallet that an open outbound order is short of is
+        /// allocated to that order (the one that must leave soonest) and picked straight from the sort lane to its staging
+        /// lane, never into the racks. False when no order wants it.
+        /// </summary>
         public static bool CrossDock(SimContext ctx, Pallet p, string slotId, bool pick = true)
         {
             var s = ctx.s;
