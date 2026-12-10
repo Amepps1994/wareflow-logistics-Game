@@ -1106,7 +1106,7 @@ namespace WareFlow.Sim.Systems
             bool Room(string sku)
             {
                 rowFor ??= new Dictionary<string, bool>();
-                if (!rowFor.TryGetValue(sku, out var has)) rowFor[sku] = has = HasRowSlot(ctx, sku);
+                if (!rowFor.TryGetValue(sku, out var has)) rowFor[sku] = has = !SpecialRoom(sku) || HasRowSlot(ctx, sku);
                 return has;
             }
             SortJob best = null;
@@ -1187,7 +1187,7 @@ namespace WareFlow.Sim.Systems
                 return;
             }
             // nowhere to push it yet (its cold room or hazard cage full): it stays scanned at the bank, out of the train
-            if (!HasRowSlot(ctx, p.sku)) return;
+            if (SpecialRoom(p.sku) && !HasRowSlot(ctx, p.sku)) return;
             (m.gathered ??= new List<string>()).Add(p.id);
             if (m.gathered.Count >= STAFF.cageTrain) PushGathered(ctx, m);
         }
@@ -1309,8 +1309,18 @@ namespace WareFlow.Sim.Systems
             return best;
         }
 
+        /// <summary>
+        /// Goods only the cold room or the hazard cage takes. A sorter leaves such a cage at the bank while its room is full; with
+        /// the general rows full every cage waits alike, and a sorter goes on taking them as before 2.10.
+        /// </summary>
+        static bool SpecialRoom(string sku)
+        {
+            var storage = Products.Product(sku).storage;
+            return storage == StorageType.cold || storage == StorageType.hazard;
+        }
+
         /// <summary>Has a holding row position (of the cold room or the hazard cage, for goods kept there) room for this product now?</summary>
-        static bool HasRowSlot(SimContext ctx, string sku)
+        internal static bool HasRowSlot(SimContext ctx, string sku)
         {
             var s = ctx.s;
             var L = ctx.L;
