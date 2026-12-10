@@ -129,6 +129,10 @@ namespace WareFlow.Sim.Commands
             var task = !string.IsNullOrEmpty(f.taskId) ? s.tasks[f.taskId] : null;
             string pid = f.carried ?? task?.palletId;
             if (task == null || string.IsNullOrEmpty(pid)) return Fail($"{f.id} has no pallet. Right-click a pallet to pick one up first.");
+            // past its pick with empty forks: the pallet is already down (on the truck or in its slot), only the backing out is left
+            // (audit 2.10: the order was taken, the slot held, and nothing came)
+            if (string.IsNullOrEmpty(f.carried) && f.steps.FindIndexOf(x => x is StepPick) is int picked && picked >= 0 && f.stepIndex > picked)
+                return Fail($"{f.id} has already put its pallet down.");
             var p = s.pallets[pid];
             if (def.kind == SlotKind.rack && !Helpers.SlotAccepts(def, p.sku)) return Fail($"{Products.Product(p.sku).name} can't be stored there ({Products.Product(p.sku).storage} goods).");
             if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;

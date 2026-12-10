@@ -727,9 +727,10 @@ namespace WareFlow.Sim.Systems
                 // Held by a vehicle a hand's breadth short of the end of its path: it has all but arrived, so it is not
                 // named as anyone's blocker, but after the same wait it creeps the last bit through. Without this a truck
                 // that pulled up 17 cm short of its dock never started to reverse, and the trucks round it, each waiting
-                // on the next, held the yard all night (audit 2.10: spot-market, grow8 player, seed 2, day 4 19:10).
+                // on the next, held the yard all night (audit 2.10: spot-market, grow8 player, seed 2, day 4 19:10). The
+                // yard tractor is named, though: it backs off a truck it holds up (YardSystem.Run), as on the rest of a path.
                 t.blockedFor += dt;
-                t.blockedBy = null;
+                t.blockedBy = hit.truck == null ? hit.id : null;
                 if (t.blockedFor > TRUCK.ghostAfter)
                 {
                     t.ghostUntil = s.time + 4;

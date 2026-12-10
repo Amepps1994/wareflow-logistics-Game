@@ -185,6 +185,9 @@ namespace WareFlow.Sim.Tests.Ported
             var h = Create();
             BuyTractor(h);
             Quiet(h.s);
+            // (no truck docks meanwhile: since 2.10 the outbound truck in staging docks at Dock 3, where its order is staged,
+            // and YT-1 sent there helps it, which ends the player's order as a job does)
+            h.cmd.SetAutopilot(false);
             Assert.True(h.cmd.SendTractor("D3").ok);
             var y = h.s.yard.tractor;
             Assert.True(h.Run(90, () => !string.IsNullOrEmpty(y.at) && Gaps("D3").Contains(y.at)), $"it reached Dock 3 (at {y.at})");

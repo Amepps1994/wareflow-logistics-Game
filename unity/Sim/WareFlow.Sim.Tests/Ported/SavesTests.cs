@@ -235,7 +235,14 @@ namespace WareFlow.Sim.Tests.Ported
             var net = new Network(all, res.selectedSite);
             var cmd = new GameCommands(net.Active);
             var ns = net.Active.state;
-            var fl = ns.forklifts.Values.FindFirst(x => !string.IsNullOrEmpty(x.taskId) && !string.IsNullOrEmpty(ns.tasks[x.taskId]?.palletId));
+            // (one carrying it: a forklift backing away from a pallet it has just put down is refused, as in the game)
+            Forklift Carrier() => ns.forklifts.Values.FindFirst(x => !string.IsNullOrEmpty(x.carried) && !string.IsNullOrEmpty(x.taskId) && ns.tasks[x.taskId]?.palletId == x.carried);
+            var fl = Carrier();
+            for (int i = 0; fl == null && i < JsMath.Round(120 / TICK); i++)
+            {
+                net.Active.Tick();
+                fl = Carrier();
+            }
             Assert.True(fl != null, "a forklift with a pallet on its hands");
             string pid = ns.tasks[fl.taskId].palletId;
             var r = cmd.ForkliftStoreAt(fl.id, slotId);

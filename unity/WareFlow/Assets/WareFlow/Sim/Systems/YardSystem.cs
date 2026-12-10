@@ -298,7 +298,8 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// Gap acceptance: would the next few metres take YT-1 into the area a moving truck is about to sweep? It only
-        /// refuses to enter: if it is already inside a truck's area it keeps going, to get out of the way.
+        /// refuses to enter: if it is already inside a truck's area it keeps going, to get out of the way, and a truck that
+        /// has stopped for YT-1 is not waited for.
         /// </summary>
         static bool MustYield(YardTractor y, List<Truck> trucks, List<BodyAhead> bodies)
         {
@@ -308,6 +309,10 @@ namespace WareFlow.Sim.Systems
             var body = TractorBox(y);
             foreach (var t in trucks)
             {
+                // a truck standing still because YT-1 is in its way: its area is not about to be swept, and YT-1 holding back
+                // for it would hold them both until the truck passed through (audit 2.10: a truck for Dock 2 met YT-1 backing
+                // out of a gap; each waited for the other)
+                if (t.blockedBy == TRACTOR.id && t.speed < 0.05) continue;
                 var claim = TruckClaim(t);
                 if (claim == null) continue;
                 bool inside = false;
@@ -574,8 +579,9 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>
-        /// Where to wait for the next truck: beside the dock most likely to take it (the one it is booked for, else the
-        /// lowest-numbered free dock, else the dock closest to finishing), on the side away from its approach.
+        /// Where to wait for the next truck: beside the dock most likely to take it (the one it is booked for, else for an
+        /// outbound truck the free door its order is staged at, else the lowest-numbered free dock, else the dock closest to
+        /// finishing), on the side away from its approach.
         /// </summary>
         static (string dockId, string gap)? WaitingGap(SimContext ctx)
         {
@@ -594,6 +600,13 @@ namespace WareFlow.Sim.Systems
             var next = resting.At(0);
             bool Fits(Dock d) => next == null || d.mode == DockMode.any || (d.mode == DockMode.inbound ? next.direction == TruckDirection.inbound : next.direction == TruckDirection.outbound);
             Dock dock = next?.assignedDock != null ? s.docks[next.assignedDock] : null;
+            // an outbound truck takes the door its order is staged at when that one is free (DockSystem.YardAutopilot, 2.10)
+            if (dock == null && next != null && next.direction == TruckDirection.outbound && !string.IsNullOrEmpty(next.shipmentId))
+            {
+                var sh = s.shipments[next.shipmentId];
+                var staged = sh != null && !string.IsNullOrEmpty(sh.plannedDock) ? s.docks[sh.plannedDock] : null;
+                if (staged != null && docks.Contains(staged) && staged.truckId == null && staged.status == DockStatus.available && Fits(staged)) dock = staged;
+            }
             dock ??= docks.FindFirst(d => d.truckId == null && d.status == DockStatus.available && Fits(d));
             if (dock == null)
             {
