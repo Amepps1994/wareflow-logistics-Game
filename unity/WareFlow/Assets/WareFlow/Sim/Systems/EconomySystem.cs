@@ -378,8 +378,8 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// More time each of the shift's own trucks gets once the autopilot is to dock it (HoldForThePlayer, OwnTrucksFree): it
-        /// gives it the first free door between the clients' trucks, not the door its order is staged at, while the forklifts
-        /// work theirs. Over 16 seeds the classic building's express order took up to 41 game minutes from its door to the
+        /// gives it a free door between the clients' trucks (the door its order is staged at only when that one is free), while
+        /// the forklifts work theirs. Over 16 seeds the classic building's express order took up to 41 game minutes from its door to the
         /// gate that way, and its delivery up to 33 to unload.
         /// </summary>
         const double TUTORIAL_AUTOPILOT_SLACK = 15 * SIM_SECONDS_PER_GAME_MINUTE;
