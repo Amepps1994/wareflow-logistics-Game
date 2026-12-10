@@ -1047,3 +1047,71 @@ Not run: a frame-rate bench (no rendering changed); a person playing a hub caree
 Revert the commit. A save made with a delivery at the truck stop loads in 2.8.0 with that delivery due at once (its note
 is replaced when it comes onto the map); nothing else new is kept in a save. Revert the recordings and the peaks baseline
 with the code.
+
+## 22. Audit 2.10: engineering, gameplay, graphics and performance (2026-12-09/10)
+
+On branch `claude/project-thread-l3xnce` in `.worktrees\audit-2.10`, off main `0daa96a` (2.9.0). Andrew asked for a
+full audit with measured baselines, independent lanes, isolated branches and a release candidate for review, not
+published. The report, the pictures and the prioritised roadmap are in
+[briefs/audit-2.10/README.md](../../briefs/audit-2.10/README.md).
+
+### 22.1 How the work was done
+
+1. **Baselines on 2.9.0:**
+   - 360 challenge play-outs (15 challenges x 6 seeds x 4 scripted players) with `tools\chaldbg`, counting belt jams,
+     gate jams, game overs and stars;
+   - careers of 10-100 game days for the economy;
+   - the player bench on the RTX and the Intel GPU, with two new switches: `-wareflowBenchSave` measures a saved busy
+     site and `-wareflowBenchSections` times the main thread's parts;
+   - before pictures by HudShot.
+2. **Four read-and-measure lanes,** each a subagent with its own scratch copy: economy, operations, production
+   readiness, and gridlock. The gridlock lane built its fixes on its own branch (`audit210-gridlock`), and so did the
+   economy's card prices (`audit210-econ`).
+3. **Integration on the audit branch, one reviewed change at a time:**
+   - the performance and readiness fixes;
+   - the card prices with the recordings they move;
+   - the gridlock lane as a merge;
+   - then the full suite, acceptance, the peaks suite (baseline re-recorded), the soak gate, the after-scan, a built
+     player with smoke and save check, after pictures, and the interleaved bench.
+4. **The picture check of the built release candidate** found that Ultra without MSAA draws a broken world. It was
+   traced with test players to depth priming with the screen-space reflections, fixed, and checked again in a
+   player.
+
+### 22.2 What changed
+
+See the brief's section 3 for the full table with evidence. In short:
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Depth priming off while the screen-space reflections can run. Ultra with DLSS, or Ultra forced to SMAA, drew a pale ground with outlines in the 2.9.0 player | `Game/GraphicsQuality.PrimeDepth` | VERIFIED (built players, RTX and Intel) |
+| Ultra on integrated graphics: SMAA instead of 4x MSAA | `Game/GraphicsQuality.ForThisGpu` | VERIFIED: Intel Ultra +9.5 to +10.4 % (quiet bench, interleaved; 46.5 → 50.9 fps at 15:00). The earlier 44 → 83 was measured on the broken frame and is withdrawn |
+| The special-room chute stall and the full-rows door hold at the parcel hub | `ConveyorSystem`, `StaffSystem`, `InventorySystem`, `ScheduleSystem`, `ReorderLevels`, `OperationsCommands`, `DockSystem`; `Audit10/SpecialRoomTests`, `StrandedCageTests` | VERIFIED |
+| Card prices about 40 % of what they were, growing to 1.5x at most | `Config/Balance.cs`, `EventSystem.Scaled` | VERIFIED |
+| A newer version's save is newer, not damaged; load errors logged | `Sim/Core/Json.cs`, `SaveSystem`, `Game/SlotStore.cs`; `Audit10/NewerSaveTests` | VERIFIED |
+| A tick that throws pauses the career and keeps the last save | `GameRunner`, `HudSaveNotice`, `ProblemReporter` | VERIFIED (built player, `-wareflowFaultTest`) |
+| Reorder levels and the overflow store in ordinal order | `ReorderLevels`, `OverflowStore`; `Audit10/ReloadOrderTests` | VERIFIED |
+| Settings written 0.5 s after the last change and on quit | `GameSettings` | VERIFIED |
+| Stored pallets placed only when they change; townsfolk from 36 fixed outfits | `WorldPallets`, `WorldTownsfolk` | VERIFIED (bench sections) |
+| A truck held within 0.3 m of the end of its path by another vehicle is counted as waiting and creeps through after the deadlock breaker's 9 s (it never reached its dock, and the yard round it froze: Spot market, round 8 player, seed 2) | `Systems/TruckSystem.Drive`; `Audit10/YardFreezeTests` with `Fixtures/saves/v2.10.0-yard-freeze.json.gz` (fails on 2.9.0's simulation) | VERIFIED |
+| A braking lorry keeps its one traffic mesh (the brake bit left out of a lorry's key); traffic meshes drop their CPU copy | `Game/TrafficModels.Get` | CODE-READ (smoke and save check pass) |
+| Recordings: sim-cs (6 cases), views-cs (5), serviceAdvice-cs (7), saves-cs (3), harness-cs (1) re-recorded for the card prices; the peaks baseline's six "grown" runs; the guided career's service advice compared with the original without the two readings the call-out price moves | `Fixtures`, `tests/fixtures/peaks/baseline-hub.json`, `Fixture.SameBeforeHandover` | VERIFIED |
+| Version 2.10.0 | `GameVersion.cs`, `ProjectSettings.asset` | VERIFIED |
+
+### 22.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite | 1484 passed, 1 failed, 25 skipped; the failure (the guided career's service advice against the original) adjusted, its checks then 22 passed. With the yard fix: 1485 passed, 0 failed, 25 skipped; Audit10 10 passed | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks` | gates pass; 30 of 36 runs identical, the six "grown" runs moved by the card prices (median reputation 89.7 → 89.9, net $83,131 → $82,965); re-recorded. The yard fix moves none of the 36 | VERIFIED |
+| `wareflow-sim soak 30 --gate` | passed | VERIFIED |
+| Challenge play-outs (360) | final RC against 2.9.0: game overs 2 → 0, belt jams 21 → 14, gate jams 0 → 0, reputation below 20 in 9 → 6 runs, stars 1.72 → 2.07; Audit day reputation 66.9 → 50.6 with stars level (the card prices; CHAL-AUDIT). The scan before the yard fix found the gate jam it removes; the fix changed 4 of 360 runs | VERIFIED |
+| Built player 2.10.0 (c7879fe) | smoke 0 errors, save check 5 of 5; Ultra + DLSS whole on the RTX | VERIFIED |
+| Bench, 2.9.0 against the RC | quiet PC, interleaved A B B A, 28 runs: Intel Low/Balanced/High within ±0.7 %, Ultra +9.5 to +10.4 %; RTX every preset +0.8 to +2.8 % | VERIFIED |
+
+Not run: a person playing; AMD GPUs; High with a temporal upscaler in rain (no picture: the smoke run has no rain).
+
+### 22.4 Rollback
+
+Revert the branch. No save field was added, so a save made by 2.10.0 opens in 2.9.0. Revert the recordings and the peaks
+baseline with the card prices.

@@ -247,6 +247,31 @@ pictures in [briefs/gameplay-8/README.md](../../briefs/gameplay-8/README.md); ev
 | SUBSTITUTE | Offer a short order's customer a similar product in stock | dropped: too few similar products in the catalogue |
 | R8-PLAY | A person plays spot work, the store and the two challenges and says whether the pay, the fees and the stars feel fair | open, needs a person |
 
+## 3l. Audit 2.10: engineering, gameplay, graphics and performance (2026-12-09/10)
+
+On branch `claude/project-thread-l3xnce` in `.worktrees\audit-2.10`, off main 0daa96a (2.9.0). The audit measured
+baselines first: challenge play-outs, careers, the player bench with a busy saved site, and pictures. It then built the
+fixes the evidence supported, and prepared a 2.10.0 release candidate for review, not published. The report, pictures
+and the prioritised roadmap are in [briefs/audit-2.10/README.md](../../briefs/audit-2.10/README.md); the evidence is in
+the [implementation log](implementation-log.md), section 22.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| ULTRA-PRIME | Ultra with DLSS (any Ultra without MSAA) drew a broken world in the player: URP's depth priming with its screen-space reflections. Priming is off while the reflections can run | done (found by the RC's picture check; in 2.9.0 too) |
+| INTEL-ULTRA | Ultra on integrated graphics: SMAA instead of 4x MSAA | done: +9.5 to +10.4 % on the Intel GPU (quiet bench, interleaved) |
+| HUB-SPECIAL | The parcel hub's special-room chute stall (2.9.0's follow-up) and the full-rows door hold | done |
+| CARD-PRICE | The paid answers on incident cards about 40 % of their price; prices grow to 1.5x at most | done |
+| SAVE-NEWER | A newer version's save is kept as newer, not called damaged; why a save will not load is logged | done (SAVE-FWD on the roadmap does the rest) |
+| SIM-FAULT | A tick that throws pauses the career and keeps the last save; the HUD says so | done |
+| RELOAD-ORDER | Reorder levels and the overflow store in ordinal order, so a reloaded career plays on as it would have | done |
+| SETTINGS-WRITE | settings.json written once a drag ends | done |
+| PALLET-DRAW | Stored pallets placed only when they change | done |
+| TOWNSFOLK-MESH | 36 fixed outfits, meshes built once | done |
+| YARD-FREEZE | A truck held within 0.3 m of the end of its path was never counted as blocked, so it never reached its dock and the trucks round it froze; it now creeps through after the deadlock breaker's 9 s | done (found by the RC's after-scan; in 2.9.0 too) |
+| TRAFFIC-LORRY | A braking lorry no longer builds a second, identical mesh; traffic meshes drop their CPU copy | done (TRAFFIC-MESH on the roadmap does the rest) |
+| BENCH-SAVE, BENCH-SECTIONS | `-wareflowBenchSave`, `-wareflowBenchSections` | done |
+| Roadmap | SAVE-FWD, STAGED-DOOR (Andrew), OVERFLOW-SPOT, OVERFLOW-REORDER, OVERFLOW-TRIP, ECON-RUNAWAY / ECON-XP / ECON-L9 (Andrew), ECON-REAL, REP-SCALE, CHAL-AUDIT (Andrew), CHAL-SPOT, CHAL-PAY, TRAFFIC-MESH, HUD-REDRAW (HUD-COST), CHARGE-BREAK, CHARGER-BUMP, CHECKERS, HUB-SORTERS, HUB-DOOR-HOLD, UNITY-LTS, TOOLS-UAC | open, ranked in the brief's section 6 |
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |
@@ -272,7 +297,7 @@ pictures in [briefs/gameplay-8/README.md](../../briefs/gameplay-8/README.md); ev
 | KEYS-TRY | Try the positional keys and [ ] on AZERTY, QWERTZ and Dvorak (a Windows input language switch) | P2 | XS | needs a person | player-facing correctness | H |
 | HC-LIVE | High contrast switches live instead of at the next start (a safe whole-HUD rebuild) | P3 | M | — | player-facing correctness | M |
 | LEFT-COLUMN | **Done in the play-through pass (section 3a).** Give the HUD's left column (decisions, milestone, tutorial, report, notices) a maximum height and a scroll, which 150 % makes likelier to overflow | P2 | S | — | player-facing correctness | M |
-| INTEL-ULTRA | Ultra on the Intel GPU is 5 % (day) to 13 % (night) slower than 2.1.0: try two cascades or half-resolution SSAO on Ultra when the GPU is integrated | P2 | XS | — | scalability | BENCH-PC |
+| INTEL-ULTRA | Ultra on the Intel GPU is 5 % (day) to 13 % (night) slower than 2.1.0: try two cascades or half-resolution SSAO on Ultra when the GPU is integrated | P2 | XS | — | scalability | BENCH-PC (2.10 audit: SMAA for its 4x MSAA gave +10 %, section 3l; the cascades and SSAO not tried) |
 | TUT-ADVICE | **Done in the play-through pass (section 3a).** Day 1's advice for the wait for a door names the guided shift's own trucks, for handed-over and slow readers alike, instead of Operations software | P3 | XS | — | player-facing correctness | P5 |
 | TUT-DOOR | Keep the staging door free for the shift's express truck while the shift keeps it (a returning player can queue 33-58 game minutes behind a client's truck; the order stays on time) | P3 | S | SIM | gameplay depth | P5 |
 | HUB-BAL | The known hub balance issues from 1.x: evening jam at the loading doors, the Regional 10 collapse, reputation swings | P2 | L | SIM | gameplay depth | — (D-PARITY b decided) |
