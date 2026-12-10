@@ -198,6 +198,7 @@ namespace WareFlow.Sim.UiModel
             var skus = new List<string>();
             foreach (var sku in s.activeSkus) if (OverflowStore.Storable(sku)) skus.Add(sku);
             if (s.overflow != null) foreach (var sku in s.overflow.held.Keys) if (!skus.Contains(sku)) skus.Add(sku);
+            int most = OverflowStore.TripMax(s);
             foreach (var sku in skus)
             {
                 int free = OverflowStore.FreeInRacks(s, L, sku);
@@ -205,31 +206,38 @@ namespace WareFlow.Sim.UiModel
                 int onWay = OverflowStore.OnTheWay(s, sku);
                 int back = OverflowStore.ComingBack(s, sku);
                 int need = shortOf.TryGetValue(sku, out var n) ? n : 0;
+                int keep = s.activeSkus.Contains(sku) ? OverflowStore.Keep(s, sku) : 0;
                 var parts = new List<string> { $"{Js.S(free)} free in the racks" };
+                if (keep > 0) parts.Add($"{Js.S(keep)} kept for the orders");
                 if (held > 0) parts.Add($"{Js.S(held)} in the store");
                 if (onWay > 0) parts.Add($"{Js.S(onWay)} on the way there");
                 if (back > 0) parts.Add($"{Js.S(back)} coming back");
                 if (need > 0) parts.Add($"orders short of {Js.S(need)}");
+                // a call-back is a truckload at most, and what the racks have room for (audit 2.10)
+                int load = Math.Min(held, most);
+                int fits = Math.Min(load, OverflowStore.RoomFor(s, L, sku));
+                int recall = fits > 0 ? fits : load;
                 var row = new OverflowRow
                 {
                     sku = sku,
                     name = Products.Product(sku).name,
                     text = string.Join(" · ", parts),
                     tone = need > 0 && held > 0 ? Tone.warn : held > 0 || onWay > 0 ? Tone.info : Tone.neutral,
-                    recall = held,
-                    recallRefusal = held > 0 ? OverflowStore.RecallRefusal(s, sku, held) : "Nothing in the store.",
+                    recall = recall,
+                    recallRefusal = held > 0 ? OverflowStore.RecallRefusal(s, L, sku, recall) : "Nothing in the store.",
                 };
                 foreach (int size in OVERFLOW.sizes)
                 {
-                    int k = Math.Min(size, free);
+                    int k = Math.Min(Math.Min(size, free), most);
                     if (k <= 0 || row.sends.Contains(k)) continue;
                     row.sends.Add(k);
                     row.sendRefusals.Add(OverflowStore.SendRefusal(s, L, sku, k));
                 }
                 if (row.sends.Count == 0)
                 {
-                    row.sends.Add(OVERFLOW.sizes[0]);
-                    row.sendRefusals.Add(free == 0 ? "None free in the racks." : OverflowStore.SendRefusal(s, L, sku, OVERFLOW.sizes[0]));
+                    int k = Math.Min(OVERFLOW.sizes[0], most);
+                    row.sends.Add(k);
+                    row.sendRefusals.Add(free == 0 ? "None free in the racks." : OverflowStore.SendRefusal(s, L, sku, k));
                 }
                 v.rows.Add(row);
             }
@@ -241,7 +249,7 @@ namespace WareFlow.Sim.UiModel
             int there = OverflowStore.HeldTotal(s);
             v.aside = there > 0 ? $"{Js.S(there)} of {Js.S(OVERFLOW.capacity)} pallets there" : "empty";
             double today = s.overflow != null && s.overflow.day == s.day ? s.overflow.feesToday : 0;
-            v.hint = $"{OVERFLOW.store}, {Js.S(OVERFLOW.transitMinutes)} min up the road, keeps up to {Js.S(OVERFLOW.capacity)} pallets for the site. A trip either way {Format.FmtMoney(OVERFLOW.tripFee)} and {Format.FmtMoney(OVERFLOW.perPallet)} a pallet; rent {Format.FmtMoney(OVERFLOW.perPalletNight)} a pallet a night. A call-back takes about {Format.FmtDuration(OVERFLOW.recallMinutes)} to arrive." +
+            v.hint = $"{OVERFLOW.store}, {Js.S(OVERFLOW.transitMinutes)} min up the road, keeps up to {Js.S(OVERFLOW.capacity)} pallets for the site. A trip either way {Format.FmtMoney(OVERFLOW.tripFee)} and {Format.FmtMoney(OVERFLOW.perPallet)} a pallet; rent {Format.FmtMoney(OVERFLOW.perPalletNight)} a pallet a night. A call-back takes about {Format.FmtDuration(OVERFLOW.recallMinutes)} to arrive. Send only what the orders will not want for a while: each product keeps {Js.S(Config.Contracts.COVER_HOURS)} hours of its clients' orders (and its reorder level) in the racks, and a trip either way is a truckload at most ({Format.Plural(most, "pallet")})." +
                 (today > 0 ? $" Today: {Format.FmtMoney(today)}." : "") + (s.overflow?.fees > 0 ? $" In all: {Format.FmtMoney(s.overflow.fees)}." : "");
             return v;
         }
