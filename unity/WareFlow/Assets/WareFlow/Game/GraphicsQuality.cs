@@ -129,9 +129,11 @@ namespace WareFlow.Game
         /// The preset as this GPU draws it: as it is, but High and Ultra on integrated graphics smooth their edges in post-processing
         /// instead of multisampling (<see cref="INTEGRATED_HIGH_AA"/>), so the renderer primes the depth (Preset.msaa): on the
         /// Intel GPU that made High about 28 % faster than 2.3.0 at the bench's 15:00 and 40 % at 22:00 in rain (runs
-        /// interleaved with 2.3.0's, 10 November 2026). Ultra followed in the 2.10 audit (backlog INTEL-ULTRA): its 4× MSAA
-        /// kept the Intel GPU from priming the depth, and Ultra ran at 44 fps at the bench's 15:00 where SMAA gives 83 (A/B on
-        /// the 2.9.0 player, 9 December 2026); everything else Ultra draws stays. A `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the
+        /// interleaved with 2.3.0's, 10 November 2026). Ultra followed in the 2.10 audit (backlog INTEL-ULTRA): with SMAA for its
+        /// 4× MSAA, Ultra on the Intel GPU runs about 10 % faster (46.5 → 50.9 fps at the bench's 15:00, 41.2 → 45.5 at 22:00 in
+        /// rain, 39.3 → 43.3 on the busy site: 2.9.0 against the 2.10 RC, interleaved A B B A, 10 December 2026; an earlier
+        /// 44 → 83 was measured on a frame that drew almost nothing, see PrimeDepth); everything else Ultra draws stays. A
+        /// `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the
         /// command line sets the anti-aliasing for any preset, for pictures and the bench.
         /// </summary>
         public static Preset ForThisGpu(Preset p)
