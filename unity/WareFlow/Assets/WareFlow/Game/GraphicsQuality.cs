@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -327,7 +328,10 @@ namespace WareFlow.Game
             {
                 var data = cam.GetUniversalAdditionalCameraData();
                 // -1 (the asset's default renderer, High's) when the preset's is not in the list
-                data.SetRenderer(RendererIndex(GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset, p.renderer));
+                var asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                int index = RendererIndex(asset, p.renderer);
+                data.SetRenderer(index);
+                PrimeDepth(asset, index, Reflections > 0);
                 // always on: FSR, the anti-aliasing of Balanced and Low (SMAA, FXAA), dithering and the night's bloom all
                 // live in URP's post passes (Low pays for FXAA's)
                 data.renderPostProcessing = true;
@@ -360,6 +364,31 @@ namespace WareFlow.Game
                 if (l.type == LightType.Directional) return l;
             return null;
         }
+
+        /// <summary>
+        /// Depth priming on the preset's renderer as its asset sets it (Auto: it primes whenever it draws without MSAA),
+        /// but never while its screen-space reflections may run. With both, the player drew almost nothing of the world:
+        /// a pale ground with a few outlines, where the opaque pass's depth test found the primed depth wrong (audit 2.10,
+        /// 10 December 2026: Ultra with DLSS on the 2.9.0 player, the same with the RTX card and the Intel GPU on Ultra
+        /// without MSAA; without the reflections, or without the priming, the world was whole). Priming runs only without
+        /// MSAA, so a preset that multisamples loses nothing; Ultra with a temporal upscaler, High with one in the wet on a
+        /// dedicated card, and Ultra on integrated graphics shade the opaque pass without it. It is set on the renderer
+        /// data, which URP makes each renderer from again (a mode set on a renderer was lost when the pipeline made its
+        /// renderers anew), and only in a player: in the editor the data are the project's assets, and its pictures drew
+        /// the world whole with both. Each data's own mode is kept, to put back when the reflections cannot run.
+        /// </summary>
+        static void PrimeDepth(UniversalRenderPipelineAsset asset, int index, bool reflections)
+        {
+            if (Application.isEditor || asset == null || index < 0 || index >= asset.rendererDataList.Length) return;
+            if (!(asset.rendererDataList[index] is UniversalRendererData d)) return;
+            if (!primingAsSet.TryGetValue(d, out var asSet)) primingAsSet[d] = asSet = d.depthPrimingMode;
+            var want = reflections ? DepthPrimingMode.Disabled : asSet;
+            // (the setter marks the data changed, and URP makes the renderer again from it before the next frame)
+            if (d.depthPrimingMode != want) d.depthPrimingMode = want;
+        }
+
+        /// <summary>Each renderer data's depth priming as its asset set it, before PrimeDepth changed it.</summary>
+        static readonly Dictionary<UniversalRendererData, DepthPrimingMode> primingAsSet = new Dictionary<UniversalRendererData, DepthPrimingMode>();
 
         /// <summary>Where the renderer of this name stands in the asset's list, or -1 (the asset's default).</summary>
         public static int RendererIndex(UniversalRenderPipelineAsset asset, string name)
