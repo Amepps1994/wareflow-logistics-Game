@@ -13,7 +13,8 @@ namespace WareFlow.Game
     public sealed partial class Hud
     {
         VisualElement saveNotice;
-        Label saveNoticeText;
+        Label saveNoticeTitle, saveNoticeText;
+        VisualElement saveNoticeAgain;
         /// <summary>The failure the card shows (null while hidden) and the slot it names.</summary>
         string saveNoticeFor;
         int saveNoticeSlot;
@@ -44,13 +45,15 @@ namespace WareFlow.Game
             row.style.paddingRight = 10;
             var text = new VisualElement();
             text.style.paddingTop = 1;
-            text.Add(StyleOv.T("Saving failed", Theme.FsBody, Theme.Ink900, 700));
+            saveNoticeTitle = StyleOv.T("Saving failed", Theme.FsBody, Theme.Ink900, 700);
+            text.Add(saveNoticeTitle);
             saveNoticeText = StyleOv.T("", Theme.FsMeta, Theme.Ink500);
             saveNoticeText.style.marginTop = 2;
             text.Add(saveNoticeText);
             var again = OvLink("Try again", () => runner.Save(), $"Save now (the game also tries every {Js.S(SAVE.autosaveSeconds)} seconds)");
             again.style.marginBottom = -4;
             text.Add(again);
+            saveNoticeAgain = again;
             Ui.Kids(row, StyleOv.ToastIcon(NotificationSeverity.critical), Ui.Grow(text));
             saveNotice.Add(row);
             saveNotice.style.display = DisplayStyle.None;
@@ -91,12 +94,21 @@ namespace WareFlow.Game
         void UpdateSaveNotice()
         {
             if (saveNotice == null) return;
-            string error = runner.CanSave ? runner.SaveError : null;
+            // the simulation stopped on an error (GameRunner.SimFault) before a save that failed: the career is paused and
+            // kept from its slot, and no Try again
+            string fault = runner.SimFault;
+            string error = fault != null ? "fault:" + fault : runner.CanSave ? runner.SaveError : null;
             if (error == saveNoticeFor && runner.Slot == saveNoticeSlot) return;
             saveNoticeFor = error;
             saveNoticeSlot = runner.Slot;
             saveNotice.style.display = error != null ? DisplayStyle.Flex : DisplayStyle.None;
-            if (error != null) saveNoticeText.text = $"{SaveFailedText()} The game tries again every {Js.S(SAVE.autosaveSeconds)} seconds.";
+            saveNoticeTitle.text = fault != null ? "Paused to protect your save" : "Saving failed";
+            saveNoticeAgain.style.display = fault != null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (fault != null)
+                saveNoticeText.text = (runner.CanSave
+                    ? $"The game stopped on an error, so it is not saved from here and slot {runner.Slot} keeps its last save. Save a problem report (Settings, Advanced) with the saved game in it, then load the career again."
+                    : "The game stopped on an error. Save a problem report (Settings, Advanced), then load a career again.") + $" ({fault})";
+            else if (error != null) saveNoticeText.text = $"{SaveFailedText()} The game tries again every {Js.S(SAVE.autosaveSeconds)} seconds.";
         }
     }
 }

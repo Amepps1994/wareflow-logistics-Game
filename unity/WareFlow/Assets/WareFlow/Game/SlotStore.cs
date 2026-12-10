@@ -23,6 +23,8 @@ namespace WareFlow.Game
         public bool devToolsUsed;
         /// <summary>The file is there but could not be read.</summary>
         public bool unreadable;
+        /// <summary>Why it could not be loaded (SaveSystem.LastLoadError), for the log.</summary>
+        public string loadError;
         /// <summary>
         /// The file could not be read because a newer version of WareFlow wrote it (its version is past the one this game
         /// reads): it may well be sound, so the title screen says so and offers nothing that would take it out of the slot.
@@ -44,11 +46,17 @@ namespace WareFlow.Game
         /// <summary>The folder the slots are kept in.</summary>
         public readonly string Dir;
         readonly Action<string> warn;
+        /// <summary>
+        /// Told why a save that is there will not load (audit 2.10): no error of the system's, so not a warning, but the line
+        /// a problem report needs, which was never written before (the game's log, as information).
+        /// </summary>
+        readonly Action<string> note;
 
-        public SlotStore(string dir, Action<string> warn = null)
+        public SlotStore(string dir, Action<string> warn = null, Action<string> note = null)
         {
             Dir = dir;
             this.warn = warn;
+            this.note = note;
         }
 
         /// <summary>A slot's file in a folder.</summary>
@@ -72,8 +80,11 @@ namespace WareFlow.Game
             raw is JObject o && o["version"] is JValue v && (v.Type == JTokenType.Integer || v.Type == JTokenType.Float) && (double)v > SAVE.version;
 
         /// <summary>Why a save's text that will not load is refused, in the original's words: a newer version's, or not a save (or a damaged one).</summary>
-        static string RefusedBecause(string text)
+        static string RefusedBecause(string text, bool unknownValue)
         {
+            // (a value this game does not know, an enum member or a kind a newer WareFlow added without a new save version:
+            // SaveSystem.LastLoadUnknownValue; audit 2.10, before which such a save read as damaged)
+            if (unknownValue) return "That save is from a newer version of WareFlow. Update the game to load it.";
             JToken raw;
             try
             {
@@ -93,7 +104,11 @@ namespace WareFlow.Game
             try
             {
                 var loaded = SaveSystem.RestoreSave(File.ReadAllText(PathOf(slot)));
-                if (loaded == null) return null;
+                if (loaded == null)
+                {
+                    note?.Invoke($"WareFlow: slot {slot} could not be loaded: {SaveSystem.LastLoadError}.");
+                    return null;
+                }
                 var states = new List<GameState> { loaded.state };
                 states.AddRange(loaded.others);
                 settings = loaded.settings;
@@ -127,6 +142,8 @@ namespace WareFlow.Game
             var bakAt = File.GetLastWriteTimeUtc(path + ".bak");
             if (summaryCache.TryGetValue(slot, out var hit) && hit.at == at && hit.bakAt == bakAt) return hit.sum;
             var sum = SummaryOf(path, slot, out string ioError);
+            // why it cannot be loaded, in the log once each time the file changes (audit 2.10: never said before)
+            if (sum.unreadable && ioError == null) note?.Invoke($"WareFlow: slot {slot} cannot be loaded{(sum.newer ? " (a newer version's save)" : "")}: {sum.loadError ?? "the file could not be read"}.");
             string bakError = null;
             if (sum.unreadable && !sum.newer)
             {
@@ -156,7 +173,8 @@ namespace WareFlow.Game
                 if (loaded == null)
                 {
                     sum.unreadable = true;
-                    sum.newer = FromANewerVersion(raw);
+                    sum.newer = FromANewerVersion(raw) || SaveSystem.LastLoadUnknownValue;
+                    sum.loadError = SaveSystem.LastLoadError;
                 }
                 else
                 {
@@ -246,7 +264,11 @@ namespace WareFlow.Game
             {
                 loaded = null;
             }
-            if (loaded == null) return RefusedBecause(text);
+            if (loaded == null)
+            {
+                note?.Invoke($"WareFlow: {from} cannot be imported: {SaveSystem.LastLoadError}.");
+                return RefusedBecause(text, SaveSystem.LastLoadUnknownValue);
+            }
             // written whole or not at all, the career it replaces kept beside it as a .bak
             string path = PathOf(slot);
             string why = SafeFile.WriteAtomic(path, text, path + ".bak");

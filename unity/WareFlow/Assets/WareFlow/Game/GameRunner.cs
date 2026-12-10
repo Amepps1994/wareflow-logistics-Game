@@ -110,7 +110,7 @@ namespace WareFlow.Game
         SlotStore store;
 
         /// <summary>The save slots' files in SaveDir (reading, saving, importing, exporting and deleting them), what goes wrong logged as a warning.</summary>
-        SlotStore Store => store ??= new SlotStore(SaveDir, m => Debug.LogWarning(m));
+        SlotStore Store => store ??= new SlotStore(SaveDir, m => Debug.LogWarning(m), m => Debug.Log(m));
 
         void Awake()
         {
@@ -203,8 +203,9 @@ namespace WareFlow.Game
             Net.speed = speed;
             Commands = new GameCommands(() => Net.Active);
             sinceSave = 0;
-            // another career's saves have not failed yet
+            // another career's saves have not failed yet, nor its simulation
             SaveError = null;
+            SimFault = null;
             Show();
         }
 
@@ -480,6 +481,42 @@ namespace WareFlow.Game
         public bool CanSave => !noSave && Slot > 0 && !Practice;
 
         /// <summary>
+        /// The error the simulation stopped on (its type and words), or null while it runs. Audit 2.10: an exception inside a
+        /// tick used to repeat every frame with the clock stopped, and the half-finished state was then written over the slot
+        /// on Esc to the title screen, Load, quit and a problem report with the save (two such saves replaced the .bak too).
+        /// Now the career pauses, nothing is saved over the slot's last good save, and the HUD says so until another career
+        /// is put on screen (Use).
+        /// </summary>
+        public string SimFault { get; private set; }
+
+        /// <summary>-wareflowFaultTest: the simulation throws on its first tick, to see the guard in a player.</summary>
+        bool? faultTest;
+
+        /// <summary>The simulation's next step, with an exception in it caught once: the career paused and kept from the slot.</summary>
+        void AdvanceGuarded(double dt)
+        {
+            if (SimFault != null) return;
+            try
+            {
+                faultTest ??= BenchRun.Has("-wareflowFaultTest");
+                if (faultTest == true && Net.speed > 0 && !InTitle)
+                {
+                    faultTest = false;
+                    throw new InvalidOperationException("a fault asked for by -wareflowFaultTest");
+                }
+                Net.Advance(dt);
+            }
+            catch (Exception e)
+            {
+                SimFault = $"{e.GetType().Name}: {e.Message}";
+                speed = 0;
+                Net.speed = 0;
+                Debug.LogException(e);
+                Debug.LogError($"WareFlow: the simulation stopped on an error ({SimFault}); the career is paused and not saved from here{(Slot > 0 && !Practice ? $", so slot {Slot} keeps its last save" : "")}.");
+            }
+        }
+
+        /// <summary>
         /// Why the last save of the career on screen failed (the system's own words), or null while saving works: the HUD
         /// says so until a save works again.
         /// </summary>
@@ -489,6 +526,8 @@ namespace WareFlow.Game
         public bool Save()
         {
             if (!CanSave) return false;
+            // a state left half-way through a tick is never written over the career's last good save
+            if (SimFault != null) return false;
             string path = SlotPath(Slot);
             string why;
             try
@@ -530,14 +569,16 @@ namespace WareFlow.Game
             Net.speed = InTitle && Slot > 0 ? 0 : speed;
             // Settings → Rescue loan, for whichever career is on screen
             Net.rescueLoan = GameSettings.RescueLoan;
+            if (SimFault != null) Net.speed = 0;
             long t = BenchSections.Start();
-            Net.Advance(Time.unscaledDeltaTime);
+            AdvanceGuarded(Time.unscaledDeltaTime);
             BenchSections.Lap(BenchSections.SIM, ref t);
             frameEffects.Clear();
             frameEffects.AddRange(Net.DrainEffects());
             if (viewing != Net.activeId) Show();
             sinceSave += Time.unscaledDeltaTime;
             if (sinceSave >= SAVE.autosaveSeconds && !Net.GameOver && !InTitle) Save();
+            GameSettings.WriteIfDue();
             BenchSections.Lap(BenchSections.SAVE, ref t);
         }
 
@@ -559,8 +600,12 @@ namespace WareFlow.Game
 
         void OnApplicationQuit()
         {
+            // a setting changed in the last half second is on the disk before the game goes
+            GameSettings.WriteNow();
             // (what SaveNow does, with a failure said plainly: what was played since the last save that worked is lost)
-            if (CanSave && Net != null && !Net.GameOver && !Save())
+            if (CanSave && SimFault != null)
+                Debug.LogWarning($"WareFlow: the career in slot {Slot} was not saved on quitting: the simulation had stopped on an error ({SimFault}); {SlotPath(Slot)} keeps the last save before it.");
+            else if (CanSave && Net != null && !Net.GameOver && !Save())
                 Debug.LogError($"WareFlow: the career in slot {Slot} could not be saved on quitting ({SaveError}); {SlotPath(Slot)} keeps the last save that worked.");
         }
     }

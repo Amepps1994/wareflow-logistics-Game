@@ -209,6 +209,7 @@ namespace WareFlow.Game
                 f.Add(("Career", runner.Practice ? $"a practice run (not saved; the career is in slot {runner.Slot})" : runner.Slot > 0 ? $"slot {runner.Slot}" : "none (the world behind the title screen)"));
                 f.Add(("On screen", $"{Sites.SiteDef(st.siteId).@short}, day {st.day}, {Format.ClockString(st.time)}, {sites} site{(sites == 1 ? "" : "s")}, speed {runner.speed}×{(net.GameOver ? ", game over" : "")}{(runner.InTitle ? ", behind the title screen" : "")}"));
                 if (runner.SaveError != null) f.Add(("Saving", $"failing: {runner.SaveError}"));
+                if (runner.SimFault != null) f.Add(("Simulation", $"stopped on an error, career paused and not saved since: {runner.SimFault}"));
             }
             f.Add(("Saved game in this report", slot > 0 ? $"yes, slot {slot}" : "no"));
             f.Add(("Developer tools", GameSettings.DevToolsOffered ? (GameSettings.DevTools ? "offered, on" : "offered, off") : "not offered"));
