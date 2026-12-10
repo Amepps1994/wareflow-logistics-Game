@@ -74,7 +74,7 @@ namespace WareFlow.Sim.UiModel
                     if (a == null) return null;
                     var d = Accreditation.ById(a.scheme);
                     if (d == null) return null;
-                    return Tip(id, "Ready for the auditor?", $"The {d.@short} auditor will look hardest at {d.focus}. An accident is always a major finding: keep people and forklifts apart, keep the racks from overflowing, and keep the work on time while they are here.", "accreditation", "company");
+                    return Tip(id, "Ready for the auditor?", $"The {d.@short} auditor will look hardest at {d.focus}. An accident is always a major finding: keep people and forklifts apart, keep the racks from overflowing, and keep the work on time while they are here. New clients and forklifts can wait until they have left.", "accreditation", "company");
                 }
                 case "league":
                     if (!force && (p.league == null || p.league.months.Count == 0)) return null;

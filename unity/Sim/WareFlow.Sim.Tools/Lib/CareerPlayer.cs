@@ -58,6 +58,8 @@ namespace WareFlow.Sim.Tools
         public double capitalSpent;
         /// <summary>When the first contract was signed (sim seconds).</summary>
         public double? firstContract;
+        /// <summary>The site being decided for is getting ready for an auditor or has one on the floor (Decide).</summary>
+        bool audit;
         /// <summary>Play by the capacity forecast instead of the 1.12 estimate (`--player=forecast`).</summary>
         public bool useForecast;
         /// <summary>What it did since the caller last emptied this, as report lines.</summary>
@@ -158,7 +160,12 @@ namespace WareFlow.Sim.Tools
             else if (i % (300 * 60) == 0) log.Add($"  {Clock(s.time)} d{s.day} cannot open {second.name} yet: {r.message}");
         }
 
-        /// <summary>Every ten game minutes: the same rules at every open site (call each tick).</summary>
+        /// <summary>
+        /// Every ten game minutes: the same rules at every open site (call each tick). From the evening before an announced
+        /// audit until the auditor leaves, a site takes on no new client and buys nothing but rack space, as the game's eve
+        /// notice asks (renewals go on); an announced audit is prepared for with pedestrian barriers and safety training. Audit
+        /// 2.10 found this player signing and buying all through Audit day, and taking accidents for want of either.
+        /// </summary>
         public void Decide(int i)
         {
             if (i % DECIDE_EVERY != 0) return;
@@ -166,9 +173,11 @@ namespace WareFlow.Sim.Tools
             {
                 sim = x;
                 cmd = CommandsFor(x);
+                audit = AccreditationSystem.Watched(x.state.progress, x.state.siteId, x.state.time) != null;
                 DecideOffers();
                 DecideUpgrades();
             }
+            audit = false;
             sim = home;
             cmd = CommandsFor(home);
         }
@@ -272,6 +281,7 @@ namespace WareFlow.Sim.Tools
             var offers = s.contracts.offers.Sorted((a, b) => ContractSystem.DailyValue(b.terms) - ContractSystem.DailyValue(a.terms));
             foreach (var o in offers)
             {
+                if (audit && o.renewalOf == null) continue;
                 if (!string.IsNullOrEmpty(ContractSystem.MissingFor(s, o.skus))) continue;
                 double load = LoadWith(o.terms, o.renewalOf, o.skus);
                 if (load > opts.maxLoad + (o.renewalOf != null ? 0.05 : 0))
@@ -323,6 +333,21 @@ namespace WareFlow.Sim.Tools
         {
             var s = S();
             if (opts.fixedFleet) return;
+            // an auditor booked here: first what the eve notice and the briefing ask for, people kept clear of the forklifts
+            var booked = AccreditationSystem.AuditAt(s.progress, s.siteId);
+            if (booked != null && (!booked.unannounced || booked.started))
+            {
+                if (Buy(UpgradeId.pedestrianBarriers, 4000)) return;
+                if (Buy(UpgradeId.safetyTraining, 4000)) return;
+            }
+            if (audit)
+            {
+                // the auditor's over-full racks finding: rack space is the one thing worth buying
+                var La = Site.GetLayout(s);
+                var ca = Helpers.StorageCounts(s, La);
+                if (ca.capacity != 0 && (double)ca.used / ca.capacity > 0.85) Buy(UpgradeId.expandedStorage, 3000);
+                return;
+            }
             if (Saving())
             {
                 var L0 = Site.GetLayout(s);

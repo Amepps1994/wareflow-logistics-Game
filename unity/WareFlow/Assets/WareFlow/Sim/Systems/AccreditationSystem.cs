@@ -218,6 +218,21 @@ namespace WareFlow.Sim.Systems
             return TimeAt(s.day + days, Math.Min(Accreditation.UNANNOUNCED_LATEST, hour));
         }
 
+        /// <summary>When the site is told an announced auditor is coming (Accreditation.EVE_HOURS before they arrive).</summary>
+        public static double EveOf(Audit a) => a.at - Accreditation.EVE_HOURS * HOUR;
+
+        /// <summary>
+        /// The site's audit the player should be getting ready for or working through: an announced one whose eve has come, or
+        /// any auditor on the floor; null otherwise (an unannounced auditor is not known of before they arrive).
+        /// </summary>
+        public static Audit Watched(Progress p, string site, double now)
+        {
+            var a = AuditAt(p, site);
+            if (a == null) return null;
+            if (now >= a.at && now < a.until) return a;
+            return !a.unannounced && now >= EveOf(a) && now < a.at ? a : null;
+        }
+
         /// <summary>Book an audit at the site: the fee paid now (a fee of the day), the auditor's day set. Returns why not, or null.</summary>
         public static string Book(SimContext ctx, string schemeId, bool unannounced, out Audit audit)
         {
