@@ -39,6 +39,8 @@ namespace WareFlow.Sim.UiModel
             "shift-lead", "people-office",
             // round 8, the office and the staff
             "briefings",
+            // audit 2.10: what the overflow store costs, once a call-back has been booked
+            "overflow-cost",
         };
 
         /// <summary>The first tip not yet seen whose moment has come at the site on screen, or null.</summary>
@@ -140,6 +142,14 @@ namespace WareFlow.Sim.UiModel
                     if (force) return Tip(id, "The racks are nearly full", text, "spot");
                     if (Gameplay8Views.RacksFull(s, Layout.Site.GetLayout(s)) < 0.9) return null;
                     return Tip(id, "The racks are nearly full", text, "spot");
+                }
+                case "overflow-cost":
+                {
+                    // audit 2.10: the first call-back from the overflow store (by hand, for an order or for a reorder level)
+                    string text = $"A pallet there and back costs two trips, two visits to a door and four forklift moves, and {Format.FmtMoney(OVERFLOW.perPalletNight)} a night: the store pays for stock the orders leave alone for days, not for what they want this evening. The Stock tab keeps {Js.S(Config.Contracts.COVER_HOURS)} hours of each product's orders in the racks; send the slow movers, and leave reorder levels to call stock back before buying more.";
+                    if (force) return Tip(id, "When the overflow store pays", text, "spot");
+                    if (s.overflow == null || !s.shipments.Some(OverflowStore.Recalling)) return null;
+                    return Tip(id, "When the overflow store pays", text, "spot");
                 }
                 case "breaks":
                     if (!force && (s.metrics.breaksToday ?? 0) == 0) return null;

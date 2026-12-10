@@ -13,8 +13,9 @@ namespace WareFlow.Sim.Systems
     /// to nightTo is moved to nightTo). It books nothing during the guided shift, while the yard is backed up
     /// (REORDER_LEVEL.holdQueue trucks waiting for a door), for a product that needs a cold room the site lacks, for one
     /// whose cold room or hazard cage has no position for more (and no more than it has: ScheduleSystem.ScheduleInbound),
-    /// or when the fee would pass the credit line (the player is told once). The game's random
-    /// stream is left as it was by the booking. A site with no levels does nothing here.
+    /// or when the fee would pass the credit line (the player is told once). A product with stock in the overflow store
+    /// calls that back instead (OverflowStore.RecallForLevel), and one with some on its way there books nothing until it
+    /// gets there. The game's random stream is left as it was by the booking. A site with no levels does nothing here.
     /// </summary>
     public static class ReorderLevels
     {
@@ -108,6 +109,20 @@ namespace WareFlow.Sim.Systems
                 var e = inv[sku];
                 int free = e != null ? Math.Max(0, e.pallets - e.reserved) : 0;
                 if (free >= level) continue;
+                // stock of it in the overflow store, or on its way there, is the site's own: it comes back from there rather
+                // than being bought again (audit 2.10: before, a send that took a product below its level booked and paid for
+                // a supplier delivery at once, the pallets sent sitting in the store at a nightly rent)
+                if (OverflowStore.Held(s, sku) > 0 || OverflowStore.OnTheWay(s, sku) > 0)
+                {
+                    string back = OverflowStore.RecallForLevel(ctx, sku, level + REORDER_LEVEL.over - free);
+                    if (back == null) b.told.Remove(sku);
+                    else if (!b.told.Contains(sku) && OverflowStore.Held(s, sku) > 0)
+                    {
+                        b.told.Add(sku);
+                        Helpers.Notify(ctx, NotificationSeverity.warning, $"{Data.Products.Product(sku).name}: reorder level not met", $"Only {Format.Plural(free, "pallet")} free, below its level of {level}, and none could come back from the overflow store: {char.ToLowerInvariant(back[0])}{back.Substring(1).TrimEnd('.')}.", null, false);
+                    }
+                    continue;
+                }
                 string why = Refusal(s, sku);
                 if (why != null)
                 {

@@ -9,8 +9,10 @@ namespace WareFlow.Sim.Tools
     /// <summary>
     /// A headless player of round 8's choices (Config/Gameplay8), on top of the career check's player: spot work on, taking
     /// every offer it can do while the yard is not backed up (an outside firm's load only while the general racks are under
-    /// 85% full), and the overflow store with its automatic call-back on, sending eight free pallets of the product with the
-    /// most free whenever the general racks are 88% full or more. For the challenge calibration (`challenge --player=grow8`).
+    /// 85% full), and the overflow store with its automatic call-back on, sending up to eight free pallets whenever the
+    /// general racks are 88% full or more: of the slow stock first, else of the product with the most free past what its
+    /// orders want kept (OverflowStore.Keep), never one an order is short of. Spot offers the work here would make late are
+    /// left (SpotWork.Refusal says so). For the challenge calibration (`challenge --player=grow8`).
     /// </summary>
     public sealed class Round8Player
     {
@@ -49,13 +51,16 @@ namespace WareFlow.Sim.Tools
                 if (s.overflow?.auto != true) cmd.SetOverflowAuto(true);
                 if (full >= 0.88)
                 {
-                    var shortOf = OverflowStore.ShortOf(s);
-                    var best = s.activeSkus.Where(k => OverflowStore.Storable(k) && !shortOf.ContainsKey(k))
-                        .OrderByDescending(k => OverflowStore.FreeInRacks(s, L, k)).FirstOrDefault();
+                    // the slow stock first, then the product with the most free past what its orders want kept (audit 2.10:
+                    // before, the one with the most free pallets, which its orders wanted most, so it came back at once)
+                    var slow = new System.Collections.Generic.HashSet<string>(SlowStockSystem.Lines(s).Select(l => l.sku));
+                    int Spare(string k) => OverflowStore.FreeInRacks(s, L, k) - OverflowStore.Keep(s, k);
+                    var best = s.activeSkus.Where(k => OverflowStore.Storable(k) && Spare(k) >= 4)
+                        .OrderByDescending(k => slow.Contains(k)).ThenByDescending(Spare).ThenBy(k => k, System.StringComparer.Ordinal).FirstOrDefault();
                     if (best != null)
                     {
-                        int n = System.Math.Min(8, OverflowStore.FreeInRacks(s, L, best));
-                        if (n >= 4 && cmd.SendToOverflow(best, n).ok) sent += n;
+                        int n = System.Math.Min(System.Math.Min(8, Spare(best)), OverflowStore.TripMax(s));
+                        if (n >= 4 && OverflowStore.SendRefusal(s, L, best, n) == null && cmd.SendToOverflow(best, n).ok) sent += n;
                     }
                 }
             }

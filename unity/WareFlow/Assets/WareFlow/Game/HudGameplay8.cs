@@ -113,7 +113,7 @@ namespace WareFlow.Game
                 }
                 int back = r.recall;
                 if (back > 0)
-                    row.Add(StylePa.Btn($"Call back {back}", () => Ping(cmd.RecallFromOverflow(sku, back)), StylePa.Kind.Secondary, r.recallRefusal == null, r.recallRefusal ?? $"Bring the {back} back ({Format.FmtMoney(Sim.Systems.OverflowStore.TripFee(back))})"));
+                    row.Add(StylePa.Btn($"Call back {back}", () => Ping(cmd.RecallFromOverflow(sku, back)), StylePa.Kind.Secondary, r.recallRefusal == null, r.recallRefusal ?? $"Bring {back} back ({Format.FmtMoney(Sim.Systems.OverflowStore.TripFee(back))})"));
                 sec.Add(row);
             }
             Hint(sec, v.hint);
