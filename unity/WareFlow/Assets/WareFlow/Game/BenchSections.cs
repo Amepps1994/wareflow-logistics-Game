@@ -18,7 +18,9 @@ namespace WareFlow.Game
             VEHICLES = 7, PALLETS = 8, PEOPLE = 9, LIFE = 10, WORLD4 = 11, WORLD5 = 12, REAL7 = 13, REAL8 = 14, OFFICE8 = 15,
             SHELL = 16, DOCK_GEAR = 17, WEAR = 18, CONVEYORS = 19, HUB = 20, SITE_BUILDINGS = 21, CARS = 22, OFFICE = 23,
             MARKERS = 24, HEATMAP = 25, WEATHER = 26, LIGHT = 27, HALL_LIGHT = 28, CLOUDS = 29, HALOS = 30, SKY_OCC = 31,
-            SITE_FIELD = 32, GRAPHICS7 = 33, GRAPHICS8 = 34, CAMERA = 35, REBUILD = 36;
+            SITE_FIELD = 32, GRAPHICS7 = 33, GRAPHICS8 = 34, CAMERA = 35, REBUILD = 36,
+            // parts of the steps above (in their time too, so left out of the sum)
+            PANEL_DRAW = 37, PANEL_BADGES = 38, WORLD4_KIT = 39, WORLD4_TRAFFIC = 40, WORLD4_TOWN = 41, FIRST_PART = 37;
 
         static readonly string[] NAMES =
         {
@@ -27,6 +29,7 @@ namespace WareFlow.Game
             "world.shell", "world.dockgear", "world.wear", "world.conveyors", "world.hub", "world.sitebuildings", "world.cars", "world.office",
             "world.markers", "world.heatmap", "world.weather", "world.light", "world.halllight", "world.clouds", "world.halos", "world.skyocc",
             "world.sitefield", "world.graphics7", "world.graphics8", "camera", "world.rebuild",
+            "(hud.panel: drawn afresh)", "(hud.panel: tab badges)", "(world.world4: site kit)", "(world.world4: road traffic)", "(world.world4: townsfolk)",
         };
 
         static readonly long[] ticks = new long[NAMES.Length];
@@ -85,7 +88,7 @@ namespace WareFlow.Game
             foreach (int i in order)
             {
                 double each = ticks[i] * ms / frames;
-                sum += each;
+                if (i < FIRST_PART) sum += each;
                 csv.AppendLine(string.Join(",", preset, NAMES[i], each.ToString("0.0000", CultureInfo.InvariantCulture), (worst[i] * ms).ToString("0.000", CultureInfo.InvariantCulture)));
             }
             csv.AppendLine(string.Join(",", preset, "all timed", sum.ToString("0.0000", CultureInfo.InvariantCulture), ""));
