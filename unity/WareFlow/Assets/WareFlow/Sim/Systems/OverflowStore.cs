@@ -221,8 +221,9 @@ namespace WareFlow.Sim.Systems
                 b.feesToday = 0;
                 if (n > 0) Pay(ctx, b, n * OVERFLOW.perPalletNight, $"Overflow store rent: {Format.Plural(n, "pallet")}");
             }
-            // a product no client here keeps any more goes back to its owner from the store
-            foreach (var sku in new List<string>(b.held.Keys))
+            // a product no client here keeps any more goes back to its owner from the store (in the products' order, as
+            // AutoRecall: HeldInOrder)
+            foreach (var sku in HeldInOrder(b))
             {
                 if (s.activeSkus.Contains(sku)) continue;
                 int n = b.held[sku];
@@ -249,12 +250,23 @@ namespace WareFlow.Sim.Systems
             return o;
         }
 
+        /// <summary>
+        /// The products in the store in ordinal order, never the dictionary's: a product sold out of it leaves a gap the next
+        /// one sent fills, which a save and reload closes, so a reloaded career called back in another order (audit 2.10).
+        /// </summary>
+        static List<string> HeldInOrder(OverflowBook b)
+        {
+            var keys = new List<string>(b.held.Keys);
+            keys.Sort(string.CompareOrdinal);
+            return keys;
+        }
+
         static void AutoRecall(SimContext ctx, OverflowBook b)
         {
             var s = ctx.s;
             if (b.held.Count == 0) return;
             var shortOf = ShortOf(s);
-            foreach (var sku in new List<string>(b.held.Keys))
+            foreach (var sku in HeldInOrder(b))
             {
                 if (!shortOf.TryGetValue(sku, out var need) || need <= 0) continue;
                 // something already bringing it: a delivery or a call-back

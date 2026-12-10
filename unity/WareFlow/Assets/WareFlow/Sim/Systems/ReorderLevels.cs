@@ -91,7 +91,11 @@ namespace WareFlow.Sim.Systems
             // a backed-up yard takes no more trucks for now
             if (YardBacked(s)) return;
             OrderedMap<InventoryEntry> inv = null;
-            foreach (var kv in new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, int>>(b.levels))
+            // in the products' order (ordinal), never the dictionary's: a level taken off leaves a gap the next one set fills,
+            // which a save and reload closes, so a reloaded career booked in another order (audit 2.10, DictOrderProbe)
+            var levelled = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, int>>(b.levels);
+            levelled.Sort((x, y) => string.CompareOrdinal(x.Key, y.Key));
+            foreach (var kv in levelled)
             {
                 string sku = kv.Key;
                 int level = kv.Value;
