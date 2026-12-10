@@ -61,6 +61,15 @@ namespace WareFlow.Sim.Config
         /// <summary>Rack positions free for the product beyond the job's own, for a through load or storage to be offered and taken.</summary>
         public const int roomMargin = 2;
 
+        /// <summary>
+        /// An urgent order or an add-on is turned down while this many client orders here are running late (audit 2.10,
+        /// SpotWork.InTimeRefusal). Measured with the round 8 player on 6 pharma and 3 spot market seeds: of 29 offers the
+        /// rule would have turned down at the moment they were taken, 23 ended late and 5 in time (all taken: 58 of 140 late).
+        /// </summary>
+        public const int lateOrders = 2;
+        /// <summary>... or while the forklifts' work due by its truck's leave-by would end less than this many game minutes before it.</summary>
+        public const double workMargin = 10;
+
         /// <summary>Work in the night (from `nightFrom` to `nightTo` o'clock, by its truck's time) pays this much more.</summary>
         public const double nightPay = 1.25;
         public const double nightFrom = 22;

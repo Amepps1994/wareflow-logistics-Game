@@ -40,6 +40,15 @@ namespace WareFlow.Sim.Systems
         public double doorScale = 1;
     }
 
+    /// <summary>A truck not booked yet, weighed as if it were (a spot job's: SpotWork.Fit): its id in the timeline, way, arrival and pallets.</summary>
+    public sealed class TimelineExtra
+    {
+        public string id;
+        public TruckDirection direction;
+        public double arrive;
+        public double pallets;
+    }
+
     public sealed class SpreadPlan
     {
         public List<PlannedMove> moves = new List<PlannedMove>();
@@ -108,8 +117,11 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         public static readonly TimelineOptions TIMELINE = new TimelineOptions { expected = true, doorScale = 1.3 };
 
-        /// <summary>Play the doors forward from now. `shifts` moves booked trucks' arrivals (sim seconds per truck id), as a planned rebooking would.</summary>
-        public static Timeline Play(GameState s, Dictionary<string, double> shifts = null, TimelineOptions opts = null)
+        /// <summary>
+        /// Play the doors forward from now. `shifts` moves booked trucks' arrivals (sim seconds per truck id), as a planned
+        /// rebooking would; `extra` adds trucks not booked yet, each with an entry of its own.
+        /// </summary>
+        public static Timeline Play(GameState s, Dictionary<string, double> shifts = null, TimelineOptions opts = null, List<TimelineExtra> extra = null)
         {
             opts ??= TIMELINE;
             double now = s.time;
@@ -159,6 +171,17 @@ namespace WareFlow.Sim.Systems
                 queue.Add(Real(t, Math.Max(now, t.eta + shift), at == Stage.booked, 1));
             }
             if (opts.expected) queue.AddRange(NextBookings(s, k));
+            if (extra != null)
+                foreach (var x in extra)
+                {
+                    double pallets = x.pallets;
+                    double scale = x.direction == TruckDirection.inbound ? DockQueue.DOOR_QUEUE.inScale : DockQueue.DOOR_QUEUE.outScale;
+                    queue.Add(new Arrival
+                    {
+                        id = x.id, direction = x.direction, arrive = Math.Max(now, x.arrive), booked = true, expected = false, order = 1,
+                        minutes = conveyor => (WORKLOAD.dockBase + pallets * (conveyor ? WORKLOAD.conveyorPerPallet : WORKLOAD.dockPerPallet)) * scale * k,
+                    });
+                }
             queue.StableSort((a, b) => a.order != b.order ? a.order - b.order : a.arrive != b.arrive ? a.arrive - b.arrive : string.CompareOrdinal(a.id, b.id) < 0 ? -1 : 1);
             var tl = new Timeline();
             double look = DockQueue.DOOR_QUEUE.assignMinutes * MIN;
