@@ -12,7 +12,8 @@ namespace WareFlow.Sim.Tools
     /// 85% full), and the overflow store with its automatic call-back on, sending up to eight free pallets whenever the
     /// general racks are 88% full or more: of the slow stock first, else of the product with the most free past what its
     /// orders want kept (OverflowStore.Keep), never one an order is short of. Spot offers the work here would make late are
-    /// left (SpotWork.Refusal says so). For the challenge calibration (`challenge --player=grow8`).
+    /// left (SpotWork.Refusal says so), and none is taken from the eve of an announced audit until the auditor leaves. For
+    /// the challenge calibration (`challenge --player=grow8`).
     /// </summary>
     public sealed class Round8Player
     {
@@ -40,7 +41,8 @@ namespace WareFlow.Sim.Tools
                 if (!SpotWork.On(s) && SpotWork.Available(s)) cmd.SetSpotWork(true);
                 foreach (var o in s.spot?.offers.ToList() ?? new System.Collections.Generic.List<SpotOffer>())
                 {
-                    if (backed) break;
+                    // the yard backed up, or an auditor due or on the floor (the eve notice: no new work while they watch)
+                    if (backed || AccreditationSystem.Watched(s.progress, s.siteId, s.time) != null) break;
                     bool outside = o.kind == SpotKind.through || o.kind == SpotKind.storage;
                     if (outside && full >= 0.85) continue;
                     if (SpotWork.Refusal(s, L, o) == null && cmd.AcceptSpot(o.id).ok) taken++;
