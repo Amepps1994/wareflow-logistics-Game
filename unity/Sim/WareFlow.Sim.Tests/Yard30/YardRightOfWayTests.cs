@@ -108,6 +108,23 @@ namespace WareFlow.Sim.Tests.Yard30
             Assert.True(w.passes.Count == 0, "no truck passes through another: " + string.Join("; ", w.passes));
         }
 
+        [Fact(DisplayName = "a lock a back-up cannot undo still ends: the truck chosen to back up with a truck right behind it is not chosen again and again")]
+        public void ALockNoBackUpUndoesStillEnds()
+        {
+            // A long career on an earlier 3.0 build (seed 20481, the hybrid player, day 7 04:00): TRK-3468 in the gate lane
+            // and TRK-3480 in the turn behind it each held by the other since day 5 01:30, 33 trucks queued on the road.
+            // TRK-3468 had been chosen to back up for TRK-3480, which stood right behind it, so each back-up gave up at once
+            // and started the lock's clock over every 3 s.
+            const string LANE = "TRK-3468", TURN = "TRK-3480";
+            var (sim, w) = Play("saves/yard30-gate-backup-loop.json", 180, false);
+            var s = sim.state;
+            var lane = s.trucks[LANE];
+            var turn = s.trucks[TURN];
+            Assert.True(lane == null || lane.status != TruckStatus.approaching, $"{LANE} has got through the gate ({lane?.status}, {lane?.note})");
+            Assert.True(turn == null || turn.status != TruckStatus.approaching, $"{TURN} has got through the gate ({turn?.status}, {turn?.note})");
+            Assert.True(w.passes.Count == 0, "no truck passes through another: " + string.Join("; ", w.passes));
+        }
+
         [Fact(DisplayName = "a save in the middle of a back-up plays on exactly as the game would have without it")]
         public void ABackUpPlaysOnTheSameAfterAReload()
         {

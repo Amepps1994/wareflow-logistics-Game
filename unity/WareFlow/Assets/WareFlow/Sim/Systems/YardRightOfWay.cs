@@ -24,7 +24,8 @@ namespace WareFlow.Sim.Systems
     ///   held for a while: a line at the barrier or behind a reversing truck is simply waited out.
     /// - **Back up, do not drive through.** In a lock, the truck that needs the shortest way back to let the one behind
     ///   it past reverses along its own route (only as far as the way behind it is clear), then gives way to that one
-    ///   until it has gone past (<see cref="Back"/>).
+    ///   until it has gone past (<see cref="Back"/>). It backs up once for a given truck: a lock one back-up does not
+    ///   undo goes on to the last resort below, so the lock's clock cannot be started over and over.
     /// - **Never drive into another truck.** The checks above look along the way the front (or, reversing, the rear) is
     ///   taking; a trailer cutting in on a turn, or a cab swinging out as it reverses onto a door, could still sweep into
     ///   a truck beside the way, and so could the pull that straightens a trailer behind its tractor at the end of a
