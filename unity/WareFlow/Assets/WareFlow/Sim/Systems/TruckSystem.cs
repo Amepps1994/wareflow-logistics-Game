@@ -748,7 +748,8 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// The deadlock breaker lets truck <paramref name="t"/> pass through <paramref name="hit"/>, the vehicle in its way, for
-        /// 4 s. A truck held again as soon as its last pass ran out passes through every vehicle in its way, for 6 s: with three
+        /// 4 s. A truck held again as soon as its last pass ran out passes through every vehicle in its way but those in the
+        /// same queue (to the gate, or out of the site: SingleFile), for 6 s: with three
         /// trucks each in the way of both others, each pass let a truck into the next one's way and no further, and as the
         /// pass ran out the first was in its way again, so the three stood for good (audit 2.10: Make it pay, the growing
         /// player, seed 3, day 3 11:00, with the yard, the gate and the road held to the end). <see cref="GHOST_ALL"/> is a value of the saved ghostOf, which
@@ -756,7 +757,7 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         static void PassThrough(GameState s, Truck t, Hit hit)
         {
-            bool again = t.ghostOf != null && s.time < t.ghostUntil + TRUCK.ghostAfter + 2;
+            bool again = t.ghostOf != null && s.time < t.ghostUntil + TRUCK.ghostAfter + 2 && (hit.truck == null || !SingleFile(t, hit.truck));
             t.ghostUntil = s.time + (again ? 6 : 4);
             t.ghostOf = again ? GHOST_ALL : hit.id;
             t.blockedFor = 0;
@@ -933,7 +934,9 @@ namespace WareFlow.Sim.Systems
         /// <summary>Distance along our path to the first other vehicle in the way, and which one (`truck` is null for the yard tractor).</summary>
         static Hit ObstacleAhead(Truck t, TruckSpec spec, TruckMotion m, List<Truck> all, string ignore, YardTractor tractor)
         {
-            if (ignore == GHOST_ALL) return null;
+            // passing through every vehicle in its way, but for the queue it is in: a truck in the line to the gate or out of the
+            // site still waits its turn there (PassThrough)
+            bool passAll = ignore == GHOST_ALL;
             double lookahead = Math.Min(28, (t.speed * t.speed) / (2 * TRUCK.decel) + 9);
             double leadOffset = m.reverse ? spec.rearOverhang : spec.frontOverhang;
             var lead = m.reverse ? t.pts[t.pts.Count - 1] : t.pts[0];
@@ -946,14 +949,14 @@ namespace WareFlow.Sim.Systems
             var others = new List<Other>();
             foreach (var o in all)
             {
-                if (o == t || !o.spawned || o.pts.Count == 0 || o.id == ignore) continue;
+                if (o == t || !o.spawned || o.pts.Count == 0 || o.id == ignore || (passAll && !SingleFile(t, o))) continue;
                 if (Math.Abs(o.pts[0].x - lead.x) > 50 || Math.Abs(o.pts[0].z - lead.z) > 50) continue;
                 var body = TruckBody(o);
                 double half = Helpers.SpecOf(o).width / 2;
                 if (Inside(body, half)) continue;
                 others.Add(new Other { body = body, half = half, id = o.id, truck = o });
             }
-            if (tractor != null && tractor.id != ignore && Math.Abs(tractor.pts[0].x - lead.x) < 40 && Math.Abs(tractor.pts[0].z - lead.z) < 40)
+            if (tractor != null && !passAll && tractor.id != ignore && Math.Abs(tractor.pts[0].x - lead.x) < 40 && Math.Abs(tractor.pts[0].z - lead.z) < 40)
             {
                 var body = YardSystem.TractorBody(tractor);
                 double half = YardSystem.TRACTOR.width / 2;
