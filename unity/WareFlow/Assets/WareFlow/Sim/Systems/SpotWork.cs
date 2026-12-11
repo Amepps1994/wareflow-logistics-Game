@@ -12,6 +12,20 @@ using static WareFlow.Sim.Data.Carriers;
 
 namespace WareFlow.Sim.Systems
 {
+    /// <summary>What the work booked here says of an urgent order or an add-on taken now (SpotWork.Fit). Sim times are absolute.</summary>
+    public sealed class SpotFit
+    {
+        /// <summary>The client orders here running late now, still at the site (not those already on the road).</summary>
+        public int late;
+        /// <summary>When the job's going load must be loaded by, and when the door timeline has its truck done at a door.</summary>
+        public double leaveBy;
+        public double doorDone;
+        /// <summary>Forklift moves due by then (the job's own with them), what the crew on now moves in an hour, and when they would be done.</summary>
+        public double moves;
+        public double movesPerHour;
+        public double workDone;
+    }
+
     /// <summary>
     /// Spot work (round 8, Config.SPOT). With it switched on (the Contracts tab), a site is offered a one-off job every so
     /// often: whether one comes in a slot of SPOT.slotMinutes, which kind, and every figure in it are hashed from the
@@ -95,8 +109,9 @@ namespace WareFlow.Sim.Systems
                 b.takenToday = 0;
                 b.earnedToday = 0;
             }
-            // offers close at their time, or once what they ask can no longer be done
-            b.offers.RemoveAll(o => s.time >= o.closesAt || Refusal(ctx, o) != null);
+            // offers close at their time, or once what they ask can no longer be done (one the work booked here would make
+            // late stays: it may be taken once the work is through)
+            b.offers.RemoveAll(o => s.time >= o.closesAt || Unworkable(s, ctx.L, o) != null);
             if (b.on && !s.tutorial.active)
             {
                 int k = SlotOf(s.time);
@@ -438,13 +453,104 @@ namespace WareFlow.Sim.Systems
         }
 
         // -------------------------------------------------------------------------------------------------------------
+        // In time? (audit 2.10)
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// How the work booked here meets an urgent order or an add-on taken now: the client orders already running late,
+        /// when the door timeline (DoorTimeline, the Dock schedule's forecast) has the job's truck done at a door against its
+        /// leave-by time, and the forklift moves due by then against what the crew on now moves in an hour (the capacity
+        /// forecast's model: WORKLOAD.movesPerHour). Null for the other kinds. Pure.
+        /// </summary>
+        public static SpotFit Fit(GameState s, SiteLayout L, SpotOffer o)
+        {
+            if (o == null || (o.kind != SpotKind.urgent && o.kind != SpotKind.addOn)) return null;
+            var f = new SpotFit();
+            foreach (var sh in s.shipments.ValuesInPlace)
+                if (sh.type == ShipmentType.outbound && !sh.collection && sh.overflow == null && !Describe.OnItsWay(s, sh) && Describe.RunningLate(s, sh)) f.late++;
+            var k = DoorTimeline.TIMELINE.doorScale;
+            double outScale = DockQueue.DOOR_QUEUE.outScale;
+            if (o.kind == SpotKind.urgent)
+            {
+                // the order BookUrgent would book: its truck due at the job's time, express
+                var c = s.contracts.active[o.contractId];
+                if (c == null) return null;
+                var b = ScheduleSystem.ContractBooking(c);
+                double eta = Math.Max(s.time, o.inAt);
+                double window = b.loadWindow * STANDARD.expressWindow + ScheduleSystem.LoadAllowance(o.pallets);
+                f.leaveBy = eta + Format.SimSecondsFromGameMinutes(window) + DockLock.BookedIn + DockLock.BookedOut - EXIT_ALLOWANCE;
+                var tl = DoorTimeline.Play(s, null, null, new List<TimelineExtra> { new TimelineExtra { id = "spot", direction = TruckDirection.outbound, arrive = eta, pallets = o.pallets } });
+                var e = tl.Of("spot");
+                f.doorDone = e == null || !Js.Finite(e.start) ? double.PositiveInfinity : e.start + (WORKLOAD.dockBase + o.pallets * WORKLOAD.dockPerPallet) * outScale * k * MIN;
+            }
+            else
+            {
+                var sh = s.shipments[o.shipmentId];
+                var t = sh != null && !string.IsNullOrEmpty(sh.truckId) ? s.trucks[sh.truckId] : null;
+                if (t == null) return null;
+                f.leaveBy = Helpers.LeaveBy(sh);
+                var e = DoorTimeline.Play(s).Of(t.id);
+                double start = e == null ? s.time : e.start;
+                f.doorDone = !Js.Finite(start) ? double.PositiveInfinity : start + (Appointments.DoorMinutes(s, t) + o.pallets * WORKLOAD.dockPerPallet * outScale) * k * MIN;
+            }
+            // the forklifts: picks and loads of the orders due by then, the deliveries at the doors, and the job's own
+            double moves = 2.0 * o.pallets;
+            foreach (var sh in s.shipments.ValuesInPlace)
+            {
+                if (sh.status == ShipmentStatus.delivered || sh.status == ShipmentStatus.cancelled || sh.status == ShipmentStatus.inTransit) continue;
+                if (sh.type == ShipmentType.outbound)
+                {
+                    if (sh.collection || !sh.released || Helpers.LeaveBy(sh) > f.leaveBy) continue;
+                    moves += Math.Max(0, sh.totalPallets - sh.picked - sh.@short) + Math.Max(0, sh.totalPallets - sh.loaded - sh.@short);
+                }
+                else
+                {
+                    var t = !string.IsNullOrEmpty(sh.truckId) ? s.trucks[sh.truckId] : null;
+                    if (t != null && Helpers.IsDockedStatus(t)) moves += 2.0 * t.cargo.Count;
+                }
+            }
+            var sup = CapacityForecast.SupplyOf(s);
+            int crew = sup.crew[Config.Staff.ShiftAt(s.time)];
+            f.movesPerHour = crew > 0 ? WORKLOAD.movesPerHour * JsMath.Pow(crew, WORKLOAD.fleetExponent) * sup.speed : 0;
+            f.moves = moves;
+            f.workDone = f.movesPerHour > 0 ? s.time + moves / f.movesPerHour * 60 * MIN : double.PositiveInfinity;
+            return f;
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
         // Taking and turning down
         // -------------------------------------------------------------------------------------------------------------
 
         /// <summary>Why an offer could not be taken now; null when it could.</summary>
         public static string Refusal(SimContext ctx, SpotOffer o) => Refusal(ctx.s, ctx.L, o);
 
-        public static string Refusal(GameState s, SiteLayout L, SpotOffer o)
+        /// <summary>
+        /// Why an offer could not be taken now; null when it could: what it asks can no longer be done (Unworkable), or,
+        /// for an urgent order or an add-on, the work booked here says it would not be done in time (InTimeRefusal).
+        /// </summary>
+        public static string Refusal(GameState s, SiteLayout L, SpotOffer o) => Unworkable(s, L, o) ?? InTimeRefusal(s, L, o);
+
+        /// <summary>
+        /// Why an urgent order or an add-on taken now would not be done in time, from the work booked here (Fit); null when
+        /// it would, and for the other kinds: SPOT.lateOrders client orders here running late already, the Dock schedule's
+        /// forecast with its truck not done at a door by its leave-by, or the forklifts' work due by then ending less than
+        /// SPOT.workMargin before it. Before (2.9.0) only the free stock was looked at, and a player who took every offer
+        /// missed about half of them, late orders costing reputation as any do. The offer stays on the board: once the work
+        /// is through it may be taken.
+        /// </summary>
+        public static string InTimeRefusal(GameState s, SiteLayout L, SpotOffer o)
+        {
+            var f = Fit(s, L, o);
+            if (f == null) return null;
+            string what = o.kind == SpotKind.urgent ? "an urgent order" : "more on the order";
+            if (f.late >= SPOT.lateOrders) return $"{Js.S(f.late)} orders here are running late already: {what} taken now would be late too.";
+            if (f.doorDone > f.leaveBy) return $"The doors are booked up: its truck would not be loaded by {Format.ClockString(f.leaveBy)} (the Dock schedule's forecast).";
+            if (f.workDone > f.leaveBy - Format.SimSecondsFromGameMinutes(SPOT.workMargin)) return $"The forklifts have about {Format.FmtDuration(Math.Max(1, JsMath.Round(Format.GameMinutes(f.workDone - s.time))))} of work due by {Format.ClockString(f.leaveBy)}: {what} would not be loaded in time.";
+            return null;
+        }
+
+        /// <summary>Why what an offer asks can no longer be done (its client gone, its stock or room taken, its order loading); null when it can.</summary>
+        public static string Unworkable(GameState s, SiteLayout L, SpotOffer o)
         {
             if (o == null) return "That offer has gone.";
             if (s.time >= o.closesAt) return "That offer has closed.";

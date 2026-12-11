@@ -226,8 +226,8 @@ namespace WareFlow.Sim.Systems
         // The building and its equipment (Config/Business FACILITY)
         // -------------------------------------------------------------------------------------------------------------
 
-        /// <summary>What running the site's building really costs a day (the classic rate for its size, FACILITY.scale times over): the real lines share it out.</summary>
-        public static double FacilityDay(GameState s) => Warehouse.FacilityPerHour(s, ECONOMY.facilityPerHour) * 24 * FACILITY.scale;
+        /// <summary>What running the site's building really costs a day (the classic rate for its size as it was until 2.10, FACILITY.scale times over): the real lines share it out.</summary>
+        public static double FacilityDay(GameState s) => FACILITY.PerHour(s) * 24 * FACILITY.scale;
 
         /// <summary>The month's insurance premium at a site: its share of the building, loaded for recent accidents, less the risk controls.</summary>
         public static double InsuranceMonth(GameState s)

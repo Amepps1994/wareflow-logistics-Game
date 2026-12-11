@@ -28,11 +28,16 @@ namespace WareFlow.Sim.Systems
         public static double IncidentScale(GameState s) =>
             MathUtil.Clamp(JsMath.Round(Daily.BookedShipments(new[] { s }) / INCIDENT.reference * 100) / 100, 1, INCIDENT.maxScale);
 
-        /// <summary>A price at this site's scale, to the nearest $50 (the price itself at a scale of 1).</summary>
+        /// <summary>
+        /// A price at this site's scale (at most INCIDENT.maxPriceScale), to the nearest $50, or $10 for one under $250 (the
+        /// price itself at a scale of 1).
+        /// </summary>
         public static double Scaled(GameState s, double cost)
         {
-            double k = IncidentScale(s);
-            return k <= 1 ? cost : JsMath.Round(cost * k / 50) * 50;
+            double k = Math.Min(IncidentScale(s), INCIDENT.maxPriceScale);
+            if (k <= 1) return cost;
+            double step = cost < 250 ? 10 : 50;
+            return JsMath.Round(cost * k / step) * step;
         }
 
         /// <summary>What a repair, a reroute, a recount and a repack cost at this site now.</summary>

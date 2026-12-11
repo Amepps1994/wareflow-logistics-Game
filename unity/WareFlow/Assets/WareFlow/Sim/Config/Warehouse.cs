@@ -52,8 +52,14 @@ namespace WareFlow.Sim.Config
         public int maxRackFaces;
         /// <summary>The largest contract size class offered here (the network level caps it as well).</summary>
         public int maxTier;
-        /// <summary>Running the building (lights, heat, rent), dollars per game hour.</summary>
+        /// <summary>
+        /// Running the building (lights, heat, rent), dollars per game hour. Audit 2.10 (ECON-RUNAWAY): a warehouse cost $27
+        /// and a distribution centre $38 until 2.10, a peppercorn beside what they earn; the small unit's is unchanged, so
+        /// the first days play as before. The real business's building costs keep the old figures (Business.FACILITY.perHour).
+        /// </summary>
         public double facilityPerHour;
+        /// <summary>Running each forklift here, dollars per game hour (audit 2.10: $14 at every size until then; a distribution centre's is ECONOMY.forkliftPerHourDc).</summary>
+        public double forkliftPerHour;
         /// <summary>Growing into this size: what it builds on top of the last size.</summary>
         public SizeAdds adds;
         /// <summary>The parcel hub at this size (layout HUB): the most outbound and inbound doors it holds, and what growing into it builds of each.</summary>
@@ -77,21 +83,21 @@ namespace WareFlow.Sim.Config
         {
             new SizeDef
             {
-                size = 1, name = "Small unit", trucks = new[] { TruckKind.van }, maxDocks = 2, maxRackFaces = 4, maxTier = 1, facilityPerHour = 16,
+                size = 1, name = "Small unit", trucks = new[] { TruckKind.van }, maxDocks = 2, maxRackFaces = 4, maxTier = 1, facilityPerHour = 16, forkliftPerHour = 14,
                 adds = new SizeAdds { docks = 0, rackFaces = 0 }, hub = new HubSizeDef { maxDocks = 2, maxInDocks = 1, addsDocks = 0, addsInDocks = 0 },
                 requiresLevel = 1, requiresReputation = 0, cost = 0,
                 blurb = "Two van doors and a few rack lines: small clients, small loads.",
             },
             new SizeDef
             {
-                size = 2, name = "Warehouse", trucks = new[] { TruckKind.van, TruckKind.box }, maxDocks = 4, maxRackFaces = 6, maxTier = 2, facilityPerHour = 27,
+                size = 2, name = "Warehouse", trucks = new[] { TruckKind.van, TruckKind.box }, maxDocks = 4, maxRackFaces = 6, maxTier = 2, facilityPerHour = 60, forkliftPerHour = 14,
                 adds = new SizeAdds { docks = 1, rackFaces = 2 }, hub = new HubSizeDef { maxDocks = 4, maxInDocks = 2, addsDocks = 1, addsInDocks = 1 },
                 requiresLevel = 2, requiresReputation = 65, cost = 24000,
                 blurb = "Lorry-height doors, a third dock and two more rack lines. Medium contracts come to a warehouse.",
             },
             new SizeDef
             {
-                size = 3, name = "Distribution centre", trucks = new[] { TruckKind.van, TruckKind.box, TruckKind.semi }, maxDocks = 5, maxRackFaces = 8, maxTier = 6, facilityPerHour = 38,
+                size = 3, name = "Distribution centre", trucks = new[] { TruckKind.van, TruckKind.box, TruckKind.semi }, maxDocks = 5, maxRackFaces = 8, maxTier = 6, facilityPerHour = 140, forkliftPerHour = ECONOMY.forkliftPerHourDc,
                 adds = new SizeAdds { docks = 1, rackFaces = 1 }, hub = new HubSizeDef { maxDocks = 5, maxInDocks = 4, addsDocks = 1, addsInDocks = 1 },
                 requiresLevel = 3, requiresReputation = 75, cost = 48000,
                 blurb = "A yard and doors built for artics, another dock and rack line. Large and major contracts come to a distribution centre.",
@@ -139,6 +145,9 @@ namespace WareFlow.Sim.Config
 
         /// <summary>Dollars per game hour to run the building.</summary>
         public static double FacilityPerHour(ISizedSite s, double legacy) => s.Building != null ? SizeDef(s.Building.size).facilityPerHour : legacy;
+
+        /// <summary>Dollars per game hour to run each forklift at the site: its size's figure, or ECONOMY.forkliftPerHour (as before 2.10) for a site from before sizes.</summary>
+        public static double ForkliftPerHour(ISizedSite s) => s.Building != null ? SizeDef(s.Building.size).forkliftPerHour : ECONOMY.forkliftPerHour;
 
         /// <summary>The largest load (pallets) any truck the site takes can carry.</summary>
         public static int MaxLoad(IList<TruckKind> kinds)

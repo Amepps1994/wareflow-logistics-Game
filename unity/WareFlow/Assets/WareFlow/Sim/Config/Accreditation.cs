@@ -73,6 +73,12 @@ namespace WareFlow.Sim.Config
         public const double START_HOUR = 8;
         /// <summary>A booking before this hour is audited the same morning; later, the next.</summary>
         public const double SAME_DAY_BEFORE = 6;
+        /// <summary>
+        /// Game hours before an announced auditor arrives that the site is told to get ready (18:00 the evening before an
+        /// 08:00 audit): from then until the auditor leaves, new clients, forklifts and building work only add traffic and
+        /// work under their eyes (audit 2.10: the growing players kept signing and buying through Audit day).
+        /// </summary>
+        public const double EVE_HOURS = 14;
         /// <summary>An unannounced auditor comes on one of the next UNANNOUNCED_DAYS days, arriving between these hours.</summary>
         public const int UNANNOUNCED_DAYS = 3;
         public const int UNANNOUNCED_EARLIEST = 7;

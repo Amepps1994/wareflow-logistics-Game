@@ -69,7 +69,7 @@ namespace WareFlow.Sim.Config
             {
                 label = "Waiting for picks",
                 doing = "waiting at the door for its picks",
-                advice = "Operations software stages orders at the right dock and dispatches by deadline; or set forklifts to favour outbound work.",
+                advice = "Operations software picks each order from the stock nearest its door and dispatches by deadline; or set forklifts to favour outbound work.",
                 upgrade = UpgradeId.opsSoftware,
                 adviceHave = "Set forklifts to favour outbound work (Settings, Operations).",
             },

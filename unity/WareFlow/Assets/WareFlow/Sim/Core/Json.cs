@@ -28,7 +28,7 @@ namespace WareFlow.Sim
                 MissingMemberHandling = MissingMemberHandling.Ignore,
                 ObjectCreationHandling = ObjectCreationHandling.Replace,
             };
-            s.Converters.Add(new StringEnumConverter());
+            s.Converters.Add(new StrictEnumConverter());
             s.Converters.Add(new OrderedMapConverter());
             foreach (var c in Tagged.Converters) s.Converters.Add(c);
             return s;
@@ -39,6 +39,32 @@ namespace WareFlow.Sim
         public static T Parse<T>(string json) => JsonConvert.DeserializeObject<T>(json, Settings);
 
         public static JObject ParseObject(string json) => JObject.Parse(json);
+    }
+
+    /// <summary>
+    /// A value a save holds that this game does not know: an enum member or a tagged union's kind that a newer WareFlow added
+    /// (they come without a new SAVE.version). SaveSystem tells such a save apart from a damaged one by it (audit 2.10).
+    /// </summary>
+    public sealed class UnknownValueException : JsonSerializationException
+    {
+        public UnknownValueException(string message, Exception inner = null) : base(message, inner) { }
+    }
+
+    /// <summary>Enums as their member names (StringEnumConverter), an unknown name read as an UnknownValueException.</summary>
+    public sealed class StrictEnumConverter : StringEnumConverter
+    {
+        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        {
+            try
+            {
+                return base.ReadJson(reader, objectType, existingValue, serializer);
+            }
+            catch (JsonSerializationException e) when (reader.TokenType == JsonToken.String)
+            {
+                var t = Nullable.GetUnderlyingType(objectType) ?? objectType;
+                throw new UnknownValueException($"Unknown value '{reader.Value}' for {t.Name} at {reader.Path}.", e);
+            }
+        }
     }
 
     /// <summary>
@@ -68,7 +94,7 @@ namespace WareFlow.Sim
             var jo = JObject.Load(reader);
             var k = (string)jo[tag];
             if (k == null || !types.TryGetValue(k, out var type))
-                throw new JsonSerializationException($"Unknown {tag} '{k}' for {typeof(TBase).Name}.");
+                throw new UnknownValueException($"Unknown {tag} '{k}' for {typeof(TBase).Name} at {reader.Path}.");
             var obj = Activator.CreateInstance(type);
             using (var sub = jo.CreateReader()) serializer.Populate(sub, obj);
             return obj;

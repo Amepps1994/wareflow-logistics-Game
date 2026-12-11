@@ -70,9 +70,21 @@ namespace WareFlow.Sim.Tests
             return s.Length > 120 ? s.Substring(0, 117) + "..." : s;
         }
 
+        /// <summary>
+        /// The XP curve's version as the TypeScript game wrote it into every career (Progress.xpCurve). Audit 2.10 (ECON-XP)
+        /// raised the national levels' XP, so the C# game writes Levels.XP_CURVE.version (3) and carries a career's XP over
+        /// from 2: a recording made before then shows 2 where the state has 3, and nothing else moves with it until a career
+        /// reaches level 5.</summary>
+        public const int TS_XP_CURVE = 2;
+
+        static bool XpCurveAsRecorded(string path, JToken e, JToken a) =>
+            path.EndsWith(".progress.xpCurve", StringComparison.Ordinal) && e?.Type == JTokenType.Integer && (int)e == TS_XP_CURVE
+            && a?.Type == JTokenType.Integer && (int)a == WareFlow.Sim.Config.Levels.XP_CURVE.version;
+
         static void Walk(JToken e, JToken a, string path, List<string> o, int max)
         {
             if (o.Count >= max) return;
+            if (XpCurveAsRecorded(path, e, a)) return;
             if (IsNullish(e) && IsNullish(a)) return;
             if (IsNullish(e) || IsNullish(a))
             {
@@ -180,9 +192,11 @@ namespace WareFlow.Sim.Tests
         /// yard over, ignoring the times the C# game keeps for the shift's wait (TutorialState.stepAt, handoverAt and
         /// ownAssignWait, which the original has not): the hand-over is the change the case was moved to the C# recording for, so nothing before it
         /// may move. Each snapshot is { tick, <paramref name="key"/>: ... } in both (the whole snapshot is compared when
-        /// <paramref name="key"/> is null). Returns how many were compared (at least one, or it fails).
+        /// <paramref name="key"/> is null). <paramref name="drop"/>, if given, takes out of both copies the readings a deliberate
+        /// change since the port moves before the hand-over too (each such change named where it is passed). Returns how many
+        /// were compared (at least one, or it fails).
         /// </summary>
-        public static int SameBeforeHandover(JArray tsShots, JArray csShots, string key, int handoverTick, string what)
+        public static int SameBeforeHandover(JArray tsShots, JArray csShots, string key, int handoverTick, string what, Action<JToken> drop = null)
         {
             int n = 0;
             for (int k = 0; k < tsShots.Count; k++)
@@ -190,7 +204,7 @@ namespace WareFlow.Sim.Tests
                 int at = (int)tsShots[k]["tick"];
                 if (at >= handoverTick) break;
                 if (k >= csShots.Count || (int)csShots[k]["tick"] != at) throw new Xunit.Sdk.XunitException($"{what}: the C# recording has no snapshot {k} at tick {at}");
-                var d = Diff(WithoutShiftWait(key == null ? tsShots[k] : tsShots[k][key]), WithoutShiftWait(key == null ? csShots[k] : csShots[k][key]), 20);
+                var d = Diff(WithoutShiftWait(key == null ? tsShots[k] : tsShots[k][key], drop), WithoutShiftWait(key == null ? csShots[k] : csShots[k][key], drop), 20);
                 if (d.Count > 0) throw new Xunit.Sdk.XunitException($"{what}: the C# recording differs from the TypeScript game's at tick {at}, before the hand-over at tick {handoverTick}:\n  " + string.Join("\n  ", d));
                 n++;
             }
@@ -203,30 +217,31 @@ namespace WareFlow.Sim.Tests
         /// guided shift running), its snapshots read by <paramref name="tsShots"/> and <paramref name="csShots"/>; there must
         /// be one.
         /// </summary>
-        public static void GuidedCasesSameBeforeHandover(IEnumerable<string> csCases, Func<string, GameState> opening, Func<string, JArray> tsShots, Func<string, JArray> csShots, string key, string what)
+        public static void GuidedCasesSameBeforeHandover(IEnumerable<string> csCases, Func<string, GameState> opening, Func<string, JArray> tsShots, Func<string, JArray> csShots, string key, string what, Action<JToken> drop = null)
         {
             int guided = 0;
             foreach (var name in csCases)
             {
                 if (!opening(name).tutorial.active) continue;
                 guided++;
-                SameBeforeHandover(tsShots(name), csShots(name), key, HandoverTick(opening(name)), $"{name} ({what})");
+                SameBeforeHandover(tsShots(name), csShots(name), key, HandoverTick(opening(name)), $"{name} ({what})", drop);
             }
             if (guided == 0) throw new Xunit.Sdk.XunitException($"{what}: no guided case among the C# game's own");
         }
 
         /// <summary><see cref="GuidedCasesSameBeforeHandover(IEnumerable{string}, Func{string, GameState}, Func{string, JArray}, Func{string, JArray}, string, string)"/> for fixtures that keep each case's snapshots under its name.</summary>
-        public static void GuidedCasesSameBeforeHandover(string tsFixture, string csFixture, IEnumerable<string> csCases, Func<string, GameState> opening, string key) =>
-            GuidedCasesSameBeforeHandover(csCases, opening, n => (JArray)Load(tsFixture)[n], n => (JArray)Load(csFixture)[n], key, csFixture);
+        public static void GuidedCasesSameBeforeHandover(string tsFixture, string csFixture, IEnumerable<string> csCases, Func<string, GameState> opening, string key, Action<JToken> drop = null) =>
+            GuidedCasesSameBeforeHandover(csCases, opening, n => (JArray)Load(tsFixture)[n], n => (JArray)Load(csFixture)[n], key, csFixture, drop);
 
         /// <summary>
         /// A copy of a snapshot without the guided shift's wait times (TutorialState.stepAt and handoverAt) and its own trucks'
         /// wait for a door (ownAssignWait, noted from the shift's first check) wherever a tutorial state is in it.
         /// </summary>
-        static JToken WithoutShiftWait(JToken t)
+        static JToken WithoutShiftWait(JToken t, Action<JToken> drop = null)
         {
             if (t == null) return null;
             var c = t.DeepClone();
+            drop?.Invoke(c);
             var tutorials = new List<JObject>();
             foreach (var x in c.SelectTokens("$..tutorial")) if (x is JObject o) tutorials.Add(o);
             foreach (var o in tutorials)

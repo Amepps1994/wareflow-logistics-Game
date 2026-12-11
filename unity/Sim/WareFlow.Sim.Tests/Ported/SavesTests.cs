@@ -122,7 +122,7 @@ namespace WareFlow.Sim.Tests.Ported
             foreach (var o in (JArray)saved["options"]) ((JObject)o).Remove("cost");
             var res = SaveSystem.RestoreSave(file);
             var back = res.state.events.FindFirst(e => e.id == ev.id);
-            Assert.Equal((double?)800, back.options.FindFirst(o => o.id == "repair")?.cost);
+            Assert.Equal((double?)DOCK_REPAIR.cost, back.options.FindFirst(o => o.id == "repair")?.cost);
             Assert.Null(back.options.FindFirst(o => o.id == "schedule")?.cost);
         }
 
@@ -235,7 +235,14 @@ namespace WareFlow.Sim.Tests.Ported
             var net = new Network(all, res.selectedSite);
             var cmd = new GameCommands(net.Active);
             var ns = net.Active.state;
-            var fl = ns.forklifts.Values.FindFirst(x => !string.IsNullOrEmpty(x.taskId) && !string.IsNullOrEmpty(ns.tasks[x.taskId]?.palletId));
+            // (one carrying it: a forklift backing away from a pallet it has just put down is refused, as in the game)
+            Forklift Carrier() => ns.forklifts.Values.FindFirst(x => !string.IsNullOrEmpty(x.carried) && !string.IsNullOrEmpty(x.taskId) && ns.tasks[x.taskId]?.palletId == x.carried);
+            var fl = Carrier();
+            for (int i = 0; fl == null && i < JsMath.Round(120 / TICK); i++)
+            {
+                net.Active.Tick();
+                fl = Carrier();
+            }
             Assert.True(fl != null, "a forklift with a pallet on its hands");
             string pid = ns.tasks[fl.taskId].palletId;
             var r = cmd.ForkliftStoreAt(fl.id, slotId);

@@ -142,6 +142,7 @@ namespace WareFlow.Game
 
         void LateUpdate()
         {
+            long t = BenchSections.Start();
             Begin();
             Adopt();
             float dt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
@@ -164,6 +165,7 @@ namespace WareFlow.Game
             Remember();
             // the shadows fitted to where the camera now is, before this frame draws (a player build: GraphicsQuality)
             GraphicsQuality.FitShadows(distance, pitch, Cam != null ? Cam.fieldOfView : 40, Cam != null ? Cam.aspect : 16f / 9);
+            BenchSections.Lap(BenchSections.CAMERA, ref t);
         }
 
         bool OverHud(Vector2 p) => overHud != null && overHud(p);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using WareFlow.Sim.Config;
 using WareFlow.Sim.UiModel;
@@ -186,9 +187,28 @@ namespace WareFlow.Sim.Tests
             Fixture.WriteRecording(CS_FIXTURE, o);
         }
 
-        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        /// <summary>
+        /// The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over
+        /// (Fixture.SameBeforeHandover), but for the two readings the card prices of the 2.10 audit move from the first
+        /// snapshot: a breakdown call-out costs $250 where the original charged $600 (FORKLIFT_REPAIR.cost), so the advice's
+        /// reason quotes the new price and a service saves less (each pick's savedCash). Both are held to the C# game's own
+        /// recording instead (<see cref="AdvisesAsTheTypeScriptGameDoes"/>).
+        /// </summary>
         [Fact]
         public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
-            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, SimTests.Opening, "views");
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, SimTests.Opening, "views", WithoutCallOutPrice);
+
+        /// <summary>The service advice's readings without what the call-out price moves (its reason, each pick's savedCash).</summary>
+        static void WithoutCallOutPrice(JToken t)
+        {
+            foreach (var a in t.SelectTokens("$..advice").ToList())
+                if (a is JObject o)
+                {
+                    o.Remove("reason");
+                    if (o["picks"] is JArray picks)
+                        foreach (var p in picks)
+                            if (p is JObject po) po.Remove("savedCash");
+                }
+        }
     }
 }

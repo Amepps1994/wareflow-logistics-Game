@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -42,7 +43,7 @@ namespace WareFlow.Game
             /// <summary>The sun's soft-shadow filter: High 7×7, Medium 5×5, Low 4 taps (the original's shadow radius 5, 3.5 and 2).</summary>
             public SoftShadowQuality softShadows;
             /// <summary>
-            /// Multisampling: 4 on Ultra, 2 on High (none on integrated graphics: <see cref="ForThisGpu"/>), none on Balanced
+            /// Multisampling: 4 on Ultra, 2 on High (none on integrated graphics for either: <see cref="ForThisGpu"/>), none on Balanced
             /// and Low. Without it the Ultra, High and Balanced renderers prime the depth (their depth priming is Auto, and
             /// URP primes only without MSAA): the depth-and-normals pass the ambient occlusion draws first stands as the
             /// depth, and the opaque pass shades each pixel once, where it shaded every surface behind it too. The world's
@@ -125,15 +126,19 @@ namespace WareFlow.Game
         }
 
         /// <summary>
-        /// The preset as this GPU draws it: as it is, but High on integrated graphics smooths its edges in post-processing
+        /// The preset as this GPU draws it: as it is, but High and Ultra on integrated graphics smooth their edges in post-processing
         /// instead of multisampling (<see cref="INTEGRATED_HIGH_AA"/>), so the renderer primes the depth (Preset.msaa): on the
         /// Intel GPU that made High about 28 % faster than 2.3.0 at the bench's 15:00 and 40 % at 22:00 in rain (runs
-        /// interleaved with 2.3.0's, 10 November 2026). A `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the
+        /// interleaved with 2.3.0's, 10 November 2026). Ultra followed in the 2.10 audit (backlog INTEL-ULTRA): with SMAA for its
+        /// 4× MSAA, Ultra on the Intel GPU runs about 10 % faster (46.5 → 50.9 fps at the bench's 15:00, 41.2 → 45.5 at 22:00 in
+        /// rain, 39.3 → 43.3 on the busy site: 2.9.0 against the 2.10 RC, interleaved A B B A, 10 December 2026; an earlier
+        /// 44 → 83 was measured on a frame that drew almost nothing, see PrimeDepth); everything else Ultra draws stays. A
+        /// `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the
         /// command line sets the anti-aliasing for any preset, for pictures and the bench.
         /// </summary>
         public static Preset ForThisGpu(Preset p)
         {
-            if (p.renderer == RENDERER_HIGH && Integrated)
+            if ((p.renderer == RENDERER_HIGH || p.renderer == RENDERER_ULTRA) && Integrated)
             {
                 p.msaa = 1;
                 p.antialiasing = INTEGRATED_HIGH_AA;
@@ -325,7 +330,10 @@ namespace WareFlow.Game
             {
                 var data = cam.GetUniversalAdditionalCameraData();
                 // -1 (the asset's default renderer, High's) when the preset's is not in the list
-                data.SetRenderer(RendererIndex(GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset, p.renderer));
+                var asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                int index = RendererIndex(asset, p.renderer);
+                data.SetRenderer(index);
+                PrimeDepth(asset, index, Reflections > 0);
                 // always on: FSR, the anti-aliasing of Balanced and Low (SMAA, FXAA), dithering and the night's bloom all
                 // live in URP's post passes (Low pays for FXAA's)
                 data.renderPostProcessing = true;
@@ -358,6 +366,31 @@ namespace WareFlow.Game
                 if (l.type == LightType.Directional) return l;
             return null;
         }
+
+        /// <summary>
+        /// Depth priming on the preset's renderer as its asset sets it (Auto: it primes whenever it draws without MSAA),
+        /// but never while its screen-space reflections may run. With both, the player drew almost nothing of the world:
+        /// a pale ground with a few outlines, where the opaque pass's depth test found the primed depth wrong (audit 2.10,
+        /// 10 December 2026: Ultra with DLSS on the 2.9.0 player, the same with the RTX card and the Intel GPU on Ultra
+        /// without MSAA; without the reflections, or without the priming, the world was whole). Priming runs only without
+        /// MSAA, so a preset that multisamples loses nothing; Ultra with a temporal upscaler, High with one in the wet on a
+        /// dedicated card, and Ultra on integrated graphics shade the opaque pass without it. It is set on the renderer
+        /// data, which URP makes each renderer from again (a mode set on a renderer was lost when the pipeline made its
+        /// renderers anew), and only in a player: in the editor the data are the project's assets, and its pictures drew
+        /// the world whole with both. Each data's own mode is kept, to put back when the reflections cannot run.
+        /// </summary>
+        static void PrimeDepth(UniversalRenderPipelineAsset asset, int index, bool reflections)
+        {
+            if (Application.isEditor || asset == null || index < 0 || index >= asset.rendererDataList.Length) return;
+            if (!(asset.rendererDataList[index] is UniversalRendererData d)) return;
+            if (!primingAsSet.TryGetValue(d, out var asSet)) primingAsSet[d] = asSet = d.depthPrimingMode;
+            var want = reflections ? DepthPrimingMode.Disabled : asSet;
+            // (the setter marks the data changed, and URP makes the renderer again from it before the next frame)
+            if (d.depthPrimingMode != want) d.depthPrimingMode = want;
+        }
+
+        /// <summary>Each renderer data's depth priming as its asset set it, before PrimeDepth changed it.</summary>
+        static readonly Dictionary<UniversalRendererData, DepthPrimingMode> primingAsSet = new Dictionary<UniversalRendererData, DepthPrimingMode>();
 
         /// <summary>Where the renderer of this name stands in the asset's list, or -1 (the asset's default).</summary>
         public static int RendererIndex(UniversalRenderPipelineAsset asset, string name)

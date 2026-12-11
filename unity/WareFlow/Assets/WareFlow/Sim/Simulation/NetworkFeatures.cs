@@ -40,6 +40,13 @@ namespace WareFlow.Sim
                 string where = SiteName(a.site);
                 if (!a.started)
                 {
+                    // the evening before an announced audit: the site is told to get ready (once: the check runs once a sim
+                    // second, so one look falls in the second the eve begins; nothing is kept in the save)
+                    double eve = AccreditationSystem.EveOf(a);
+                    if (!a.unannounced && s.time >= eve && s.time - 1 < eve)
+                        Helpers.Notify(ctx, NotificationSeverity.info, $"The {d.@short} auditor comes to {where} at {Format.ClockString(a.at)} tomorrow",
+                            $"They will be on the floor until {Format.ClockString(a.until)}, looking hardest at {d.focus}. Hold off new clients, forklifts and building work until they have left: each adds work and traffic while they watch. Keep the racks from overflowing and people clear of the forklifts: pedestrian barriers and safety training (Upgrades) make near misses and accidents rarer.",
+                            null, true, NotificationLink.company);
                     if (s.time < a.at) continue;
                     a.started = true;
                     a.start = AccreditationSystem.Read(s);

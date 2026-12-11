@@ -577,11 +577,21 @@ namespace WareFlow.Sim.Save
         /// <summary>Migrate and validate a parsed save object; null if it can't be used.</summary>
         public static LoadResult RestoreSave(JToken raw)
         {
-            if (!(raw is JObject obj)) return null;
+            LastLoadError = null;
+            LastLoadUnknownValue = false;
+            if (!(raw is JObject obj))
+            {
+                LastLoadError = "not a JSON object";
+                return null;
+            }
             try
             {
                 var migrated = Migrate((JObject)obj.DeepClone());
-                if (migrated == null || !LooksValid(migrated["state"])) return null;
+                if (migrated == null || !LooksValid(migrated["state"]))
+                {
+                    LastLoadError = migrated == null ? "a version this game cannot read" : "no site state in it";
+                    return null;
+                }
                 var state = Normalise((JObject)migrated["state"]);
                 var seen = new HashSet<string> { state.siteId };
                 var others = new List<GameState>();
@@ -598,8 +608,9 @@ namespace WareFlow.Sim.Save
                 }
                 return new LoadResult { state = state, others = others, settings = migrated["settings"], selectedSite = state.siteId };
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                Failed(e);
                 return null;
             }
         }
@@ -607,15 +618,43 @@ namespace WareFlow.Sim.Save
         /// <summary>Parse a save's text and restore it; null if it can't be used.</summary>
         public static LoadResult RestoreSave(string text)
         {
+            LastLoadError = null;
+            LastLoadUnknownValue = false;
             try
             {
                 using var reader = new JsonTextReader(new System.IO.StringReader(text)) { FloatParseHandling = FloatParseHandling.Double, DateParseHandling = DateParseHandling.None };
                 return RestoreSave(JToken.ReadFrom(reader));
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                Failed(e);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Why the last RestoreSave on this thread gave null (null when it loaded): the exception's words, with the place in
+        /// the save where reading stopped (audit 2.10: the reason was thrown away, so a player's log never said why a save
+        /// would not open).
+        /// </summary>
+        [ThreadStatic] public static string LastLoadError;
+
+        /// <summary>
+        /// Whether the last RestoreSave on this thread failed on a value this game does not know (an enum member or a tagged
+        /// kind: Json.UnknownValueException): written by a newer WareFlow, which adds those without raising SAVE.version.
+        /// Such a save is not damaged, and its backup must not be offered over it.
+        /// </summary>
+        [ThreadStatic] public static bool LastLoadUnknownValue;
+
+        static void Failed(Exception e)
+        {
+            LastLoadError = $"{e.GetType().Name}: {e.Message}";
+            for (var x = e; x != null; x = x.InnerException)
+                if (x is UnknownValueException)
+                {
+                    LastLoadUnknownValue = true;
+                    break;
+                }
         }
     }
 }

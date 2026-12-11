@@ -64,7 +64,7 @@ namespace WareFlow.Sim.Config
                     "High-output chargers. At a site with two charging bays, the first level also adds a third.",
                     n => n == 1 ? "Charging +60%" : "Charging +60% more", 2, 6000, 4000, 1),
                 U(UpgradeId.opsSoftware, "Operations software", UpgradeCategory.warehouse,
-                    "The yard autopilot sends trucks to the dock where their pallets are staged, serves rush loads first, and dispatches forklifts by battery and deadline.",
+                    "The yard autopilot serves rush loads first and balances the doors by deadline, orders are picked from the stock nearest their door, and forklifts are dispatched by battery and deadline.",
                     n => "Better automatic assignment", 1, 10000, 0, 1),
                 U(UpgradeId.coldRoom, "Cold room", UpgradeCategory.warehouse,
                     "An insulated chamber with 16 refrigerated pallet positions for frozen goods.",

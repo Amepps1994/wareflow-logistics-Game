@@ -93,9 +93,13 @@ namespace WareFlow.Game
         {
             var runner = GetComponent<GameRunner>();
             bool paused = runner != null && runner.speed == 0;
+            long t = BenchSections.Start();
             SyncKit(s, paused);
+            BenchSections.Lap(BenchSections.WORLD4_KIT, ref t);
             SyncTraffic(s, paused);
+            BenchSections.Lap(BenchSections.WORLD4_TRAFFIC, ref t);
             SyncTownsfolk(s);
+            BenchSections.Lap(BenchSections.WORLD4_TOWN, ref t);
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -171,13 +175,30 @@ namespace WareFlow.Game
             walkers.Add(w);
         }
 
+        /// <summary>
+        /// The townsfolk's looks (audit 2.10): a fixed set of outfits, each skin tone in as many. Each passer-by used to draw
+        /// jacket, trousers, skin, hair and build afresh, one of 9,600 looks, so nearly every one built two new person meshes
+        /// as they stepped out (a 7 to 10 ms frame in the busy-site bench's world4 step) and kept them for the session. With
+        /// a set the meshes are built once and shared; nine walkers at most are about at a time, and their height still varies.
+        /// </summary>
+        const int TOWN_LOOKS = 36;
+        static (string jacket, string legs, string skin, string hair, int style)[] townLooks;
+
+        static (string jacket, string legs, string skin, string hair, int style) TownLook(int i)
+        {
+            if (townLooks == null)
+            {
+                var r = new System.Random(0x70e5f0);
+                townLooks = new (string, string, string, string, int)[TOWN_LOOKS];
+                for (int k = 0; k < TOWN_LOOKS; k++)
+                    townLooks[k] = (JACKETS[r.Next(JACKETS.Length)], LEGS[r.Next(LEGS.Length)], SKIN_TONES[k % SKIN_TONES.Length], HAIR_COLORS[r.Next(HAIR_COLORS.Length)], r.Next(4));
+            }
+            return townLooks[i % TOWN_LOOKS];
+        }
+
         PersonView TownPerson(GameState s)
         {
-            string jacket = JACKETS[townRng.Next(JACKETS.Length)];
-            string legs = LEGS[townRng.Next(LEGS.Length)];
-            string skin = SKIN_TONES[townRng.Next(SKIN_TONES.Length)];
-            string hair = HAIR_COLORS[townRng.Next(HAIR_COLORS.Length)];
-            int style = townRng.Next(4);
+            var (jacket, legs, skin, hair, style) = TownLook(townRng.Next(TOWN_LOOKS));
             float scale = 0.92f + 0.14f * (float)townRng.NextDouble();
             var pv = BuildPerson(townRoot, "Passer-by", "town", jacket, skin, hair, false, style, scale, false, legs);
             Hold(pv.bones[(int)B.scanner], ref pv.scanner, false);

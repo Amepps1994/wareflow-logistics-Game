@@ -24,6 +24,17 @@ namespace WareFlow.Game
             public LoadStyle style;
             public int look, pieces;
             public string colour;
+            /// <summary>
+            /// The slot place it was last drawn standing in (the pallet's own PalletInSlot, which the simulation replaces
+            /// whenever it moves), with the units and damage it was drawn with: while all three hold, nothing about it can
+            /// have changed and its frame is skipped (audit 2.10: a busy site's hundreds of stored pallets were looked up and
+            /// had their transforms written every frame).
+            /// </summary>
+            public object restLoc;
+            /// <summary>The layout it was placed from (a slot's place is the layout's).</summary>
+            public object restLayout;
+            public double restUnits;
+            public bool restDamaged;
         }
 
         readonly Dictionary<string, PalletView> palletViews = new Dictionary<string, PalletView>();
@@ -159,6 +170,12 @@ namespace WareFlow.Game
                 }
                 // still sliding down its chute into the cage (the hub's chute bank draws it)
                 if (hubHidden.Contains(p.id)) continue;
+                // standing where it stood last frame, as it was: drawn already
+                if (p.loc is PalletInSlot && palletViews.TryGetValue(p.id, out var rest) && ReferenceEquals(rest.restLoc, p.loc) && ReferenceEquals(rest.restLayout, L) && rest.restUnits == p.units && rest.restDamaged == p.damaged)
+                {
+                    seen.Add(p.id);
+                    continue;
+                }
                 var wp = aboard.HasValue ? default : Helpers.PalletWorldPos(s, L, p, alpha);
                 if (!aboard.HasValue && !wp.visible) continue;
                 var pr = Products.Product(p.sku);
@@ -219,6 +236,10 @@ namespace WareFlow.Game
                 }
                 v.root.localPosition = at;
                 v.root.localRotation = turn;
+                v.restLoc = p.loc is PalletInSlot ? p.loc : null;
+                v.restLayout = L;
+                v.restUnits = p.units;
+                v.restDamaged = p.damaged;
             }
             List<string> gone = null;
             foreach (var kv in palletViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);

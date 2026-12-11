@@ -207,10 +207,37 @@ namespace WareFlow.Game
             Sim.Config.Staff.SetVestPalette(v == "distinct");
         }
 
-        /// <summary>Change a setting (a bool, number or string), write the file and tell the listeners.</summary>
+        /// <summary>
+        /// Change a setting (a bool, number or string) and tell the listeners at once; the file is written once the
+        /// settings have been still for WRITE_DELAY seconds (WriteIfDue, each frame from GameRunner), and on quitting.
+        /// Audit 2.10: every step of a slider's drag wrote the file and flushed it to the disk on the main thread (9 ms a
+        /// write measured, dozens a drag).
+        /// </summary>
         public static void Set(string key, JToken value)
         {
             Data[key] = value;
+            dirtySince = Time.realtimeSinceStartup;
+            if (key == "vestPalette") SyncVestPalette();
+            Changed?.Invoke(key);
+        }
+
+        /// <summary>How long the settings stay still before they are written.</summary>
+        const float WRITE_DELAY = 0.5f;
+
+        /// <summary>When a change not yet written was made (realtimeSinceStartup), or -1 when the file is up to date.</summary>
+        static float dirtySince = -1;
+
+        /// <summary>Each frame: the file written once the settings have been still for WRITE_DELAY seconds.</summary>
+        public static void WriteIfDue()
+        {
+            if (dirtySince >= 0 && Time.realtimeSinceStartup - dirtySince >= WRITE_DELAY) WriteNow();
+        }
+
+        /// <summary>The settings written now if a change is not yet on the disk (on quitting, and when due).</summary>
+        public static void WriteNow()
+        {
+            if (dirtySince < 0) return;
+            dirtySince = -1;
             // written whole or not at all (a half-written file would be read as no settings at the next launch)
             string why;
             try
@@ -222,8 +249,6 @@ namespace WareFlow.Game
                 why = e.Message;
             }
             if (why != null) Debug.LogWarning($"WareFlow: settings could not be written ({why}).");
-            if (key == "vestPalette") SyncVestPalette();
-            Changed?.Invoke(key);
         }
 
         /// <summary>Settings carried in from an imported or old save, for those this computer has none of yet.</summary>

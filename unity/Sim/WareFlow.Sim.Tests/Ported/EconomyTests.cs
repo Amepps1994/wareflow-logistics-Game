@@ -34,7 +34,10 @@ namespace WareFlow.Sim.Tests.Ported
             Assert.Equal(2 * 26 + 3 * 18 + 18 + skilledPay, wages);
             double expected = ECONOMY.facilityPerHour + 2 * ECONOMY.forkliftPerHour + wages;
             Ok(Math.Abs(spent - expected) < 6, $"spent ${Js.Fixed(spent, 2)}, expected about ${Js.S(expected)}");
-            Assert.True(expected - skilledPay == 179, "a new game costs what it did before staff were added, but for skilled pay");
+            // a new game costs what it did before staff were added, but for skilled pay (the classic building keeps its $14
+            // forklifts after audit 2.10, as a building from before sizes)
+            Assert.Equal(14, ECONOMY.forkliftPerHour);
+            Assert.Equal(179, expected - skilledPay);
         }
 
         [Fact(DisplayName = "trucks queuing on the public road cost reputation at the configured rate, a truck a game minute")]

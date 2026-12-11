@@ -239,8 +239,13 @@ namespace WareFlow.Sim.Systems
             var s = ctx.s;
             var sh = s.shipments[t.shipmentId];
             // a conveyor door stops unloading only when the line has backed up to it: every sort lane is full
+            // (or the rest of the load is goods whose cold room or hazard cage has no position for them: ConveyorSystem.NextOff)
             if (t.direction == TruckDirection.inbound && t.assignedDock != null && s.docks[t.assignedDock]?.conveyor == DockConveyor.fitted)
+            {
+                string room = ConveyorSystem.HeldFor(ctx, t);
+                if (room != null) return ($"{room} is full: the rest of the load stays on the truck until there is room", DelayCause.storage);
                 return ("The conveyor has backed up to the door: every sort lane is full", DelayCause.sorting);
+            }
             var tasks = scan.pendingByTruck.TryGetValue(t.id, out var list) ? list : new List<Task>();
             var blocked = tasks.FindFirst(k => !string.IsNullOrEmpty(k.blockedReason));
             if (blocked != null) return (blocked.blockedReason, !string.IsNullOrEmpty(blocked.heldBy) ? DelayCause.lanes : CauseOfBlock(blocked.blockedReason));
@@ -446,8 +451,9 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>
-        /// Basic autopilot: first come, first served, lowest numbered free dock. With Operations Software it serves
-        /// priority/rush loads first, uses the dock where an outbound order's pallets are staged and balances by deadline.
+        /// Basic autopilot: first come, first served, an outbound truck to the dock where its order's pallets are staged when
+        /// that one is free, otherwise the lowest numbered free dock. With Operations Software it also serves priority/rush
+        /// loads first and balances by deadline.
         /// The guided shift holds it until its loading step, unless a step has waited so long that the shift handed the yard
         /// over (ProgressionSystem.TUTORIAL_WAIT_YARD); the trucks it keeps for the player are left alone either way.
         /// </summary>
@@ -542,9 +548,13 @@ namespace WareFlow.Sim.Systems
                 // a delivery goes to a conveyor door before one the forklifts would have to unload (the fewest moves, the quickest turnaround)
                 if (t.direction == TruckDirection.inbound) fits.StableSort((a, b) => (b.conveyor == DockConveyor.fitted ? 1 : 0) - (a.conveyor == DockConveyor.fitted ? 1 : 0));
                 var dock = fits[0];
-                if (mods.planned && sh != null)
+                // An outbound truck takes the door its order is staged at when that one is free and fits: its pallets are a
+                // few metres from there, not across the hall. Until 2.10 only planning (operations software, logistics
+                // coordinators) did this, and the basic autopilot docked 52-68 % of loads at another door than their staging
+                // door, each pallet then driven loaded across the hall and through a second lane (audit 2.10, ops lane).
+                if (sh != null && t.direction == TruckDirection.outbound && !string.IsNullOrEmpty(sh.plannedDock))
                 {
-                    var planned = sh.plannedDock != null ? fits.FindFirst(d => d.id == sh.plannedDock) : null;
+                    var planned = fits.FindFirst(d => d.id == sh.plannedDock);
                     // (an express order's truck takes the express door it was given first over its staging door)
                     if (planned != null && !(ExpressDoor.Kept(dock) && !ExpressDoor.Kept(planned) && ExpressDoor.Urgent(s, t))) dock = planned;
                 }

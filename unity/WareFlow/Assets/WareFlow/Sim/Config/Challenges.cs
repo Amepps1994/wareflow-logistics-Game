@@ -172,10 +172,11 @@ namespace WareFlow.Sim.Config
             },
             new ChallengeDef
             {
-                id = "flagship", title = "The flagship", site = "regional", cash = 80000, reputation = 88, level = 8, days = 3,
+                // played at FLAGSHIP_LEVEL: level 8 until audit 2.10 (ECON-L9)
+                id = "flagship", title = "The flagship", site = "regional", cash = 80000, reputation = 88, level = 9, days = 3,
                 upgrades = new[] { UpgradeId.buyForklift, UpgradeId.buyForklift },
                 blurb = "Flagship clients, nine in ten on time or they walk.",
-                briefing = "A market leader at last: flagship clients send artics by the dozen and expect nine loads in ten on time. Two more forklifts have come for it. Move as many shipments on time as three days allow without losing a flagship client.",
+                briefing = "An industry champion at last: flagship clients send artics by the dozen and expect nine loads in ten on time. Two more forklifts have come for it. Move as many shipments on time as three days allow without losing a flagship client.",
                 measure = ChallengeMeasure.onTime, stars = new double[] { 90, 170, 210 }, unlock = 17,
             },
             // round 8, the gameplay feature enhancements (Config/Gameplay8; 19 and 21)

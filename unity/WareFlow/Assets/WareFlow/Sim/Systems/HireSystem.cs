@@ -89,7 +89,7 @@ namespace WareFlow.Sim.Systems
         public static double DayCost(GameState s)
         {
             double wages = s.staffing?.roster?.autoCrew == true ? UiModel.UpgradeCosts.RoleOnEveryShift(s, StaffRole.@operator) : 0;
-            return JsMath.Round(HIRE.perDay + ECONOMY.forkliftPerHour * 24 + wages);
+            return JsMath.Round(HIRE.perDay + Business.ForkliftPerHour(s) * 24 + wages);
         }
     }
 }

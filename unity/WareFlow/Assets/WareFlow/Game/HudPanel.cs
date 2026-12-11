@@ -349,7 +349,9 @@ namespace WareFlow.Game
             if (Time.unscaledTime >= badgeRefreshAt)
             {
                 badgeRefreshAt = Time.unscaledTime + 1f;
+                long tb = BenchSections.Start();
                 UpdateBadges(s);
+                BenchSections.Lap(BenchSections.PANEL_BADGES, ref tb);
             }
             RpPaintTabs();
             RpPlace();
@@ -370,7 +372,9 @@ namespace WareFlow.Game
             if (mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed)) return;
             panelDirty = false;
             panelRefreshAt = Time.unscaledTime + PanelEvery();
+            long td = BenchSections.Start();
             DrawPanel(s);
+            BenchSections.Lap(BenchSections.PANEL_DRAW, ref td);
         }
 
         /// <summary>

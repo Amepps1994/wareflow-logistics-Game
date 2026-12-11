@@ -203,18 +203,22 @@ namespace WareFlow.Sim.Tests.Ported
 
         /// <summary>
         /// The state's print without the times the C# game keeps for the guided shift's wait (TutorialState.stepAt and
-        /// handoverAt) and its own trucks' wait for a door (ownAssignWait, noted from the shift's first check).
+        /// handoverAt) and its own trucks' wait for a door (ownAssignWait, noted from the shift's first check), and with the
+        /// XP curve's version the original writes (Fixture.TS_XP_CURVE; the C# game's is 3 since audit 2.10).
         /// </summary>
         static JObject PrintWithoutShiftWait(GameState s)
         {
             double? stepAt = s.tutorial.stepAt, handoverAt = s.tutorial.handoverAt, own = s.tutorial.ownAssignWait;
+            int? curve = s.progress.xpCurve;
             s.tutorial.stepAt = null;
             s.tutorial.handoverAt = null;
             s.tutorial.ownAssignWait = null;
+            s.progress.xpCurve = Fixture.TS_XP_CURVE;
             var p = Print(s);
             s.tutorial.stepAt = stepAt;
             s.tutorial.handoverAt = handoverAt;
             s.tutorial.ownAssignWait = own;
+            s.progress.xpCurve = curve;
             return p;
         }
 

@@ -79,17 +79,71 @@ namespace WareFlow.Sim.Systems
         /// <summary>What a trip of `pallets` costs, either way: the haulage and the handling.</summary>
         public static double TripFee(int pallets) => OVERFLOW.tripFee + OVERFLOW.perPallet * pallets;
 
+        /// <summary>
+        /// The most pallets a trip either way takes: a load of the biggest truck the site takes (a small unit's van, five).
+        /// Before (2.9.0) a trip took whatever was asked, on a truck made as big as that (a van carrying sixty).
+        /// </summary>
+        public static int TripMax(GameState s)
+        {
+            int most = 0;
+            foreach (var k in Warehouse.SiteTrucks(s)) most = Math.Max(most, TRUCK_SPECS[k].capacity[1]);
+            return Math.Max(1, most);
+        }
+
+        /// <summary>Rack positions free for a product (of its kind), less the pallets on their way in to positions of that kind: what a call-back can unload into.</summary>
+        public static int RoomFor(GameState s, SiteLayout L, string sku) => Math.Max(0, SpotWork.Room(s, L, sku));
+
+        /// <summary>
+        /// The free pallets of a product the site keeps in its racks for the orders: COVER_HOURS of its clients' orders, as
+        /// the capacity forecast counts the stock they keep (CapacityForecast.CoverStock, shared among each client's products
+        /// as its orders choose them: Sites.DemandWeight), and never fewer than its reorder level. Stock past that is what the
+        /// orders will not want for a while: what the store is for.
+        /// </summary>
+        public static int Keep(GameState s, string sku)
+        {
+            double cover = 0;
+            foreach (var c in s.contracts.active.ValuesInPlace)
+            {
+                if (c.status != ContractStatus.active || !c.skus.Contains(sku)) continue;
+                double all = 0;
+                foreach (var k in c.skus) all += Sites.DemandWeight(s.siteId, k);
+                if (all > 0) cover += CapacityForecast.CoverStock(c.terms) * Sites.DemandWeight(s.siteId, sku) / all;
+            }
+            return Math.Max((int)Math.Ceiling(cover - 1e-9), ReorderLevels.LevelOf(s, sku));
+        }
+
         /// <summary>Why `pallets` of a product could not go to the store now; null when they could.</summary>
         public static string SendRefusal(SimContext ctx, string sku, int pallets) => SendRefusal(ctx.s, ctx.L, sku, pallets);
 
+        /// <summary>
+        /// Why `pallets` of a product could not go to the store now; null when they could. Since audit 2.10 the store takes
+        /// only what the orders will not want for a while: never a product an order here is short of or one on its way back,
+        /// and never so much that fewer than Keep stay free in the racks (a send that took a product below its reorder level
+        /// booked, and paid for, a supplier delivery of it at once); a trip is a truckload at most (TripMax).
+        /// </summary>
         public static string SendRefusal(GameState s, SiteLayout L, string sku, int pallets)
         {
             string name = Products.Product(sku).name;
             if (!Storable(sku)) return $"{name} needs racks the store does not have: it takes goods for the general racks only.";
             if (!s.activeSkus.Contains(sku)) return $"No client here keeps {name}.";
             if (pallets < 1) return "Choose how many pallets to send.";
+            int most = TripMax(s);
+            if (pallets > most) return $"A trip takes {Format.Plural(most, "pallet")} at most: a load of the biggest truck the site takes.";
             int free = FreeInRacks(s, L, sku);
             if (free < pallets) return $"Only {Format.Plural(free, "pallet")} of {name} free in the racks.";
+            if (ShortOf(s).ContainsKey(sku)) return $"An order here is short of {name}: it stays for the orders.";
+            if (ComingBack(s, sku) > 0) return $"{name} is on its way back from the store.";
+            int keep = Keep(s, sku);
+            if (free - pallets < keep)
+            {
+                int level = ReorderLevels.LevelOf(s, sku);
+                string why = level >= keep
+                    ? $"its reorder level is {Format.Plural(level, "pallet")} (below it a supplier delivery is booked and paid for)"
+                    : $"its orders want about {Format.Plural(keep, "pallet")} kept in the racks ({Js.S(COVER_HOURS)} hours of its clients' orders)";
+                return free > keep
+                    ? $"Send no more than {Format.Plural(free - keep, "pallet")} of {name}: {why}."
+                    : $"The orders want the {Format.Plural(free, "free pallet")} of {name}: {why}. Send the slow movers.";
+            }
             if (s.shipments.Some(sh => Sending(sh) && sh.lines.Any(l => l.sku == sku))) return $"A trip of {name} to the store is already booked.";
             int room = OVERFLOW.capacity - HeldTotal(s) - OnTheWay(s);
             if (room < pallets) return $"The store keeps {OVERFLOW.capacity} pallets for a site: room for {Format.Plural(Math.Max(0, room), "more")}.";
@@ -134,20 +188,37 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>Why `pallets` of a product could not be called back now; null when they could.</summary>
-        public static string RecallRefusal(GameState s, string sku, int pallets)
+        public static string RecallRefusal(GameState s, string sku, int pallets) => RecallRefusal(s, Layout.Site.GetLayout(s), sku, pallets);
+
+        /// <summary>
+        /// Why `pallets` of a product could not be called back now; null when they could. Since audit 2.10 a call-back is a
+        /// truckload at most (TripMax) and no more than the racks have room for (RoomFor): before, sixty pallets came back
+        /// on one van, whatever room the racks had.
+        /// </summary>
+        public static string RecallRefusal(GameState s, SiteLayout L, string sku, int pallets)
         {
             int held = Held(s, sku);
             string name = Products.Product(sku).name;
             if (held == 0) return $"No {name} in the store.";
             if (pallets < 1 || pallets > held) return $"The store has {Format.Plural(held, "pallet")} of {name}.";
+            int most = TripMax(s);
+            if (pallets > most) return $"A trip takes {Format.Plural(most, "pallet")} at most: a load of the biggest truck the site takes.";
+            int room = RoomFor(s, L, sku);
+            if (room < pallets) return room == 0 ? $"The racks have no room for {name} now." : $"The racks have room for {Format.Plural(room, "pallet")} of {name} now.";
             return Blockers.CreditBlocker(s, TripFee(pallets));
         }
 
+        /// <summary>The most of a product a call-back could bring now: what the store has of it, a truckload, the racks' room.</summary>
+        public static int RecallMax(GameState s, SiteLayout L, string sku) => Math.Min(Held(s, sku), Math.Min(TripMax(s), RoomFor(s, L, sku)));
+
         /// <summary>Call `pallets` of a product back from the store: book the delivery and pay for it. Returns why not, or null.</summary>
-        public static string Recall(SimContext ctx, string sku, int pallets, bool auto = false)
+        public static string Recall(SimContext ctx, string sku, int pallets, bool auto = false) => Recall(ctx, sku, pallets, auto ? " for an order" : "");
+
+        /// <summary>Call `pallets` of a product back from the store, saying why in its notice (" for an order"). Returns why not, or null.</summary>
+        public static string Recall(SimContext ctx, string sku, int pallets, string reason)
         {
             var s = ctx.s;
-            string why = RecallRefusal(s, sku, pallets);
+            string why = RecallRefusal(s, ctx.L, sku, pallets);
             if (why != null) return why;
             var b = Book(s);
             int saved = s.rng;
@@ -181,14 +252,13 @@ namespace WareFlow.Sim.Systems
                 sh.palletIds.Add(p.id);
                 made.Add(p);
             }
-            t.capacity = Math.Max(t.capacity, t.cargo.Count);
             s.rng = saved;
             foreach (var p in made) p.variant = Roll(s, p.id, 6);
             b.held[sku] = Held(s, sku) - pallets;
             if (b.held[sku] <= 0) b.held.Remove(sku);
             Pay(ctx, b, TripFee(pallets), $"Overflow store: {sh.id} back");
             b.recalledToday += pallets;
-            Helpers.Record(ctx, NotificationSeverity.info, $"{Products.Product(sku).name} called back{(auto ? " for an order" : "")}",
+            Helpers.Record(ctx, NotificationSeverity.info, $"{Products.Product(sku).name} called back{reason}",
                 $"{sh.id} brings {Format.Plural(pallets, "pallet")} back from {OVERFLOW.store} at about {Format.ClockString(eta)} ({Format.FmtMoney(TripFee(pallets))}).",
                 new EntityRef(EntityKind.shipment, sh.id));
             return null;
@@ -221,8 +291,9 @@ namespace WareFlow.Sim.Systems
                 b.feesToday = 0;
                 if (n > 0) Pay(ctx, b, n * OVERFLOW.perPalletNight, $"Overflow store rent: {Format.Plural(n, "pallet")}");
             }
-            // a product no client here keeps any more goes back to its owner from the store
-            foreach (var sku in new List<string>(b.held.Keys))
+            // a product no client here keeps any more goes back to its owner from the store (in the products' order, as
+            // AutoRecall: HeldInOrder)
+            foreach (var sku in HeldInOrder(b))
             {
                 if (s.activeSkus.Contains(sku)) continue;
                 int n = b.held[sku];
@@ -249,20 +320,47 @@ namespace WareFlow.Sim.Systems
             return o;
         }
 
+        /// <summary>
+        /// The products in the store in ordinal order, never the dictionary's: a product sold out of it leaves a gap the next
+        /// one sent fills, which a save and reload closes, so a reloaded career called back in another order (audit 2.10).
+        /// </summary>
+        static List<string> HeldInOrder(OverflowBook b)
+        {
+            var keys = new List<string>(b.held.Keys);
+            keys.Sort(string.CompareOrdinal);
+            return keys;
+        }
+
         static void AutoRecall(SimContext ctx, OverflowBook b)
         {
             var s = ctx.s;
             if (b.held.Count == 0) return;
             var shortOf = ShortOf(s);
-            foreach (var sku in new List<string>(b.held.Keys))
+            foreach (var sku in HeldInOrder(b))
             {
                 if (!shortOf.TryGetValue(sku, out var need) || need <= 0) continue;
                 // something already bringing it: a delivery or a call-back
                 if (Helpers.InboundFor(s, sku) != null) continue;
-                int held = Held(s, sku);
-                int n = Math.Min(held, Math.Max(need, OVERFLOW.autoMin));
+                // a truckload at most, and no more than the racks can take now (none: it waits for room); before (2.9.0) it
+                // brought what the order wanted whatever the room
+                int n = Math.Min(Math.Max(need, OVERFLOW.autoMin), RecallMax(s, ctx.L, sku));
+                if (n < 1) continue;
                 if (Recall(ctx, sku, n, true) != null) continue;
             }
+        }
+
+        /// <summary>
+        /// A reorder level's product short in the racks with stock of it in the store (ReorderLevels): call it back rather
+        /// than buy more (a truckload at most, as much as the racks have room for). Returns why not, or null when a call-back
+        /// is booked. With some of it on its way to the store and none there yet, it waits for the trip to get there.
+        /// </summary>
+        public static string RecallForLevel(SimContext ctx, string sku, int pallets)
+        {
+            var s = ctx.s;
+            if (Held(s, sku) == 0) return OnTheWay(s, sku) > 0 ? "on its way to the overflow store" : "none in the overflow store";
+            int n = Math.Min(Math.Max(1, pallets), RecallMax(s, ctx.L, sku));
+            if (n < 1) return "the racks have no room for it";
+            return Recall(ctx, sku, n, " for its reorder level");
         }
 
         /// <summary>A trip to the store got there: its pallets are in the store (ShipmentSystem.DeliverCollection).</summary>
@@ -353,7 +451,8 @@ namespace WareFlow.Sim.Systems
                 exitSide = Roll(s, key, 4) < 0.5 ? -1 : 1,
                 pts = new List<Vec2> { new Vec2(0, 0) },
             });
-            t.capacity = Math.Max(TRUCK_SPECS[kind].capacity[1], pallets);
+            // a truck of its kind's size: a trip is never more than a load of the biggest the site takes (TripMax)
+            t.capacity = TRUCK_SPECS[kind].capacity[1];
             t.condition = 70 + Math.Floor(Roll(s, key, 5) * 30);
             t.livery = Roll(s, key, 7);
             sh.truckId = t.id;

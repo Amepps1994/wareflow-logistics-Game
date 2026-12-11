@@ -69,9 +69,15 @@ namespace WareFlow.Game
         {
             if (k == Kind.gritter) return VehicleModels.Gritter((lamps & 1) != 0, (lamps & 4) != 0);
             int detail = GraphicsQuality.Detail;
+            // (audit 2.10) a lorry's mesh shows only its head and tail lamps, so its key leaves the other bits out: braking
+            // had built and kept every lorry look twice, a second 29k-vertex mesh the same as the first
+            if (Lorry(k)) lamps &= 1;
             string key = $"{k}:{paint}:{lamps}:{detail}";
             if (cache.TryGetValue(key, out var hit) && hit != null) return hit;
             Mesh m = Lorry(k) ? LorryMesh(k, paint, (lamps & 1) != 0, key) : Car(k, paint, (lamps & 1) != 0, (lamps & 2) != 0, detail, key, (lamps & EMPTY) == 0);
+            // nothing reads a traffic mesh back (each is only drawn, by WorldTraffic and WorldCarPark), so its copy in
+            // the CPU's memory goes once it is on the GPU (about 1.4 MB for an artic)
+            m.UploadMeshData(true);
             cache[key] = m;
             return m;
         }

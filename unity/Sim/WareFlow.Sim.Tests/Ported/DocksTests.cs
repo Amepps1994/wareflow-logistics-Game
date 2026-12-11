@@ -70,7 +70,7 @@ namespace WareFlow.Sim.Tests.Ported
             Eq(r.ok, false);
             double cash = h.s.economy.cash;
             Ok(h.cmd.RepairDock("D3").ok);
-            Num(h.s.economy.cash, cash - 800);
+            Num(h.s.economy.cash, cash - DOCK_REPAIR.cost);
             Ok(h.Run(30, () => h.s.docks["D3"].status == DockStatus.available), "repaired within half a minute");
             Ok(h.cmd.AssignDock("TRK-2481", "D3").ok);
         }
@@ -85,13 +85,13 @@ namespace WareFlow.Sim.Tests.Ported
             double cash = h.s.economy.cash;
             Ok(h.cmd.RepairDock(d.id).ok);
             Eq(ev.resolved, true, "the open fault card is answered");
-            Num(h.s.economy.cash, cash - 800);
+            Num(h.s.economy.cash, cash - DOCK_REPAIR.cost);
             h.Run(1);
             Eq(d.status, DockStatus.offline, "the crew is still at work");
             var again = h.cmd.RepairDock(d.id);
             Ok(again.ok);
             Match(again.message, @"^Dock \d is already due back in \d+ s\.$");
-            Num(h.s.economy.cash, cash - 800, "no second bill");
+            Num(h.s.economy.cash, cash - DOCK_REPAIR.cost, "no second bill");
             Eq(h.s.economy.ledger.Count(l => l.label.StartsWith("Repair Dock", StringComparison.Ordinal)), 1);
             Ok(h.Run(25, () => d.status != DockStatus.offline), "back online");
             // a fault left to its default can still be hurried, but not past the credit line
@@ -106,7 +106,7 @@ namespace WareFlow.Sim.Tests.Ported
             Num(h.s.economy.cash, CREDIT_LIMIT + 100);
             h.s.economy.cash = 10000;
             Ok(h.cmd.RepairDock(d2.id).ok);
-            Num(h.s.economy.cash, 9200);
+            Num(h.s.economy.cash, 10000 - DOCK_REPAIR.cost);
             Ok(d2.offlineUntil <= h.s.time + 18, "the wait is cut short");
         }
 

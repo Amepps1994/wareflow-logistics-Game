@@ -81,9 +81,13 @@ namespace WareFlow.Sim.Config
 
         public static TierDef TierDef(int tier) => TIERS[Math.Max(0, Math.Min(TIERS.Count - 1, tier - 1))];
 
-        /// <summary>Network level that first offers national contracts (tier 5), and flagship ones (tier 6).</summary>
+        /// <summary>
+        /// Network level that first offers national contracts (tier 5), and flagship ones (tier 6). Audit 2.10 (ECON-L9):
+        /// flagship contracts came at level 8 and the fourth offer at level 9 until 2.10, which left level 9 thin; the two
+        /// have swapped, so the largest contracts are what level 9 brings.
+        /// </summary>
         public const int NATIONAL_LEVEL = 5;
-        public const int FLAGSHIP_LEVEL = 8;
+        public const int FLAGSHIP_LEVEL = 9;
 
         /// <summary>
         /// The largest contract size class the network level offers (a building's size caps it again: Warehouse.SiteTier):
@@ -91,8 +95,8 @@ namespace WareFlow.Sim.Config
         /// </summary>
         public static int TopTier(int level) => level >= FLAGSHIP_LEVEL ? 6 : level >= NATIONAL_LEVEL ? 5 : Math.Max(1, Math.Min(4, level));
 
-        /// <summary>Network level from which each site keeps four offers open instead of OFFERS.maxOpen (round 7).</summary>
-        public const int FOUR_OFFERS_LEVEL = 9;
+        /// <summary>Network level from which each site keeps four offers open instead of OFFERS.maxOpen (round 7; level 9 until audit 2.10, FLAGSHIP_LEVEL).</summary>
+        public const int FOUR_OFFERS_LEVEL = 8;
 
         /// <summary>Offers a site keeps open at once at this network level.</summary>
         public static int MaxOpenOffers(int level) => level >= FOUR_OFFERS_LEVEL ? OFFERS.maxOpen + 1 : OFFERS.maxOpen;
@@ -209,9 +213,14 @@ namespace WareFlow.Sim.Config
         {
             /// <summary>A client in good standing offers to renew this long before the term ends (game minutes).</summary>
             public const double lead = 240;
-            /// <summary>Renewals ask for a little more work and pay a little more.</summary>
+            /// <summary>
+            /// Renewals ask for a little more work and pay a little more. Audit 2.10 (ECON-RUNAWAY): the pay was 1.04 until
+            /// 2.10, and renewals chain without a cap (a client renewed four times paid 17 % more a pallet), so the
+            /// company's cash ran away from level 6; a renewal now adds a per cent (a dollar a pallet or none, as the
+            /// rates round), and the extra work is what grows the client's worth.
+            /// </summary>
             public const double volume = 1.1;
-            public const double pay = 1.04;
+            public const double pay = 1.01;
         }
 
         /// <summary>A newly signed client's first delivery comes in this many game minutes; its first order once some stock is in.</summary>
