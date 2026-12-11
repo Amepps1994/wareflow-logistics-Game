@@ -22,7 +22,7 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         public static double NextShiftWages(GameState s)
         {
-            if (s.staff == null || s.staffing == null) return (s.forklifts.Count * ECONOMY.forkliftPerHour + Warehouse.FacilityPerHour(s, ECONOMY.facilityPerHour)) * 8;
+            if (s.staff == null || s.staffing == null) return (s.forklifts.Count * Warehouse.ForkliftPerHour(s) + Warehouse.FacilityPerHour(s, ECONOMY.facilityPerHour)) * 8;
             var shift = NextShiftChange(s.time).shift;
             var def = SHIFT_BY_ID[shift];
             double hours = (def.end - def.start + 24) % 24;
@@ -39,7 +39,7 @@ namespace WareFlow.Sim.Systems
             // own (BusinessSystem): only the chargers' electricity is left to book here
             bool real = Business.On(s);
             // a bigger building costs more to run; accountants in the office negotiate some of it away
-            double perSecond = real ? 0 : (forklifts * ECONOMY.forkliftPerHour + Warehouse.FacilityPerHour(s, ECONOMY.facilityPerHour)) / GAME_HOUR;
+            double perSecond = real ? 0 : (forklifts * Warehouse.ForkliftPerHour(s) + Warehouse.FacilityPerHour(s, ECONOMY.facilityPerHour)) / GAME_HOUR;
             double cut = OfficeEffects.Of(s).costCut;
             if (cut > 0 && s.office != null) s.office.costSavedToday += perSecond * cut * dt;
             e.costAccumulator += perSecond * (1 - cut) * dt;

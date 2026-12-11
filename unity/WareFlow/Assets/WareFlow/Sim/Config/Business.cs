@@ -23,6 +23,12 @@ namespace WareFlow.Sim.Config
         /// <summary>The career keeps the real books.</summary>
         public static bool On(GameState s) => s?.progress?.business != null;
 
+        /// <summary>A forklift's own running cost a game hour here: the real books' lease (FACILITY.leasePerHour) or the classic figure for the site's size (Warehouse.ForkliftPerHour).</summary>
+        public static double ForkliftPerHour(GameState s) => On(s) ? FACILITY.leasePerHour : Warehouse.ForkliftPerHour(s);
+
+        /// <summary>The building's running cost a game hour at `size` as the upgrade cards give it: the classic figure (Warehouse.SIZES), or the one the real books are scaled from (FACILITY.perHour).</summary>
+        public static double BuildingPerHour(GameState s, int size) => On(s) ? FACILITY.perHour[Math.Max(0, Math.Min(FACILITY.perHour.Length - 1, size - 1))] : Warehouse.SizeDef(size).facilityPerHour;
+
         /// <summary>
         /// Clients' credit (credit ratings, payment and failure). Real firms check a client's credit before signing: an
         /// A-rated client pays to the day, a B now and then a little late, a C (a small or stretched business) often late,
@@ -123,10 +129,10 @@ namespace WareFlow.Sim.Config
         }
 
         /// <summary>
-        /// What running a building costs, as shares of the classic figure for its size (Warehouse.facilityPerHour), so a real
-        /// career pays the same on average: rent (about half, as for a leased warehouse), business rates (property tax),
-        /// insurance, utilities, upkeep (maintenance, cleaning and security) and systems (the warehouse management system and
-        /// IT). Rent, rates and insurance are paid a month ahead; the rest daily, as direct debits.
+        /// What running a building costs, as shares of the classic figure for its size (FACILITY.perHour: Warehouse.SIZES
+        /// facilityPerHour as it was until audit 2.10), FACILITY.scale times over: rent (about half, as for a leased
+        /// warehouse), business rates (property tax), insurance, utilities, upkeep (maintenance, cleaning and security) and
+        /// systems (the warehouse management system and IT). Rent, rates and insurance are paid a month ahead; the rest daily, as direct debits.
         /// </summary>
         public static class FACILITY
         {
@@ -152,8 +158,24 @@ namespace WareFlow.Sim.Config
             /// <summary>Risk controls the insurer credits: guard rails and walkways, and safety training, each this much off.</summary>
             public const double controlDiscount = 0.1;
 
-            /// <summary>Each forklift's full-service lease (the classic per-forklift running cost, as a lease paid daily).</summary>
-            public const double leasePerHour = ECONOMY.forkliftPerHour;
+            /// <summary>
+            /// The classic running cost a game hour the real building's lines are scaled from: by size (small unit, warehouse,
+            /// distribution centre) and for a site from before sizes. Audit 2.10 raised the classic figures (Warehouse.SIZES
+            /// facilityPerHour) to weigh on a big network's books; the real business already pays a real building's rent,
+            /// rates and bills (`scale`), so it keeps the figures it was set from.
+            /// </summary>
+            public static readonly double[] perHour = { 16, 27, 38 };
+            public const double legacyPerHour = 27;
+
+            /// <summary>The classic figure a game hour that a site's real building costs are scaled from (FACILITY.perHour).</summary>
+            public static double PerHour(ISizedSite s) => s.Building != null ? perHour[Math.Max(0, Math.Min(perHour.Length - 1, s.Building.size - 1))] : legacyPerHour;
+
+            /// <summary>
+            /// Each forklift's full-service lease, paid daily: the classic per-forklift running cost until 2.10. It does not
+            /// follow the classic figure's rise in audit 2.10 (Warehouse.SIZES forkliftPerHour, up to $30), for the same reason as
+            /// the building: the real books' costs were set as a real firm's, and the real business was the leaner of the two.
+            /// </summary>
+            public const double leasePerHour = 14;
 
             static double[] Normalise(double[] xs)
             {

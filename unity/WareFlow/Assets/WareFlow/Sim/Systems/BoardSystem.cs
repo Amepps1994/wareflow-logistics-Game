@@ -63,6 +63,13 @@ namespace WareFlow.Sim.Systems
             return f;
         }
 
+        /// <summary>The company's revenue in the calendar month before the one `day` falls in, every site together (what the board's targets and a hall of fame star pay a share of).</summary>
+        public static double LastMonthRevenue(IList<GameState> states, int day)
+        {
+            int month = League.MonthOf(day);
+            return month < 1 ? 0 : Figures(states, League.FirstDay(month - 1), League.LastDay(month - 1)).revenue;
+        }
+
         /// <summary>Upgrade levels bought, building expansions and sites open, every site together (the investment target counts their rise).</summary>
         public static int InvestCount(IList<GameState> states)
         {

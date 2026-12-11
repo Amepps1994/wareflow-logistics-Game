@@ -113,7 +113,9 @@ namespace WareFlow.Sim.UiModel
                 v.share = Math.Max(0, Math.Min(1, (p.xp - from) / (to - from)));
                 v.xpText = $"Hall of fame · {(stars == 0 ? "no stars yet" : stars == 1 ? "1 star" : $"{stars} stars")} · {Format.FmtInt(Math.Floor(p.xp))} XP";
                 v.nextText = $"{Format.FmtInt(Math.Max(0, Math.Ceiling(to - p.xp)))} XP to hall of fame star {stars + 1}";
-                v.nextBrings = stars + 1 <= Perks.STAR_POINTS ? $"{Format.FmtMoney(Levels.STAR_PRIZE)} and a perk point" : Format.FmtMoney(Levels.STAR_PRIZE);
+                // the prize as the last month's revenue would pay it now (Levels.StarPrize)
+                double prize = Levels.StarPrize(BoardSystem.LastMonthRevenue(states, states.Count > 0 ? states[0].day : 1));
+                v.nextBrings = stars + 1 <= Perks.STAR_POINTS ? $"{Format.FmtMoney(prize)} and a perk point" : Format.FmtMoney(prize);
                 v.pace = Pace(states, Math.Max(0, to - p.xp), $"star {stars + 1}");
             }
             foreach (var l in Levels.LEVELS)
@@ -204,7 +206,7 @@ namespace WareFlow.Sim.UiModel
             if (row >= 0) o.Add($"The {Perks.ROWS[row].ToLowerInvariant()} row of perks");
             if (level == Goals.NATION_LEVEL) o.Add($"Goals: the {Goals.NATION_CHAPTER} chapter");
             if (level == Levels.LEVELS.Count) o.Add("A place in the trade's hall of fame");
-            if (level == Levels.LEVELS.Count) o.Add($"A hall of fame star every {Format.FmtInt(Levels.STAR_XP)} XP after it: {Format.FmtMoney(Levels.STAR_PRIZE)}, and a perk point for the first {Perks.STAR_POINTS}");
+            if (level == Levels.LEVELS.Count) o.Add($"A hall of fame star every {Format.FmtInt(Levels.STAR_XP)} XP after it: {Js.S(JsMath.Round(Levels.STAR_PRIZE_SHARE * 1000) / 10)}% of the last month's revenue, and a perk point for the first {Perks.STAR_POINTS}");
             o.Add(level == Levels.LEVELS.Count ? "The last perk point" : "A perk point");
             return o;
         }

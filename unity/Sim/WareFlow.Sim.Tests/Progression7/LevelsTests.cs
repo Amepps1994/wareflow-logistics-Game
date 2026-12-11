@@ -40,13 +40,37 @@ namespace WareFlow.Sim.Tests.Progression7
                 double step = Levels.LEVELS[i].xp - Levels.LEVELS[i - 1].xp;
                 double before = Levels.LEVELS[i - 1].xp - Levels.LEVELS[i - 2].xp;
                 Assert.True(step > before, $"the step to level {i + 1} ({step}) is longer than the one before ({before})");
-                Assert.True(step < before * 2, $"but not the curve's 2.6 times ({step} after {before})");
+                Assert.True(step < before * Levels.XP_CURVE.growth, $"but not the curve's {Levels.XP_CURVE.growth} times ({step} after {before})");
             }
             Assert.All(Levels.LEVELS, l => Assert.False(string.IsNullOrEmpty(l.name) || string.IsNullOrEmpty(l.unlockText)));
             Assert.Equal(Levels.LEVELS.Count, Levels.LEVELS.Select(l => l.name).Distinct().Count());
-            // the curve version is unchanged: no saved career's XP moves
-            Assert.Equal(2, Levels.XP_CURVE.version);
             Assert.Equal("Hall of Fame", Levels.LevelDef(99).name);
+        }
+
+        [Fact(DisplayName = "audit 2.10's national XP: a career saved under the old table keeps its level and its share of the way to the next")]
+        public void OldNationalXp()
+        {
+            Assert.Equal(3, Levels.XP_CURVE.version);
+            var old = Levels.PAST_LEVEL_XP[2];
+            Assert.Equal(Levels.LEVELS.Count, old.Length);
+            // levels 1 to 4 are the curve's, as they were
+            for (int l = 1; l <= Levels.CURVE_LEVELS; l++) Assert.Equal(old[l - 1], Levels.LevelXp(l));
+            // halfway from level 7 to 8 under the old table, halfway under the new one
+            var p = new Progress { level = 7, xp = (old[6] + old[7]) / 2, xpCurve = 2 };
+            Assert.True(Levels.UpgradeXpCurve(p));
+            Assert.Equal(7, p.level);
+            Assert.Equal((Levels.LevelXp(7) + Levels.LevelXp(8)) / 2, p.xp);
+            Assert.Equal(Levels.XP_CURVE.version, p.xpCurve);
+            Assert.False(Levels.UpgradeXpCurve(p));
+            // at the top the XP past it carries as it is, so the hall of fame's stars (and their perk points) stay
+            var top = new Progress { level = 10, xp = old[9] + 2.5 * Levels.STAR_XP, xpCurve = 2 };
+            Levels.UpgradeXpCurve(top);
+            Assert.Equal(Levels.LevelXp(10) + 2.5 * Levels.STAR_XP, top.xp);
+            Assert.Equal(2, Levels.HallStars(top.level, top.xp));
+            // a level 4 career short of level 5 keeps its share too
+            var four = new Progress { level = 4, xp = old[3] + (old[4] - old[3]) / 4, xpCurve = 2 };
+            Levels.UpgradeXpCurve(four);
+            Assert.Equal(JsMath.Round(Levels.LevelXp(4) + (Levels.LevelXp(5) - Levels.LevelXp(4)) / 4), four.xp);
         }
 
         [Fact(DisplayName = "XP past several levels at once (a career saved at the old top) comes up to its level in one check, announced once")]
@@ -54,7 +78,7 @@ namespace WareFlow.Sim.Tests.Progression7
         {
             var n = Career(4);
             var s = n.Active.state;
-            n.progress.xp = 200000;
+            n.progress.xp = Levels.LevelXp(7) + 15000;
             Assert.DoesNotContain(s.notifications, x => x.title.StartsWith("Network level", System.StringComparison.Ordinal));
             for (int i = 0; i < 31; i++) n.Tick();
             Assert.Equal(7, n.progress.level);
@@ -62,15 +86,16 @@ namespace WareFlow.Sim.Tests.Progression7
             var notes = s.notifications.Where(x => x.title.StartsWith("Network level", System.StringComparison.Ordinal)).ToList();
             Assert.Single(notes);
             Assert.Equal("Network level 7: Logistics Group", notes[0].title);
-            // and no further: level 8 asks for 265,000
+            // and no further: level 8 asks for more (Levels.LevelXp(8))
             for (int i = 0; i < 60; i++) n.Tick();
             Assert.Equal(7, n.progress.level);
         }
 
-        [Fact(DisplayName = "national contracts from level 5 and flagship from 8, at a distribution centre only; levels 1 to 4 offer what they did")]
+        [Fact(DisplayName = "national contracts from level 5 and flagship from 9 (8 until audit 2.10), at a distribution centre only; levels 1 to 4 offer what they did")]
         public void Tiers()
         {
-            Assert.Equal(new[] { 1, 2, 3, 4, 5, 5, 5, 6, 6, 6 }, Enumerable.Range(1, 10).Select(Contracts.TopTier));
+            Assert.Equal(9, Contracts.FLAGSHIP_LEVEL);
+            Assert.Equal(new[] { 1, 2, 3, 4, 5, 5, 5, 5, 6, 6 }, Enumerable.Range(1, 10).Select(Contracts.TopTier));
             Assert.Equal("National", Contracts.TierDef(5).label);
             Assert.Equal("Flagship", Contracts.TierDef(6).label);
             Assert.True(Contracts.TierDef(5).value > Contracts.TierDef(4).value && Contracts.TierDef(6).value > Contracts.TierDef(5).value, "each pays more");
@@ -85,16 +110,16 @@ namespace WareFlow.Sim.Tests.Progression7
             Assert.Equal(1, Warehouse.SiteTier(Site(1), 10));
             Assert.Equal(2, Warehouse.SiteTier(Site(2), 10));
             Assert.Equal(5, Warehouse.SiteTier(Site(3), 5));
-            Assert.Equal(5, Warehouse.SiteTier(Site(3), 7));
-            Assert.Equal(6, Warehouse.SiteTier(Site(3), 8));
+            Assert.Equal(5, Warehouse.SiteTier(Site(3), Contracts.FLAGSHIP_LEVEL - 1));
+            Assert.Equal(6, Warehouse.SiteTier(Site(3), Contracts.FLAGSHIP_LEVEL));
             // a site from before sizes counts as a distribution centre
             Assert.Equal(6, Warehouse.SiteTier(new SizedSite("southfield", new Dictionary<UpgradeId, int>(), null), 9));
         }
 
-        [Fact(DisplayName = "a distribution centre at level 8 is offered flagship contracts, mostly")]
+        [Fact(DisplayName = "a distribution centre at the flagship level is offered flagship contracts, mostly")]
         public void FlagshipOffers()
         {
-            var n = Career(8, 500000, unit: false);
+            var n = Career(Contracts.FLAGSHIP_LEVEL, 500000, unit: false);
             var s = n.Active.state;
             s.building = new BuildingState { size = 3, expansions = 0 };
             var tiers = new List<int>();
@@ -108,13 +133,14 @@ namespace WareFlow.Sim.Tests.Progression7
             Assert.True(tiers.Count(t => t == 6) > tiers.Count / 3, $"flagship first: {string.Join(",", tiers)}");
         }
 
-        [Fact(DisplayName = "four offers open at a time from level 9, three before")]
+        [Fact(DisplayName = "four offers open at a time from level 8 (9 until audit 2.10), three before")]
         public void FourOffers()
         {
-            Assert.Equal(3, Contracts.MaxOpenOffers(8));
-            Assert.Equal(4, Contracts.MaxOpenOffers(9));
+            Assert.Equal(8, Contracts.FOUR_OFFERS_LEVEL);
+            Assert.Equal(3, Contracts.MaxOpenOffers(Contracts.FOUR_OFFERS_LEVEL - 1));
+            Assert.Equal(4, Contracts.MaxOpenOffers(Contracts.FOUR_OFFERS_LEVEL));
             Assert.Equal(4, Contracts.MaxOpenOffers(10));
-            var n = Career(9, 500000);
+            var n = Career(Contracts.FOUR_OFFERS_LEVEL, 500000);
             var s = n.Active.state;
             for (int i = 0; i < 30 * 60 * 60 && s.contracts.offers.Count(o => string.IsNullOrEmpty(o.renewalOf)) < 4; i++)
             {
@@ -184,11 +210,11 @@ namespace WareFlow.Sim.Tests.Progression7
             Assert.Contains("Medium contract offers at a warehouse or bigger", CareerViews.Unlocks(2));
             Assert.Contains("Large contract offers at a distribution centre", CareerViews.Unlocks(3));
             Assert.Contains("National contract offers at a distribution centre", CareerViews.Unlocks(5));
-            Assert.Contains("Flagship contract offers at a distribution centre", CareerViews.Unlocks(8));
+            Assert.Contains("Flagship contract offers at a distribution centre", CareerViews.Unlocks(Contracts.FLAGSHIP_LEVEL));
             Assert.Contains("The Premier Logistics League, from the next month", CareerViews.Unlocks(6));
             Assert.Contains("The National Logistics League, from the next month", CareerViews.Unlocks(4));
             Assert.Contains("Research: a second company focus, and its follow-on", CareerViews.Unlocks(7));
-            Assert.Contains("4 contract offers open at a time at every site, not 3", CareerViews.Unlocks(9));
+            Assert.Contains("4 contract offers open at a time at every site, not 3", CareerViews.Unlocks(Contracts.FOUR_OFFERS_LEVEL));
             Assert.Contains("A place in the trade's hall of fame", CareerViews.Unlocks(10));
             Assert.Contains("The foundations row of perks", CareerViews.Unlocks(2));
             Assert.Contains("The know-how row of perks", CareerViews.Unlocks(5));
@@ -201,8 +227,9 @@ namespace WareFlow.Sim.Tests.Progression7
             Assert.Equal("national contracts, the know-how perks and a perk point", CareerViews.Brings(5));
             Assert.Equal("the Premier Logistics League and a perk point", CareerViews.Brings(6));
             Assert.Equal("a second company focus and a perk point", CareerViews.Brings(7));
-            Assert.Equal("flagship contracts, the mastery perks and a perk point", CareerViews.Brings(8));
-            Assert.Equal("4 offers open at a time and a perk point", CareerViews.Brings(9));
+            // audit 2.10: the fourth offer at level 8, with the mastery perks, and flagship contracts at level 9
+            Assert.Equal("the mastery perks, 4 offers open at a time and a perk point", CareerViews.Brings(Contracts.FOUR_OFFERS_LEVEL));
+            Assert.Equal("flagship contracts and a perk point", CareerViews.Brings(Contracts.FLAGSHIP_LEVEL));
             Assert.Equal("the hall of fame and the last perk point", CareerViews.Brings(10));
         }
 
@@ -210,28 +237,29 @@ namespace WareFlow.Sim.Tests.Progression7
         public void Card()
         {
             var n = Career(4);
-            n.progress.xp = 50000;
+            double l5 = Levels.LevelXp(5), l4 = Levels.LevelXp(4);
+            n.progress.xp = l5 - 20000;
             var s = n.Active.state;
             s.economy.days.Add(new DayRecord { day = 1, xp = 4000 });
             s.economy.days.Add(new DayRecord { day = 2, xp = 5000 });
             s.economy.days.Add(new DayRecord { day = 3, xp = 6000 });
             var v = CareerViews.View(n.States, n.progress);
             Assert.Equal(4, v.level);
-            Assert.Equal("50,000 / 70,000 XP", v.xpText);
+            Assert.Equal($"{Format.FmtInt(l5 - 20000)} / {Format.FmtInt(l5)} XP", v.xpText);
             Assert.Equal("20,000 XP to level 5, National Network", v.nextText);
-            Assert.Equal((50000 - 31100) / (70000.0 - 31100), v.share, 9);
+            Assert.Equal((l5 - 20000 - l4) / (l5 - l4), v.share, 9);
             Assert.Equal("About 5,000 XP a day lately (the last 3 days): level 5 in about 4 days at that pace.", v.pace);
             Assert.Equal(new[] { LevelRowState.reached, LevelRowState.reached, LevelRowState.reached, LevelRowState.current, LevelRowState.next, LevelRowState.ahead }, v.levels.Take(6).Select(r => r.state));
             Assert.Equal("Start", v.levels[0].xpText);
-            Assert.Equal("70,000 XP", v.levels[4].xpText);
+            Assert.Equal($"{Format.FmtInt(l5)} XP", v.levels[4].xpText);
             n.progress.level = 10;
-            n.progress.xp = 512340;
+            n.progress.xp = Levels.LevelXp(10) + 32340;
             v = CareerViews.View(n.States, n.progress);
             // round 8: past the top level the card counts the hall of fame's stars (Progression8/NationTests)
-            Assert.Equal("Hall of fame · no stars yet · 512,340 XP", v.xpText);
+            Assert.Equal($"Hall of fame · no stars yet · {Format.FmtInt(Levels.LevelXp(10) + 32340)} XP", v.xpText);
             Assert.Equal("27,660 XP to hall of fame star 1", v.nextText);
             Assert.Equal("About 5,000 XP a day lately (the last 3 days): star 1 in about 6 days at that pace.", v.pace);
-            Assert.Equal((512340 - 480000) / 60000.0, v.share, 9);
+            Assert.Equal(32340 / Levels.STAR_XP, v.share, 9);
         }
 
         [Fact(DisplayName = "the level-4 goal no longer calls itself the top on the Goals tab; its recorded line is untouched")]
