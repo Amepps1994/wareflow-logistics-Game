@@ -70,9 +70,21 @@ namespace WareFlow.Sim.Tests
             return s.Length > 120 ? s.Substring(0, 117) + "..." : s;
         }
 
+        /// <summary>
+        /// The XP curve's version as the TypeScript game wrote it into every career (Progress.xpCurve). Audit 2.10 (ECON-XP)
+        /// raised the national levels' XP, so the C# game writes Levels.XP_CURVE.version (3) and carries a career's XP over
+        /// from 2: a recording made before then shows 2 where the state has 3, and nothing else moves with it until a career
+        /// reaches level 5.</summary>
+        public const int TS_XP_CURVE = 2;
+
+        static bool XpCurveAsRecorded(string path, JToken e, JToken a) =>
+            path.EndsWith(".progress.xpCurve", StringComparison.Ordinal) && e?.Type == JTokenType.Integer && (int)e == TS_XP_CURVE
+            && a?.Type == JTokenType.Integer && (int)a == WareFlow.Sim.Config.Levels.XP_CURVE.version;
+
         static void Walk(JToken e, JToken a, string path, List<string> o, int max)
         {
             if (o.Count >= max) return;
+            if (XpCurveAsRecorded(path, e, a)) return;
             if (IsNullish(e) && IsNullish(a)) return;
             if (IsNullish(e) || IsNullish(a))
             {
