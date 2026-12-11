@@ -749,9 +749,9 @@ namespace WareFlow.Sim.Systems
         /// <summary>
         /// The deadlock breaker lets truck <paramref name="t"/> pass through <paramref name="hit"/>, the vehicle in its way, for
         /// 4 s. A truck held again as soon as its last pass ran out passes through every vehicle in its way, for 6 s: with three
-        /// trucks each in the way of both others, each pass let a truck into the next one's way and no further, so the three
-        /// passed into each other in turn and stood for good (audit 2.10: Make it pay, the growing player, seed 3, day 3 11:00,
-        /// with the yard, the gate and the road held to the end). <see cref="GHOST_ALL"/> is a value of the saved ghostOf, which
+        /// trucks each in the way of both others, each pass let a truck into the next one's way and no further, and as the
+        /// pass ran out the first was in its way again, so the three stood for good (audit 2.10: Make it pay, the growing
+        /// player, seed 3, day 3 11:00, with the yard, the gate and the road held to the end). <see cref="GHOST_ALL"/> is a value of the saved ghostOf, which
         /// a game before 2.10 reads as a vehicle that is not there: the truck waits for the breaker again.
         /// </summary>
         static void PassThrough(GameState s, Truck t, Hit hit)
