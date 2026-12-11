@@ -1048,11 +1048,12 @@ Revert the commit. A save made with a delivery at the truck stop loads in 2.8.0 
 is replaced when it comes onto the map); nothing else new is kept in a save. Revert the recordings and the peaks baseline
 with the code.
 
-## 22. Audit 2.10: engineering, gameplay, graphics and performance (2026-12-09/10)
+## 22. Audit 2.10: engineering, gameplay, graphics and performance (2026-12-09/11)
 
 On branch `claude/project-thread-l3xnce` in `.worktrees\audit-2.10`, off main `0daa96a` (2.9.0). Andrew asked for a
 full audit with measured baselines, independent lanes, isolated branches and a release candidate for review, not
-published. The report, the pictures and the prioritised roadmap are in
+published. On 2026-12-10 he asked for the roadmap's recommended tasks to be carried out and then for 2.10.0 to be pushed
+and published (round 2 below). The report, the pictures and the prioritised roadmap are in
 [briefs/audit-2.10/README.md](../../briefs/audit-2.10/README.md).
 
 ### 22.1 How the work was done
@@ -1076,6 +1077,14 @@ published. The report, the pictures and the prioritised roadmap are in
 4. **The picture check of the built release candidate** found that Ultra without MSAA draws a broken world. It was
    traced with test players to depth priming with the screen-space reflections, fixed, and checked again in a
    player.
+5. **Round 2 (Andrew's word, 2026-12-10): the four roadmap decisions as recommended.**
+   - The staged door and audit day were built on the audit branch.
+   - The overflow store and spot work rules, and the economy, were each built by a lane on its own branch
+     (`audit210-overflow`, `audit210-econ2`), measured there and merged.
+   - The staged door showed the yard tractor's stand-off and a store order taken after the pallet was down; both were
+     fixed.
+   - The recordings the changes move were re-recorded, each set in its own commit, and the peaks baseline once for the
+     staged door and once for the economy.
 
 ### 22.2 What changed
 
@@ -1096,6 +1105,15 @@ See the brief's section 3 for the full table with evidence. In short:
 | A braking lorry keeps its one traffic mesh (the brake bit left out of a lorry's key); traffic meshes drop their CPU copy | `Game/TrafficModels.Get` | CODE-READ (smoke and save check pass) |
 | Recordings: sim-cs (6 cases), views-cs (5), serviceAdvice-cs (7), saves-cs (3), harness-cs (1) re-recorded for the card prices; the peaks baseline's six "grown" runs; the guided career's service advice compared with the original without the two readings the call-out price moves | `Fixtures`, `tests/fixtures/peaks/baseline-hub.json`, `Fixture.SameBeforeHandover` | VERIFIED |
 | Version 2.10.0 | `GameVersion.cs`, `ProjectSettings.asset` | VERIFIED |
+| Round 2: the basic yard autopilot docks an outbound truck at the door its load is staged at (STAGED-DOOR) | `Systems/DockSystem.YardAutopilot`; `Audit10/StagedDoorTests` | VERIFIED: 24 extra seeds, grow revenue +3.4 %, late loads -31 % |
+| Round 2: YT-1 no longer waits on a truck that stopped for it, is named by a truck it holds at its path's end, and waits by the staged door; a store order after the pallet is down is refused | `Systems/YardSystem`, `TruckSystem.Drive`, `Commands/ForkliftCommands` | VERIFIED: busy-yard test 4 -> 8 trucks helped |
+| Round 2, taken out: a truck the deadlock breaker lets through again right after its pass goes through every vehicle in its way (3ee8f01), then the same but keeping its place in its queue (8b909a4); three trucks each in the way of both others locked the yard for good (Make it pay, seed 3) | `Systems/TruckSystem.PassThrough`; `Audit10/YardFreezeTests`; reverted in a15db95 | NOT SHIPPED: both freed the saved run, but over 360 play-outs left 12 and 13 runs with reputation under 50 against 6 without them |
+| Round 2: the eve-of-audit notice; the scripted players prepare and hold off (CHAL-AUDIT) | `Accreditation.EVE_HOURS`, `AccreditationSystem.Watched`, `NetworkFeatures`, `Advisor`, the tools' players; `Audit10/AuditEveTests` | VERIFIED: growing players' Audit day stars 0-0.33 -> 1.17-1.33 |
+| Round 2: spot work turns down what it would make late; the overflow store keeps the orders' stock, calls back before buying, and moves a truckload the racks can take (OVERFLOW-SPOT, -REORDER, -TRIP) | `Systems/SpotWork`, `DoorTimeline`, `OverflowStore`, `ReorderLevels`, `Gameplay8Views`, `HudGameplay8`; `Audit10/SpotInTimeTests`, `OverflowStoreRulesTests` | VERIFIED: round 8 player reputation 73.2 -> 76.6, store fees -45 % |
+| Round 2: renewals +1 %, a warehouse $60/h and a distribution centre $140/h to run, a distribution centre's forklift $30/h, a hall of fame star 1.5 % of last month's revenue; a building from before sizes and the real books keep their costs (ECON-RUNAWAY) | `Config/Contracts`, `Warehouse`, `Balance`, `Business`, `Levels.StarPrize`, `BoardSystem`, `UpgradeCosts` | VERIFIED: cash on day 50 -25 to -30 % (4 seeds), levels 1-4 as before |
+| Round 2: national levels 75k-780k XP with the old table kept for the carry (XP_CURVE 3); flagship contracts at level 9, the fourth offer at level 8 (ECON-XP, ECON-L9) | `Config/Levels`, `Contracts`, `Challenges`, `Goals`, `Handbook`; `LevelsTests` | VERIFIED |
+| Round 2: the original game's recordings are read with its XP curve version (2) | `Fixture.Walk`, `HarnessTests.PrintWithoutShiftWait` | VERIFIED |
+| Round 2 recordings: 78 comparisons for the staged door (928a69a); 23 for the economy (66965e0); the peaks baseline twice (b18d60f, ab6d778; the yard fix's b7d8c93 went out with it) | `Fixtures`, `tests/fixtures/peaks/baseline-hub.json` | VERIFIED |
 
 ### 22.3 Validation
 
@@ -1108,10 +1126,16 @@ See the brief's section 3 for the full table with evidence. In short:
 | Challenge play-outs (360) | final RC against 2.9.0: game overs 2 → 0, belt jams 21 → 14, gate jams 0 → 0, reputation below 20 in 9 → 6 runs, stars 1.72 → 2.07; Audit day reputation 66.9 → 50.6 with stars level (the card prices; CHAL-AUDIT). The scan before the yard fix found the gate jam it removes; the fix changed 4 of 360 runs | VERIFIED |
 | Built player 2.10.0 (c7879fe) | smoke 0 errors, save check 5 of 5; Ultra + DLSS whole on the RTX | VERIFIED |
 | Bench, 2.9.0 against the RC | quiet PC, interleaved A B B A, 28 runs: Intel Low/Balanced/High within ±0.7 %, Ultra +9.5 to +10.4 %; RTX every preset +0.8 to +2.8 % | VERIFIED |
+| Round 2: full suite | merged economy (4fc29c5): 36 comparisons failed, all recordings or the XP curve version; after 782bd07 and 66965e0 (the code that ships): 1497 passed, 0 failed, 25 skipped; with the yard fix (b7d8c93, 8b909a4): 1498 passed, 0 failed | VERIFIED |
+| Round 2: acceptance, soak | 19/19; soak 30 gate passed (heap +0.1 MB, peak working set 67.6 MB) | VERIFIED |
+| Round 2: peaks | staged door: gates failed (grow revenue −6.8 %, grown reputation 89.9 → 86.3), traced to different offers drawn; 24 unused seeds better on every median; re-recorded (b18d60f). Economy: gates passed, re-recorded (ab6d778). Yard fix: gates passed, 33 of 36 identical, re-recorded (b7d8c93), put back with the fix taken out | VERIFIED |
+| Round 2: challenge play-outs (360) | the code that ships against the first RC: game overs 0 → 1, gate jams 0 → 1 (one run: the three-truck lock), belt jams 14 → 18, reputation below 50 in 37 → 6 runs, below 20 in 6 → 1, stars 2.07 → 2.23, reputation 77.9 → 85.5; Audit day 0.54 → 1.38 stars. With the yard fix: no game over from a lock, but reputation below 50 in 12 (first) and 13 (reworked) runs | VERIFIED |
+| Round 2: bench | not run: no rendering code changed | NOT RUN |
 
 Not run: a person playing; AMD GPUs; High with a temporal upscaler in rain (no picture: the smoke run has no rain).
 
 ### 22.4 Rollback
 
-Revert the branch. No save field was added, so a save made by 2.10.0 opens in 2.9.0. Revert the recordings and the peaks
-baseline with the card prices.
+Revert the branch. No save field was added, so a save made by 2.10.0 opens in 2.9.0. A career at the national levels
+opened in 2.9.0 may go up a level there (2.9.0 asks less XP and does not know XP curve 3); opened in 2.10.0 again, its XP
+is carried once more from 2.9.0's table. Revert the recordings and the peaks baseline with the changes that moved them.

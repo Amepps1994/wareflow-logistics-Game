@@ -247,11 +247,12 @@ pictures in [briefs/gameplay-8/README.md](../../briefs/gameplay-8/README.md); ev
 | SUBSTITUTE | Offer a short order's customer a similar product in stock | dropped: too few similar products in the catalogue |
 | R8-PLAY | A person plays spot work, the store and the two challenges and says whether the pay, the fees and the stars feel fair | open, needs a person |
 
-## 3l. Audit 2.10: engineering, gameplay, graphics and performance (2026-12-09/10)
+## 3l. Audit 2.10: engineering, gameplay, graphics and performance (2026-12-09/11)
 
 On branch `claude/project-thread-l3xnce` in `.worktrees\audit-2.10`, off main 0daa96a (2.9.0). The audit measured
 baselines first: challenge play-outs, careers, the player bench with a busy saved site, and pictures. It then built the
-fixes the evidence supported, and prepared a 2.10.0 release candidate for review, not published. The report, pictures
+fixes the evidence supported, and prepared a 2.10.0 release candidate for review. Round 2 (Andrew, 2026-12-10: carry
+out the recommended tasks, then push and publish) built the four roadmap decisions as recommended. The report, pictures
 and the prioritised roadmap are in [briefs/audit-2.10/README.md](../../briefs/audit-2.10/README.md); the evidence is in
 the [implementation log](implementation-log.md), section 22.
 
@@ -270,7 +271,14 @@ the [implementation log](implementation-log.md), section 22.
 | YARD-FREEZE | A truck held within 0.3 m of the end of its path was never counted as blocked, so it never reached its dock and the trucks round it froze; it now creeps through after the deadlock breaker's 9 s | done (found by the RC's after-scan; in 2.9.0 too) |
 | TRAFFIC-LORRY | A braking lorry no longer builds a second, identical mesh; traffic meshes drop their CPU copy | done (TRAFFIC-MESH on the roadmap does the rest) |
 | BENCH-SAVE, BENCH-SECTIONS | `-wareflowBenchSave`, `-wareflowBenchSections` | done |
-| Roadmap | SAVE-FWD, STAGED-DOOR (Andrew), OVERFLOW-SPOT, OVERFLOW-REORDER, OVERFLOW-TRIP, ECON-RUNAWAY / ECON-XP / ECON-L9 (Andrew), ECON-REAL, REP-SCALE, CHAL-AUDIT (Andrew), CHAL-SPOT, CHAL-PAY, TRAFFIC-MESH, HUD-REDRAW (HUD-COST), CHARGE-BREAK, CHARGER-BUMP, CHECKERS, HUB-SORTERS, HUB-DOOR-HOLD, UNITY-LTS, TOOLS-UAC | open, ranked in the brief's section 6 |
+| STAGED-DOOR | The basic yard autopilot docks an outbound truck at the door its load is staged at | done in round 2: grow revenue +3.4 %, late loads -31 % (24 seeds) |
+| YARD-TRACTOR | YT-1 no longer stands off against a truck stopped for it, and waits by the staged door | done in round 2 (found with the staged door) |
+| YARD-LOCK3 | Three trucks each in the way of both others lock the yard for good (found by round 2's scan: one game over in 360 play-outs) | open, P1: two fixes freed the saved run (3ee8f01, 8b909a4) but left more low-reputation play-outs, so both were reverted (a15db95); the saved run and its test are in 3ee8f01 |
+| STORE-ORDER | A store order for a forklift that has already set its pallet down is refused | done in round 2 |
+| CHAL-AUDIT | The eve-of-audit notice; the scripted players prepare and hold off | done in round 2: growing players' Audit day stars 0-0.33 -> 1.17-1.33 |
+| OVERFLOW-SPOT, OVERFLOW-REORDER, OVERFLOW-TRIP | Spot work turns down work it would make late; the store keeps what the orders need, calls back before buying, and moves a truckload the racks can take | done in round 2: round 8 player reputation 73.2 -> 76.6, store fees -45 % |
+| ECON-RUNAWAY, ECON-XP, ECON-L9 | Renewals +1 %, bigger buildings and a distribution centre's forklifts cost more, star prize 1.5 % of revenue, a longer national stage, flagship at level 9 | done in round 2: cash on day 50 -25 to -30 %, levels 1-4 as before, no game over |
+| Roadmap | SAVE-FWD, ECON-RUNAWAY-2 (Andrew), ECON-REAL, REP-SCALE, CHAL-SPOT, CHAL-PAY, TRAFFIC-MESH, HUD-REDRAW (HUD-COST), CHARGE-BREAK, CHARGER-BUMP, CHECKERS, HUB-SORTERS, HUB-DOOR-HOLD, UNITY-LTS, TOOLS-UAC | open, ranked in the brief's section 6 |
 
 ## 4. Next stages (recommended order, after stage 2)
 
