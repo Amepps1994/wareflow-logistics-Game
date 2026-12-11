@@ -694,7 +694,7 @@ namespace WareFlow.Sim.Systems
             string ghostOf = s.time < t.ghostUntil ? t.ghostOf : null;
             var tractor = s.yard?.tractor;
             var hit = ObstacleAhead(t, spec, m, all, ghostOf, tractor);
-            if (tractor != null && ghostOf != tractor.id)
+            if (tractor != null && ghostOf != tractor.id && ghostOf != GHOST_ALL)
             {
                 double reach = Math.Min(16, (t.speed * t.speed) / (2 * TRUCK.decel) + TRUCK.followGap + 4);
                 double d = TractorInSweep(t, tractor, reach);
@@ -716,9 +716,7 @@ namespace WareFlow.Sim.Systems
                 // one truck of the cycle goes first. The yard tractor normally backs off first (yardSystem); this is the last resort.
                 if (t.blockedFor > TRUCK.ghostAfter && (hit.truck == null || !SingleFile(t, hit.truck) || CycleLeader(s, t)))
                 {
-                    t.ghostUntil = s.time + 4;
-                    t.ghostOf = hit.id;
-                    t.blockedFor = 0;
+                    PassThrough(s, t, hit);
                     t.blockedBy = null;
                 }
             }
@@ -731,12 +729,7 @@ namespace WareFlow.Sim.Systems
                 // yard tractor is named, though: it backs off a truck it holds up (YardSystem.Run), as on the rest of a path.
                 t.blockedFor += dt;
                 t.blockedBy = hit.truck == null ? hit.id : null;
-                if (t.blockedFor > TRUCK.ghostAfter)
-                {
-                    t.ghostUntil = s.time + 4;
-                    t.ghostOf = hit.id;
-                    t.blockedFor = 0;
-                }
+                if (t.blockedFor > TRUCK.ghostAfter) PassThrough(s, t, hit);
             }
             else
             {
@@ -748,6 +741,25 @@ namespace WareFlow.Sim.Systems
             m.s += ds;
             AdvanceChain(t.pts, spec, m, m.s, ds);
             if (m.s >= total - 1e-3) Arrive(ctx, t);
+        }
+
+        /// <summary>A truck's <see cref="Truck.ghostOf"/> while it passes through every vehicle in its way (PassThrough).</summary>
+        public const string GHOST_ALL = "*";
+
+        /// <summary>
+        /// The deadlock breaker lets truck <paramref name="t"/> pass through <paramref name="hit"/>, the vehicle in its way, for
+        /// 4 s. A truck held again as soon as its last pass ran out passes through every vehicle in its way, for 6 s: with three
+        /// trucks each in the way of both others, each pass let a truck into the next one's way and no further, so the three
+        /// passed into each other in turn and stood for good (audit 2.10: Make it pay, the growing player, seed 3, day 3 11:00,
+        /// with the yard, the gate and the road held to the end). <see cref="GHOST_ALL"/> is a value of the saved ghostOf, which
+        /// a game before 2.10 reads as a vehicle that is not there: the truck waits for the breaker again.
+        /// </summary>
+        static void PassThrough(GameState s, Truck t, Hit hit)
+        {
+            bool again = t.ghostOf != null && s.time < t.ghostUntil + TRUCK.ghostAfter + 2;
+            t.ghostUntil = s.time + (again ? 6 : 4);
+            t.ghostOf = again ? GHOST_ALL : hit.id;
+            t.blockedFor = 0;
         }
 
         /// <summary>Put the lead point at distance `at` along the path (having moved `ds`) and drag the rest of the chain `pts` behind it.</summary>
@@ -921,6 +933,7 @@ namespace WareFlow.Sim.Systems
         /// <summary>Distance along our path to the first other vehicle in the way, and which one (`truck` is null for the yard tractor).</summary>
         static Hit ObstacleAhead(Truck t, TruckSpec spec, TruckMotion m, List<Truck> all, string ignore, YardTractor tractor)
         {
+            if (ignore == GHOST_ALL) return null;
             double lookahead = Math.Min(28, (t.speed * t.speed) / (2 * TRUCK.decel) + 9);
             double leadOffset = m.reverse ? spec.rearOverhang : spec.frontOverhang;
             var lead = m.reverse ? t.pts[t.pts.Count - 1] : t.pts[0];
