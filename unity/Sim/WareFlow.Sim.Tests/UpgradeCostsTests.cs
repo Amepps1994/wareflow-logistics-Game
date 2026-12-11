@@ -27,8 +27,9 @@ namespace WareFlow.Sim.Tests
             var s = Create(start: "unit").s;
             s.staffing.roster.autoCrew = true;
             var crewed = UpgradeCosts.Upgrade(s, UpgradeId.buyForklift);
-            Assert.Equal(ECONOMY.forkliftPerHour * 24 + OperatorDay(1), crewed.perDay, 6);
-            // $14/h is $336 a day; a rookie operator on the day, evening and night shifts is 26 × 8 × (1 + 1.1 + 1.3)
+            Assert.Equal(Warehouse.ForkliftPerHour(s) * 24 + OperatorDay(1), crewed.perDay, 6);
+            // in a small unit $14/h is $336 a day (audit 2.10 left the small unit's as it was); a rookie operator on the day, evening and night shifts is 26 × 8 × (1 + 1.1 + 1.3)
+            Assert.Equal(14, Warehouse.ForkliftPerHour(s));
             Assert.Equal(336 + 707.2, crewed.perDay, 6);
             Assert.Equal("Running cost: about $1,043 a day: the forklift $336 ($14/h) and an operator on every shift $707 in wages, plus its charging (estimate).", crewed.text);
             // the roster left to the player: the forklift's own cost, and what an operator would be paid
@@ -36,6 +37,34 @@ namespace WareFlow.Sim.Tests
             var own = UpgradeCosts.Upgrade(s, UpgradeId.buyForklift);
             Assert.Equal(336, own.perDay, 6);
             Assert.Equal("Running cost: $336 a day for the forklift ($14/h), plus its charging; an operator you roster is paid from $26/h.", own.text);
+            // a distribution centre's forklift costs $30/h (audit 2.10; $14 until then)
+            s.building.size = 3;
+            Assert.Equal("Running cost: $720 a day for the forklift ($30/h), plus its charging; an operator you roster is paid from $26/h.", UpgradeCosts.Upgrade(s, UpgradeId.buyForklift).text);
+        }
+
+        [Fact(DisplayName = "audit 2.10: a forklift costs more to run in a bigger building, and as a distribution centre in a building from before sizes")]
+        public void ForkliftCostBySize()
+        {
+            Assert.Equal(new double[] { 14, 14, 30 }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(Warehouse.SIZES, z => z.forkliftPerHour)));
+            Assert.Equal(new double[] { 16, 60, 140 }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(Warehouse.SIZES, z => z.facilityPerHour)));
+            Assert.Equal(ECONOMY.forkliftPerHour, Warehouse.SIZES[2].forkliftPerHour);
+            var classic = Create().s;
+            Assert.Null(classic.building);
+            Assert.Equal(ECONOMY.forkliftPerHour, Warehouse.ForkliftPerHour(classic));
+        }
+
+        [Fact(DisplayName = "on the real books the cards name the lease and the building figures the real costs are scaled from, which audit 2.10 left as they were")]
+        public void RealBooksNameTheLease()
+        {
+            var s = InitialState.CreateInitialState(new NewGameOptions { seed = 20481, unit = true, business = true });
+            Assert.Equal(14, Business.FACILITY.leasePerHour);
+            Assert.Equal(Business.FACILITY.leasePerHour, Business.ForkliftPerHour(s));
+            s.staffing.roster.autoCrew = false;
+            Assert.Equal("Running cost: $336 a day for the forklift ($14/h), plus its charging; an operator you roster is paid from $26/h.", UpgradeCosts.Upgrade(s, UpgradeId.buyForklift).text);
+            Assert.Equal(new double[] { 16, 27, 38 }, Business.FACILITY.perHour);
+            Assert.StartsWith("Running cost: the building's upkeep goes from $16/h to $27/h, +$264 a day", UpgradeCosts.Growth(s).text);
+            // the real building's day: the figure for its size, FACILITY.scale times over
+            Assert.Equal(16 * 24 * Business.FACILITY.scale, WareFlow.Sim.Systems.BusinessSystem.FacilityDay(s), 6);
         }
 
         [Fact(DisplayName = "with the training centre's second level the operator is hired Skilled, at a Skilled operator's wage")]
@@ -45,7 +74,7 @@ namespace WareFlow.Sim.Tests
             s.staffing.roster.autoCrew = true;
             s.upgrades[UpgradeId.trainingCentre] = 2;
             Assert.Equal(2, SkillLevel(TRAINING_CENTRE.hireXp));
-            Assert.Equal(ECONOMY.forkliftPerHour * 24 + OperatorDay(2), UpgradeCosts.Upgrade(s, UpgradeId.buyForklift).perDay, 6);
+            Assert.Equal(Warehouse.ForkliftPerHour(s) * 24 + OperatorDay(2), UpgradeCosts.Upgrade(s, UpgradeId.buyForklift).perDay, 6);
             Assert.True(OperatorDay(2) > OperatorDay(1));
         }
 
@@ -60,13 +89,23 @@ namespace WareFlow.Sim.Tests
             foreach (var def in SHIFTS) sorters += WageRate(StaffRole.sorter, def.id, 1) * 8;
             var g = UpgradeCosts.Growth(s);
             Assert.Equal((Warehouse.SIZES[1].facilityPerHour - Warehouse.SIZES[0].facilityPerHour) * 24 + sorters, g.perDay, 6);
-            Assert.Equal(264 + 544, g.perDay, 6);
-            Assert.Equal("Running cost: the building's upkeep goes from $16/h to $27/h, +$264 a day; and 3 more sorters on the roster, about $544 a day in wages.", g.text);
+            // a warehouse costs $60 an hour ($27 until audit 2.10); its forklifts cost what a small unit's do
+            Assert.Equal(1056 + 544, g.perDay, 6);
+            Assert.Equal("Running cost: the building's upkeep goes from $16/h to $60/h, +$1,056 a day; and 3 more sorters on the roster, about $544 a day in wages.", g.text);
             // with 4 sorters on every shift already, the upkeep alone
             foreach (var sh in SHIFT_IDS) s.staffing.roster.counts[sh][FloorRole.sorter] = 4;
             var upkeep = UpgradeCosts.Growth(s);
-            Assert.Equal(264, upkeep.perDay, 6);
-            Assert.Equal("Running cost: the building's upkeep goes from $16/h to $27/h, +$264 a day.", upkeep.text);
+            Assert.Equal(1056, upkeep.perDay, 6);
+            Assert.Equal("Running cost: the building's upkeep goes from $16/h to $60/h, +$1,056 a day.", upkeep.text);
+            // a warehouse grown into a distribution centre: $60 to $140 an hour ($27 to $38 until audit 2.10), and its forklifts $14 to $30 each
+            s.building.size = 2;
+            foreach (var sh in SHIFT_IDS) s.staffing.roster.counts[sh][FloorRole.sorter] = 9;
+            int fleet = s.forklifts.Count;
+            Assert.Equal(2, fleet);
+            var dc = UpgradeCosts.Growth(s);
+            Assert.Equal((Warehouse.SIZES[2].facilityPerHour - Warehouse.SIZES[1].facilityPerHour) * 24 + (Warehouse.SIZES[2].forkliftPerHour - Warehouse.SIZES[1].forkliftPerHour) * fleet * 24, dc.perDay, 6);
+            Assert.Equal(1920 + 768, dc.perDay, 6);
+            Assert.Equal("Running cost: the building's upkeep goes from $60/h to $140/h, +$1,920 a day; its 2 forklifts $14/h to $30/h each, +$768 a day.", dc.text);
             s.building.size = 3;
             Assert.Null(UpgradeCosts.Growth(s));
             // the building from before sizes never grows

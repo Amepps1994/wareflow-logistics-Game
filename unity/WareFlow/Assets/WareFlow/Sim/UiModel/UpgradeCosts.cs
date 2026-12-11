@@ -16,7 +16,7 @@ namespace WareFlow.Sim.UiModel
     /// <summary>
     /// The running cost an upgrade adds (the Upgrades tab's cards showed the price and the forecast, but not what it
     /// costs to keep). Only what the configuration gives an honest number for is put as a number: a forklift's own
-    /// running cost (ECONOMY.forkliftPerHour) and, with the roster crewing the fleet itself, the operator hired for it on
+    /// running cost (Warehouse.SIZES forkliftPerHour, or the real books' lease: Business.ForkliftPerHour) and, with the roster crewing the fleet itself, the operator hired for it on
     /// every shift (each shift's hours at its rate for a new hire); and the building's upkeep per size
     /// (Warehouse.SIZES facilityPerHour); the sorter the sorting area puts on every shift that has none; and what the
     /// training centre's second level adds to a new hire's wage. Wages for staff the player rosters themself are given
@@ -51,7 +51,8 @@ namespace WareFlow.Sim.UiModel
             {
                 case UpgradeId.buyForklift:
                 {
-                    double own = ECONOMY.forkliftPerHour * HOURS_A_DAY;
+                    double perHour = Business.ForkliftPerHour(s);
+                    double own = perHour * HOURS_A_DAY;
                     bool crewed = s.staffing?.roster != null && s.staffing.roster.autoCrew;
                     if (crewed)
                     {
@@ -59,13 +60,13 @@ namespace WareFlow.Sim.UiModel
                         return new RunningCostNote
                         {
                             perDay = own + wages,
-                            text = $"Running cost: about {Format.FmtMoney(own + wages)} a day: the forklift {Format.FmtMoney(own)} ({Format.FmtMoney(ECONOMY.forkliftPerHour)}/h) and an operator on every shift {Format.FmtMoney(wages)} in wages, plus its charging (estimate).",
+                            text = $"Running cost: about {Format.FmtMoney(own + wages)} a day: the forklift {Format.FmtMoney(own)} ({Format.FmtMoney(perHour)}/h) and an operator on every shift {Format.FmtMoney(wages)} in wages, plus its charging (estimate).",
                         };
                     }
                     return new RunningCostNote
                     {
                         perDay = own,
-                        text = $"Running cost: {Format.FmtMoney(own)} a day for the forklift ({Format.FmtMoney(ECONOMY.forkliftPerHour)}/h), plus its charging; an operator you roster is paid from {Format.FmtMoney(LowestRate(s, StaffRole.@operator))}/h.",
+                        text = $"Running cost: {Format.FmtMoney(own)} a day for the forklift ({Format.FmtMoney(perHour)}/h), plus its charging; an operator you roster is paid from {Format.FmtMoney(LowestRate(s, StaffRole.@operator))}/h.",
                     };
                 }
                 case UpgradeId.sortingArea:
@@ -116,8 +117,8 @@ namespace WareFlow.Sim.UiModel
         {
             var next = Warehouse.NextSize(s);
             if (next == null || s.building == null) return null;
-            double now = Warehouse.SizeDef(s.building.size).facilityPerHour;
-            double then = next.facilityPerHour;
+            double now = Business.BuildingPerHour(s, s.building.size);
+            double then = Business.BuildingPerHour(s, next.size);
             double upkeep = (then - now) * HOURS_A_DAY;
             // a hub that grows also keeps more sorters on every shift (OperationsCommands.ExpandWarehouse hires them)
             double wages = 0;
@@ -134,8 +135,16 @@ namespace WareFlow.Sim.UiModel
                 }
             }
             string text = $"Running cost: the building's upkeep goes from {Format.FmtMoney(now)}/h to {Format.FmtMoney(then)}/h, {Format.FmtMoney(upkeep, true)} a day";
+            // audit 2.10: a bigger building's forklifts cost more to run (Warehouse.SIZES forkliftPerHour; the real books' lease is flat)
+            double fleet = 0;
+            if (!Business.On(s) && s.forklifts.Count > 0)
+            {
+                double was = Warehouse.SizeDef(s.building.size).forkliftPerHour, will = next.forkliftPerHour;
+                fleet = (will - was) * s.forklifts.Count * HOURS_A_DAY;
+                if (fleet > 0) text += $"; its {Format.Plural(s.forklifts.Count, "forklift")} {Format.FmtMoney(was)}/h to {Format.FmtMoney(will)}/h each, {Format.FmtMoney(fleet, true)} a day";
+            }
             text += wages > 0 ? $"; and {hires} more sorter{(hires == 1 ? "" : "s")} on the roster, about {Format.FmtMoney(wages)} a day in wages." : ".";
-            return new RunningCostNote { perDay = upkeep + wages, text = text };
+            return new RunningCostNote { perDay = upkeep + fleet + wages, text = text };
         }
     }
 }

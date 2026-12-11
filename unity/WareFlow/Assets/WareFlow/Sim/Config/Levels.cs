@@ -96,11 +96,24 @@ namespace WareFlow.Sim.Config
         public static LevelDef LevelDef(int level) => LEVELS[Math.Max(0, Math.Min(LEVELS.Count - 1, level - 1))];
 
         /// <summary>
-        /// Round 8: the hall of fame's stars past the top level. Each STAR_XP of XP past level 10 is a star, paying STAR_PRIZE
-        /// and, while the perk board has perks left, a perk point (Perks.STAR_POINTS); Network.CheckHallStars tells each once.
+        /// Round 8: the hall of fame's stars past the top level. Each STAR_XP of XP past level 10 is a star, paying its prize
+        /// (StarPrize) and, while the perk board has perks left, a perk point (Perks.STAR_POINTS); Network.CheckHallStars tells
+        /// each once. STAR_XP stays as it was when the levels' XP rose in audit 2.10, so a hall of fame career's stars and perk
+        /// points carry over exactly (CarryXp keeps the XP past the top as it is).
         /// </summary>
         public const double STAR_XP = 60000;
-        public const double STAR_PRIZE = 25000;
+
+        /// <summary>
+        /// A star's prize: STAR_PRIZE_SHARE of the company's revenue in the last month of the site calendar (every site
+        /// together, as the board's targets pay: Board.REWARD_SHARE), rounded to $250 and at least STAR_PRIZE_MIN. Audit 2.10
+        /// (ECON-RUNAWAY): a flat $25,000 until 2.10, the one flat prize that kept paying a company past level 10 however rich.
+        /// </summary>
+        public const double STAR_PRIZE_SHARE = 0.015;
+        public const double STAR_PRIZE_MIN = 5000;
+
+        /// <summary>The prize a star pays after a month with this revenue (STAR_PRIZE_SHARE).</summary>
+        public static double StarPrize(double lastMonthRevenue) => Math.Max(STAR_PRIZE_MIN, JsMath.Round(lastMonthRevenue * STAR_PRIZE_SHARE / 250) * 250);
+
         /// <summary>The ledger label's start for a star's prize (FinanceViews.IsReward counts it).</summary>
         public const string STAR_REWARD = "Hall of fame star ";
 

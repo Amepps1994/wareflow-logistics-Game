@@ -213,9 +213,14 @@ namespace WareFlow.Sim.Config
         {
             /// <summary>A client in good standing offers to renew this long before the term ends (game minutes).</summary>
             public const double lead = 240;
-            /// <summary>Renewals ask for a little more work and pay a little more.</summary>
+            /// <summary>
+            /// Renewals ask for a little more work and pay a little more. Audit 2.10 (ECON-RUNAWAY): the pay was 1.04 until
+            /// 2.10, and renewals chain without a cap (a client renewed four times paid 17 % more a pallet), so the
+            /// company's cash ran away from level 6; a renewal now adds a per cent (a dollar a pallet or none, as the
+            /// rates round), and the extra work is what grows the client's worth.
+            /// </summary>
             public const double volume = 1.1;
-            public const double pay = 1.04;
+            public const double pay = 1.01;
         }
 
         /// <summary>A newly signed client's first delivery comes in this many game minutes; its first order once some stock is in.</summary>

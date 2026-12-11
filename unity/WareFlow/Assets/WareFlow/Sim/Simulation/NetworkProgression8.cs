@@ -189,12 +189,14 @@ namespace WareFlow.Sim
             int had = progress.hallStars ?? 0;
             if (stars <= had) return;
             var ctx = LeadContext();
+            // audit 2.10: a share of the last month's revenue, no longer a flat sum (Levels.StarPrize)
+            double prize = Levels.StarPrize(BoardSystem.LastMonthRevenue(States, lead.day));
             for (int n = had + 1; n <= stars; n++)
             {
-                lead.economy.cash += Levels.STAR_PRIZE;
-                Helpers.AddLedger(ctx, LedgerKind.revenue, Levels.STAR_PRIZE, $"{Levels.STAR_REWARD}{n}");
+                lead.economy.cash += prize;
+                Helpers.AddLedger(ctx, LedgerKind.revenue, prize, $"{Levels.STAR_REWARD}{n}");
                 string point = n <= Perks.STAR_POINTS ? " and a perk point to spend (Goals tab)" : "";
-                Helpers.Notify(ctx, NotificationSeverity.success, $"Hall of fame: star {n}", $"{Format.FmtMoney(Levels.STAR_PRIZE, true)} to the company{point}. The next star comes at {Format.FmtInt(Levels.StarXp(n + 1))} XP.", null, true, NotificationLink.goals);
+                Helpers.Notify(ctx, NotificationSeverity.success, $"Hall of fame: star {n}", $"{Format.FmtMoney(prize, true)} to the company{point}. The next star comes at {Format.FmtInt(Levels.StarXp(n + 1))} XP.", null, true, NotificationLink.goals);
             }
             progress.hallStars = stars;
             ctx.fx.Add(new SoundEffect { id = SoundId.success });

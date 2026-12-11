@@ -117,7 +117,7 @@ namespace WareFlow.Sim.Tests.Progression8
             Assert.Null(r2.contract.tier);
         }
 
-        [Fact(DisplayName = "past level 10 every 60,000 XP is a star: $25,000 each, and a perk point for the first six")]
+        [Fact(DisplayName = "past level 10 every 60,000 XP is a star: 1.5% of the last month's revenue each (a flat $25,000 until audit 2.10), and a perk point for the first six")]
         public void HallStars()
         {
             double top = Levels.LevelXp(10);
@@ -127,22 +127,33 @@ namespace WareFlow.Sim.Tests.Progression8
             Assert.Equal(6, Perks.STAR_POINTS);
             var n = Career(10, Levels.StarXp(2) + 1);
             var s = n.Active.state;
+            // the second month of the site calendar, after a first month of $1.4M revenue: a star pays $21,000
+            Assert.Equal(1, League.MonthOf(League.FirstDay(1)));
+            s.day = League.FirstDay(1) + 2;
+            for (int d = League.FirstDay(0); d <= League.LastDay(0); d++) s.economy.days.Add(new DayRecord { day = d, revenue = 1400000.0 / League.MONTH_DAYS, shipments = 100 });
+            Assert.Equal(1400000, BoardSystem.LastMonthRevenue(n.States, s.day), 6);
+            double prize = Levels.StarPrize(BoardSystem.LastMonthRevenue(n.States, s.day));
+            Assert.Equal(21000, prize);
+            Assert.Equal(Levels.STAR_PRIZE_MIN, Levels.StarPrize(0));
+            Assert.Equal(Levels.STAR_PRIZE_MIN, Levels.StarPrize(100000));
             double cash = s.economy.cash;
             Assert.Equal(11, PerkSystem.Points(n.progress));
             n.CheckHallStars();
             Assert.Equal(2, n.progress.hallStars);
-            Assert.Equal(cash + 2 * Levels.STAR_PRIZE, s.economy.cash);
+            Assert.Equal(cash + 2 * prize, s.economy.cash);
+            Assert.Contains(s.notifications, x => x.title == "Hall of fame: star 1" && x.body.StartsWith("+$21,000 to the company", System.StringComparison.Ordinal));
             Assert.Contains(s.notifications, x => x.title == "Hall of fame: star 2" && x.body.Contains("perk point"));
             Assert.Contains(s.economy.ledger, e => e.label == "Hall of fame star 1" && FinanceViews.IsReward(e));
             // told once
             n.CheckHallStars();
-            Assert.Equal(cash + 2 * Levels.STAR_PRIZE, s.economy.cash);
+            Assert.Equal(cash + 2 * prize, s.economy.cash);
             // the points stop when the board can be filled
             n.progress.xp = Levels.StarXp(9);
             Assert.Equal(Perks.ALL.Count, PerkSystem.Points(n.progress));
             var v = CareerViews.View(n.States, n.progress);
             Assert.Equal(9, v.stars);
             Assert.Contains("hall of fame star 10", v.nextText);
+            Assert.Equal("$21,000", v.nextBrings);
         }
 
         [Fact(DisplayName = "the road says what level 5 and level 10 add: the goals chapter and the stars")]
