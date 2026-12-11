@@ -29,8 +29,8 @@ namespace WareFlow.Sim.Systems
     ///   taking; a trailer cutting in on a turn, or a cab swinging out as it reverses onto a door, could still sweep into
     ///   a truck beside the way, and so could the pull that straightens a trailer behind its tractor at the end of a
     ///   route (TruckSystem.AdvanceChain), which went on while a truck stood. A truck now stops before any part of it
-    ///   would touch another, sliding past one at most a scrape (<see cref="NewTouch"/>), and counts as held by that
-    ///   truck, so the rules above see it.
+    ///   would come within <see cref="RIGHT_OF_WAY.clear"/> of another, its body taken as rectangles square at the
+    ///   bumpers (<see cref="NewTouch"/>), and counts as held by that truck, so the rules above see it.
     /// - **Keep the gate's corner clear** (<see cref="GateHold"/>). The lane from the road to the entry barrier holds one
     ///   truck at the barrier and one in the turn behind it. While the one at the barrier has nowhere in the yard to go
     ///   (staging full, its door taken), a second waits on the road instead: halfway round the corner it would stand
@@ -85,14 +85,12 @@ namespace WareFlow.Sim.Systems
             /// <summary>Held this close to its reverse start (m) for this long (s), a truck reverses onto its door from where it is.</summary>
             public const double reverseShort = 3;
             public const double reverseShortAfter = 2;
-            /// <summary>Two bodies closer than their half widths less this have touched (m): mirrors' and bumpers' play.</summary>
-            public const double touch = 0.1;
-            /// <summary>Two bodies this much further into each other than touching are one inside the other (one passed through the other, or an old save): they are left to part (m).</summary>
+            /// <summary>The least gap kept between two trucks' bodies (box outlines, mirrors left out) (m).</summary>
+            public const double clear = 0.05;
+            /// <summary>Two bodies this far into each other are one inside the other (one passed through the other, or an old save): they are left to part (m).</summary>
             public const double overlapping = 0.3;
-            /// <summary>A move that brings two touching bodies no closer than this is sliding along, not into, the other (m).</summary>
+            /// <summary>A move that brings two bodies no closer than this is sliding along, not into, the other (m).</summary>
             public const double slide = 0.001;
-            /// <summary>How far past touching a body may slide along another (m): a scrape, no more.</summary>
-            public const double scrape = 0.1;
         }
 
         /// <summary>A stop ahead: where (the lead axle's distance along its path) and for whom.</summary>
@@ -220,6 +218,84 @@ namespace WareFlow.Sim.Systems
         }
 
         static double Cross(Vec2 a, Vec2 b, Vec2 p) => (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x);
+
+        /// <summary>A rectangle of a truck's body: corners in order round it.</summary>
+        struct Box
+        {
+            public Vec2 c0, c1, c2, c3;
+            public Vec2 this[int i] => i == 0 ? c0 : i == 1 ? c1 : i == 2 ? c2 : c3;
+        }
+
+        /// <summary>
+        /// One part of a body (segment `i`, from pts[i-1] to pts[i]) as a rectangle of the body's width: square at the
+        /// bumpers, and carried on by the half width past a joint (the trailer's front before its kingpin, the tractor's
+        /// frame behind it), where the round-ended outline put a disc.
+        /// </summary>
+        static Box BoxOf(in Strip s, int i)
+        {
+            var a = s.pts[i - 1];
+            var b = s.pts[i];
+            double h = s.half;
+            double dx = b.x - a.x, dz = b.z - a.z, len = Math.Sqrt(dx * dx + dz * dz);
+            if (len < 1e-9) { dx = 1; dz = 0; len = 1; }
+            double ux = dx / len, uz = dz / len, nx = -uz * h, nz = ux * h;
+            if (i > 1) a = new Vec2(a.x - ux * h, a.z - uz * h);
+            if (i < s.pts.Count - 1) b = new Vec2(b.x + ux * h, b.z + uz * h);
+            return new Box { c0 = new Vec2(a.x + nx, a.z + nz), c1 = new Vec2(b.x + nx, b.z + nz), c2 = new Vec2(b.x - nx, b.z - nz), c3 = new Vec2(a.x - nx, a.z - nz) };
+        }
+
+        /// <summary>The gap between two rectangles, or, overlapping, minus the least push that would part them (m).</summary>
+        static double BoxGap(in Box a, in Box b)
+        {
+            double push = double.PositiveInfinity;
+            for (int k = 0; k < 4; k++)
+            {
+                // the axes across each rectangle's sides (two each: the others are parallel)
+                Vec2 p0 = k < 2 ? a[k] : b[k - 2], p1 = k < 2 ? a[k + 1] : b[k - 1];
+                double ax = -(p1.z - p0.z), az = p1.x - p0.x, al = Math.Sqrt(ax * ax + az * az);
+                if (al < 1e-12) continue;
+                ax /= al;
+                az /= al;
+                double amin = double.PositiveInfinity, amax = double.NegativeInfinity, bmin = double.PositiveInfinity, bmax = double.NegativeInfinity;
+                for (int i = 0; i < 4; i++)
+                {
+                    double pa = a[i].x * ax + a[i].z * az;
+                    if (pa < amin) amin = pa;
+                    if (pa > amax) amax = pa;
+                    double pb = b[i].x * ax + b[i].z * az;
+                    if (pb < bmin) bmin = pb;
+                    if (pb > bmax) bmax = pb;
+                }
+                double over = Math.Min(amax, bmax) - Math.Max(amin, bmin);
+                if (over <= 0)
+                {
+                    // apart: the gap is the least distance between their sides
+                    double gap = double.PositiveInfinity;
+                    for (int i = 0; i < 4; i++)
+                        for (int j = 0; j < 4; j++)
+                            gap = Math.Min(gap, MathUtil.SegSegDist(a[i], a[(i + 1) % 4], b[j], b[(j + 1) % 4]));
+                    return gap;
+                }
+                if (over < push) push = over;
+            }
+            return -push;
+        }
+
+        /// <summary>The gap between two bodies as rectangles (see <see cref="BoxOf"/>); below 0 they overlap (m).</summary>
+        static double Clearance(in Strip a, in Strip b)
+        {
+            double best = double.PositiveInfinity;
+            for (int i = 1; i < a.pts.Count; i++)
+            {
+                var ra = BoxOf(a, i);
+                for (int j = 1; j < b.pts.Count; j++)
+                {
+                    double g = BoxGap(ra, BoxOf(b, j));
+                    if (g < best) best = g;
+                }
+            }
+            return best;
+        }
 
         // -------------------------------------------------------------------------------------------------------------
         // Who waits for whom
@@ -368,15 +444,16 @@ namespace WareFlow.Sim.Systems
                     if (p.x > a.x0 - pad && p.x < a.x1 + pad && p.z > a.z0 - pad && p.z < a.z1 + pad) { near = true; break; }
                 if (!near) continue;
                 var b = BodyOf(o);
-                double sep = half + b.half - RIGHT_OF_WAY.touch;
-                double dNext = MinDist(a, b);
-                if (dNext >= sep) continue;
+                // round-ended first (cheap): well clear of that, the boxes are clear too
+                if (MinDist(a, b) >= half + b.half + RIGHT_OF_WAY.clear + 0.6) continue;
+                double cNext = Clearance(a, b);
+                if (cNext >= RIGHT_OF_WAY.clear) continue;
                 a0 ??= new Strip(TruckSystem.CachedBody(t), half);
-                double dNow = MinDist(a0.Value, b);
-                if (dNow < sep - RIGHT_OF_WAY.overlapping) continue; // one inside the other already: let them part
-                if (dNext >= dNow - 1e-9) continue; // parting, or alongside
-                // sliding along (a trailer's tail past a cab): up to a scrape, no further
-                if (dNext >= dNow - RIGHT_OF_WAY.slide && dNext >= sep - RIGHT_OF_WAY.scrape) continue;
+                double cNow = Clearance(a0.Value, b);
+                if (cNow < -RIGHT_OF_WAY.overlapping) continue; // one inside the other already: let them part
+                if (cNext >= cNow - 1e-9) continue; // parting, or alongside
+                // sliding along (a trailer's tail past a cab), not into it
+                if (cNext >= cNow - RIGHT_OF_WAY.slide && cNext >= 0) continue;
                 return o;
             }
             return null;
@@ -467,7 +544,7 @@ namespace WareFlow.Sim.Systems
                 if (b.z1 < LANES.gateZ || b.x1 < LANES.spine.south - 12 || b.x0 > LANES.spine.north + 12) continue;
                 sweep ??= TruckSystem.TruckSweep(probe, 28, 0.5);
                 foreach (var step in sweep)
-                    if (MinDist(new Strip(step.body, half), b) < half + b.half - RIGHT_OF_WAY.touch) return true;
+                    if (Clearance(new Strip(step.body, half), b) < RIGHT_OF_WAY.clear) return true;
             }
             return false;
         }
