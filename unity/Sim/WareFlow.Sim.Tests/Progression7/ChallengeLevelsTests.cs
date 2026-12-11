@@ -7,13 +7,14 @@ using Xunit;
 namespace WareFlow.Sim.Tests.Progression7
 {
     /// <summary>
-    /// The national stage's two challenges (round 7): National account at level 5 and The flagship at level 8, both at the
+    /// The national stage's two challenges (round 7): National account at level 5 and The flagship at the flagship level (9;
+    /// 8 until audit 2.10), both at the
     /// Regional Distribution Center, after the other nine and opened by more stars. Each is offered the contracts its level
     /// brings, and plays as a challenge does: no perks, no goals, no league.
     /// </summary>
     public class ChallengeLevelsTests
     {
-        [Fact(DisplayName = "two more challenges after the nine, at levels 5 and 8, opened by 14 and 17 stars")]
+        [Fact(DisplayName = "two more challenges after the nine, at the national and flagship levels, opened by 14 and 17 stars")]
         public void TheTwo()
         {
             // after the nine of rounds 3 and 5, in unlock order with any other round's (the list is ordered by the stars it asks)
@@ -21,7 +22,7 @@ namespace WareFlow.Sim.Tests.Progression7
             Assert.True(ids.IndexOf("national-account") >= 9 && ids.IndexOf("flagship") > ids.IndexOf("national-account"), string.Join(", ", ids));
             var a = Challenges.ById("national-account");
             var b = Challenges.ById("flagship");
-            Assert.Equal((5, 8), (a.level, b.level));
+            Assert.Equal((Contracts.NATIONAL_LEVEL, Contracts.FLAGSHIP_LEVEL), (a.level, b.level));
             Assert.Equal((14, 17), (a.unlock, b.unlock));
             Assert.Equal("regional", a.site);
             Assert.Equal("regional", b.site);

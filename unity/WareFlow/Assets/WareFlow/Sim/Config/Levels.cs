@@ -36,16 +36,20 @@ namespace WareFlow.Sim.Config
         /// </summary>
         public static class XP_CURVE
         {
-            public const int version = 2;
+            public const int version = 3;
             public const double first = 3000;
             public const double growth = 2.6;
             public const double roundTo = 100;
         }
 
-        /// <summary>Total XP for each level (level 1 first) under earlier curves, by XP_CURVE version. 1: WareFlow 1.5.2 and before.</summary>
+        /// <summary>
+        /// Total XP for each level (level 1 first) under earlier curves, by XP_CURVE version. 1: WareFlow 1.5.2 and before.
+        /// 2: WareFlow 1.5.3 until audit 2.10 (the curve's levels 1 to 4, and round 7's NATIONAL_XP as it was until then).
+        /// </summary>
         public static readonly Dictionary<int, double[]> PAST_LEVEL_XP = new Dictionary<int, double[]>
         {
             [1] = new double[] { 0, 1200, 3500, 8500 },
+            [2] = new double[] { 0, 3000, 10800, 31100, 70000, 120000, 185000, 265000, 360000, 480000 },
         };
 
         /// <summary>The levels the curve sets (1 to 4, one for each site); the national stage's come from NATIONAL_XP.</summary>
@@ -53,11 +57,14 @@ namespace WareFlow.Sim.Config
 
         /// <summary>
         /// Round 7, the national stage: the total XP for levels 5 to 10. A table, not the curve, whose 2.6 times a step would
-        /// put level 10 past thirty million XP: each step here is about a quarter longer than the one before, so a network of
-        /// two to four sites takes a week or two of game days a level (`wareflow-sim career`: 5,000 to 13,000 XP a day once at
-        /// level 4). Levels 1 to 4 are the curve's, as before, so no career's XP moves (XP_CURVE.version stays).
+        /// put level 10 past thirty million XP: each step here is longer than the one before, so a network of two to four sites
+        /// takes about a week of game days a level, the last ones more. Audit 2.10 (ECON-XP): the table was 70,000 / 120,000 /
+        /// 185,000 / 265,000 / 360,000 / 480,000 until 2.10, and the career's players (`wareflow-sim career`, 4 seeds, 14,000
+        /// to 18,000 XP a day from level 5) went up a national level every 3 to 8 days and reached level 10 by day 32 to 36;
+        /// with this table every 5 to 12 days, level 10 near day 50. Levels 1 to 4 are the curve's, as before; a career saved
+        /// under the old table keeps its level and its share of the way to the next (XP_CURVE.version 3, PAST_LEVEL_XP[2]).
         /// </summary>
-        public static readonly double[] NATIONAL_XP = { 70000, 120000, 185000, 265000, 360000, 480000 };
+        public static readonly double[] NATIONAL_XP = { 75000, 160000, 270000, 410000, 580000, 780000 };
 
         /// <summary>Total XP needed to reach `level` on the current curve (and NATIONAL_XP past CURVE_LEVELS).</summary>
         public static double LevelXp(int level)
@@ -80,8 +87,9 @@ namespace WareFlow.Sim.Config
             L(5, "National Network", "National contract offers at distribution centres: bigger and better paid than major ones, on tighter windows. The second row of perks opens, with a perk point to spend (Goals tab)."),
             L(6, "Premier Operator", "The Premier Logistics League from the next month: the country's best firms and the biggest prizes. A perk point to spend (Goals tab)."),
             L(7, "Logistics Group", "The research programme takes a second company focus, with its follow-on. A perk point to spend (Goals tab)."),
-            L(8, "Market Leader", "Flagship contract offers at distribution centres, the largest the trade has. The top row of perks opens, with a perk point to spend (Goals tab)."),
-            L(9, "Industry Champion", "Every site keeps four contract offers open at a time instead of three. A perk point to spend (Goals tab)."),
+            // audit 2.10 (ECON-L9): the fourth offer at level 8 and flagship contracts at level 9 (Contracts.FOUR_OFFERS_LEVEL, FLAGSHIP_LEVEL)
+            L(8, "Market Leader", "Every site keeps four contract offers open at a time instead of three. The top row of perks opens, with a perk point to spend (Goals tab)."),
+            L(9, "Industry Champion", "Flagship contract offers at distribution centres, the largest the trade has. A perk point to spend (Goals tab)."),
             L(10, "Hall of Fame", "The top of the career: a place in the trade's hall of fame, and the last perk point (Goals tab)."),
         };
 

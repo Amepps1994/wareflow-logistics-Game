@@ -676,7 +676,7 @@ namespace WareFlow.Sim.Systems
             if (s.time >= book.nextOfferAt)
             {
                 book.nextOfferAt = s.time + Minutes(Rng.Rand(s, OFFERS.every[0], OFFERS.every[1]) * OfferPace(s));
-                // (round 7: four from network level 9, Contracts.MaxOpenOffers)
+                // (round 7: four from network level 8 since audit 2.10, Contracts.MaxOpenOffers)
                 if (open < MaxOpenOffers(s.progress.level))
                 {
                     var offer = MakeOffer(s);
