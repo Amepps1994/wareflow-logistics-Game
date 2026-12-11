@@ -878,7 +878,8 @@ namespace WareFlow.Sim.Systems
             return nextBody;
         }
 
-        static void BodyInto(List<Vec2> pts, TruckSpec spec, List<Vec2> o)
+        /// <summary>The outline (bumper to bumper) of a truck whose axles are `pts`, written into `o`.</summary>
+        internal static void BodyInto(List<Vec2> pts, TruckSpec spec, List<Vec2> o)
         {
             int n = pts.Count;
             var f = pts[0];

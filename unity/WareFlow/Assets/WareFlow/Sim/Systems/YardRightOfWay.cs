@@ -64,6 +64,8 @@ namespace WareFlow.Sim.Systems
             public const double arrivalTie = 0.5;
             /// <summary>Seconds every truck of a lock has stood before one backs up.</summary>
             public const double cycleAfter = 3;
+            /// <summary>How often a standing lock is looked at again for a truck that can back out of it (a second).</summary>
+            public const double lockLooks = 2;
             /// <summary>The furthest a truck backs up, the step its back-up distance is chosen in (m), and its speed (m/s).</summary>
             public const double backMax = 12;
             public const double backStep = 1;
@@ -281,6 +283,9 @@ namespace WareFlow.Sim.Systems
             return -push;
         }
 
+        /// <summary>The gap between two trucks' bodies as rectangles (see <see cref="BoxOf"/>); below 0 they overlap (m).</summary>
+        public static double Gap(Truck a, Truck b) => Clearance(BodyOf(a), BodyOf(b));
+
         /// <summary>The gap between two bodies as rectangles (see <see cref="BoxOf"/>); below 0 they overlap (m).</summary>
         static double Clearance(in Strip a, in Strip b)
         {
@@ -314,10 +319,14 @@ namespace WareFlow.Sim.Systems
             return false;
         }
 
-        /// <summary>The ring of trucks `t` is in, each held by the next (t first), or null.</summary>
+        [ThreadStatic] static List<Truck> ringScratch;
+
+        /// <summary>The ring of trucks `t` is in, each held by the next (t first), or null (a list reused by the next call).</summary>
         static List<Truck> Ring(GameState s, Truck t)
         {
-            var ring = new List<Truck> { t };
+            var ring = ringScratch ??= new List<Truck>();
+            ring.Clear();
+            ring.Add(t);
             var cur = t.blockedBy != null ? s.trucks[t.blockedBy] : null;
             for (int k = 0; k < 16 && cur != null; k++)
             {
@@ -574,6 +583,9 @@ namespace WareFlow.Sim.Systems
             // own, is passed after a long wait)
             if (ring == null) return !inLine && t.blockedFor > RIGHT_OF_WAY.chainLastResort;
             foreach (var r in ring) if (r.yielding == true || r.blockedFor <= RIGHT_OF_WAY.cycleAfter || r.backTo != null) return false;
+            // a lock stands still: it is looked at as it forms and then a few times a second on t's clock, not every tick
+            double before = t.blockedFor - ctx.dt;
+            if (before > RIGHT_OF_WAY.cycleAfter && Math.Floor(before * RIGHT_OF_WAY.lockLooks) == Math.Floor(t.blockedFor * RIGHT_OF_WAY.lockLooks)) return false;
             Truck who = null;
             Truck forWhom = null;
             double best = double.PositiveInfinity;
@@ -581,7 +593,10 @@ namespace WareFlow.Sim.Systems
             {
                 var x = ring[i];
                 var behind = ring[(i + ring.Count - 1) % ring.Count]; // the one held by x
-                double d = BackUpNeeded(s, x, behind, all);
+                // a truck backs up once for another: if that did not free it, the lock is not one a back-up undoes (and
+                // backing again and again would start its clock over each time, so the last resort below never came)
+                bool backedFor = x.backFor == behind.id && x.backSince != null && s.time - x.backSince.Value <= RIGHT_OF_WAY.backForMax;
+                double d = backedFor ? double.PositiveInfinity : BackUpNeeded(s, x, behind, all);
                 if (d < best || (d == best && who != null && string.CompareOrdinal(x.id, who.id) < 0))
                 {
                     best = d;
@@ -609,33 +624,53 @@ namespace WareFlow.Sim.Systems
         {
             var m = x.motion;
             if (m == null || m.reverse || x.backTo != null || m.s < RIGHT_OF_WAY.backStep) return double.PositiveInfinity;
+            var spec = Helpers.SpecOf(x);
+            // Back gives up at once with something right behind it
+            if (SomethingBehind(s, x, spec, all, 0)) return double.PositiveInfinity;
             var w = WayAhead(behind);
             if (w == null) return double.PositiveInfinity;
             var theirs = w.Value;
             // and where the rest of `behind` swings over the same stretch (a trailer cutting in, a cab swinging out)
-            var swept = new List<Strip>();
+            var swept = sweptScratch ??= new List<Strip>();
+            swept.Clear();
             double bHalf = Helpers.SpecOf(behind).width / 2;
             double bClaim = MathUtil.Clamp(Helpers.SpecOf(behind).length + 4, RIGHT_OF_WAY.claimMin, RIGHT_OF_WAY.claimMax);
             foreach (var step in TruckSystem.TruckSweep(behind, bClaim, 1.0)) swept.Add(new Strip(step.body, bHalf));
-            var spec = Helpers.SpecOf(x);
             double half = spec.width / 2;
-            var ghost = new List<Vec2>(x.pts);
-            var others = new List<Strip>();
+            var now = BodyOf(x);
+            var ghost = ghostScratch ??= new List<Vec2>();
+            ghost.Clear();
+            ghost.AddRange(x.pts);
+            var others = othersScratch ??= new List<(Strip body, double now)>();
+            others.Clear();
             foreach (var o in all)
             {
                 if (o == x || !o.spawned || o.pts.Count < 2) continue;
                 if (Math.Abs(o.pts[0].x - x.pts[0].x) > 40 || Math.Abs(o.pts[0].z - x.pts[0].z) > 40) continue;
-                others.Add(BodyOf(o));
+                var b = BodyOf(o);
+                others.Add((b, Clearance(now, b)));
             }
             var tractor = s.yard?.tractor;
-            if (tractor != null) others.Add(new Strip(YardSystem.TractorBody(tractor), YardSystem.TRACTOR.width / 2));
+            if (tractor != null)
+            {
+                var b = new Strip(YardSystem.TractorBody(tractor), YardSystem.TRACTOR.width / 2);
+                others.Add((b, Clearance(now, b)));
+            }
+            var bodyPts = bodyScratch ??= new List<Vec2>();
             double max = Math.Min(RIGHT_OF_WAY.backMax, m.s);
             for (double d = RIGHT_OF_WAY.backStep; d <= max + 1e-9; d += RIGHT_OF_WAY.backStep)
             {
                 ChainBack(ghost, spec, m, m.s - d);
-                var body = new Strip(TruckSystem.TruckBodyOf(ghost, spec), half);
-                // the way back must be clear (behind's body included: x must not back into it)
-                foreach (var o in others) if (Touch(body, o, RIGHT_OF_WAY.backClearance) && !Touch(new Strip(TruckSystem.TruckBodyOf(x.pts, spec), half), o, RIGHT_OF_WAY.backClearance)) return double.PositiveInfinity;
+                TruckSystem.BodyInto(ghost, spec, bodyPts);
+                var body = new Strip(bodyPts, half);
+                // the way back must be clear (behind's body included: x must not back into it): within the clearance of
+                // another, it may not come any closer to it
+                foreach (var (ob, cNow) in others)
+                {
+                    if (MinDist(body, ob) >= half + ob.half + RIGHT_OF_WAY.backClearance + 0.6) continue;
+                    double c = Clearance(body, ob);
+                    if (c < RIGHT_OF_WAY.backClearance && c < cNow - 1e-9) return double.PositiveInfinity;
+                }
                 if (Touch(body, theirs, RIGHT_OF_WAY.margin)) continue;
                 bool hit = false;
                 foreach (var sw in swept) if (Touch(body, sw, RIGHT_OF_WAY.backClearance)) { hit = true; break; }
@@ -643,6 +678,11 @@ namespace WareFlow.Sim.Systems
             }
             return double.PositiveInfinity;
         }
+
+        [ThreadStatic] static List<Strip> sweptScratch;
+        [ThreadStatic] static List<Vec2> ghostScratch;
+        [ThreadStatic] static List<Vec2> bodyScratch;
+        [ThreadStatic] static List<(Strip body, double now)> othersScratch;
 
         static void StartBack(SimContext ctx, Truck t, double d, Truck forWhom)
         {
@@ -679,7 +719,7 @@ namespace WareFlow.Sim.Systems
             var m = t.motion;
             var spec = Helpers.SpecOf(t);
             double rem = m.s - t.backTo.Value;
-            if (rem <= 0.02 || SomethingBehind(s, t, spec, all))
+            if (rem <= 0.02 || SomethingBehind(s, t, spec, all, t.speed))
             {
                 t.backTo = null;
                 t.speed = 0;
@@ -697,12 +737,12 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>Is anything within a stopping distance behind the truck's rear bumper?</summary>
-        static bool SomethingBehind(GameState s, Truck t, TruckSpec spec, List<Truck> all)
+        static bool SomethingBehind(GameState s, Truck t, TruckSpec spec, List<Truck> all, double speed)
         {
             int n = t.pts.Count;
             var rd = MathUtil.Norm(MathUtil.Sub(t.pts[n - 1], t.pts[n - 2]));
             var rear = new Vec2(t.pts[n - 1].x + rd.x * spec.rearOverhang, t.pts[n - 1].z + rd.z * spec.rearOverhang);
-            double look = 0.6 + t.speed * t.speed / (2 * TRUCK.decel);
+            double look = 0.6 + speed * speed / (2 * TRUCK.decel);
             var end = new Vec2(rear.x + rd.x * look, rear.z + rd.z * look);
             var probe = new Strip(new List<Vec2> { rear, end }, spec.width / 2);
             foreach (var o in all)

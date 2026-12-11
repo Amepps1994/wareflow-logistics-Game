@@ -52,17 +52,8 @@ namespace WareFlow.Sim.Tests.Yard30
             }
         }
 
-        /// <summary>The space between two trucks' bodies (m): below 0 they overlap.</summary>
-        static double Gap(Truck a, Truck b)
-        {
-            var ba = TruckSystem.TruckBody(a);
-            var bb = TruckSystem.TruckBody(b);
-            double d = double.MaxValue;
-            for (int p = 1; p < ba.Count; p++)
-                for (int q = 1; q < bb.Count; q++)
-                    d = Math.Min(d, MathUtil.SegSegDist(ba[p - 1], ba[p], bb[q - 1], bb[q]));
-            return d - Helpers.SpecOf(a).width / 2 - Helpers.SpecOf(b).width / 2;
-        }
+        /// <summary>The space between two trucks' bodies, as rectangles square at the bumpers (m): below 0 they overlap.</summary>
+        static double Gap(Truck a, Truck b) => YardRightOfWay.Gap(a, b);
 
         static (Simulation sim, Watch watch) Play(string fixture, double simSeconds, bool bodies, Func<GameState, bool> until = null)
         {
@@ -92,8 +83,8 @@ namespace WareFlow.Sim.Tests.Yard30
             var north = s.trucks[NORTH];
             Assert.True(north == null || north.status != TruckStatus.movingToDock || north.motion.s > 100, $"{NORTH} is round at the north doors ({north?.status}, {north?.note})");
             Assert.True(w.passes.Count == 0, "no truck passes through another: " + string.Join("; ", w.passes));
-            // a scrape at most (the body guard: touching less 0.1 m, a slide along a side 0.1 m more)
-            Assert.True(w.deepest > -0.21, $"no truck drives into another ({w.deepest:0.00} m: {w.deepestPair})");
+            // the body check keeps 5 cm between bodies (a slide along a side may close that, never past touching)
+            Assert.True(w.deepest > -0.01, $"no truck drives into another ({w.deepest:0.00} m: {w.deepestPair})");
         }
 
         [Fact(DisplayName = "the 2.10 yard lock, already formed, is undone by backing up, not by passing through")]
