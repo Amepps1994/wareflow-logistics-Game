@@ -42,15 +42,15 @@ namespace WareFlow.Sim.Tests
             Assert.Equal("Running cost: $720 a day for the forklift ($30/h), plus its charging; an operator you roster is paid from $26/h.", UpgradeCosts.Upgrade(s, UpgradeId.buyForklift).text);
         }
 
-        [Fact(DisplayName = "audit 2.10: a forklift costs more to run in a bigger building, and as a distribution centre in a building from before sizes")]
+        [Fact(DisplayName = "audit 2.10: a forklift costs more to run in a distribution centre, and as before in a building from before sizes")]
         public void ForkliftCostBySize()
         {
             Assert.Equal(new double[] { 14, 14, 30 }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(Warehouse.SIZES, z => z.forkliftPerHour)));
             Assert.Equal(new double[] { 16, 60, 140 }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(Warehouse.SIZES, z => z.facilityPerHour)));
-            Assert.Equal(ECONOMY.forkliftPerHour, Warehouse.SIZES[2].forkliftPerHour);
+            Assert.Equal(ECONOMY.forkliftPerHourDc, Warehouse.SIZES[2].forkliftPerHour);
             var classic = Create().s;
             Assert.Null(classic.building);
-            Assert.Equal(ECONOMY.forkliftPerHour, Warehouse.ForkliftPerHour(classic));
+            Assert.Equal(14, Warehouse.ForkliftPerHour(classic));
         }
 
         [Fact(DisplayName = "on the real books the cards name the lease and the building figures the real costs are scaled from, which audit 2.10 left as they were")]

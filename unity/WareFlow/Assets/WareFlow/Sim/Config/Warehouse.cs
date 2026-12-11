@@ -58,7 +58,7 @@ namespace WareFlow.Sim.Config
         /// the first days play as before. The real business's building costs keep the old figures (Business.FACILITY.perHour).
         /// </summary>
         public double facilityPerHour;
-        /// <summary>Running each forklift here, dollars per game hour (audit 2.10: $14 at every size until then; a distribution centre's is ECONOMY.forkliftPerHour).</summary>
+        /// <summary>Running each forklift here, dollars per game hour (audit 2.10: $14 at every size until then; a distribution centre's is ECONOMY.forkliftPerHourDc).</summary>
         public double forkliftPerHour;
         /// <summary>Growing into this size: what it builds on top of the last size.</summary>
         public SizeAdds adds;
@@ -97,7 +97,7 @@ namespace WareFlow.Sim.Config
             },
             new SizeDef
             {
-                size = 3, name = "Distribution centre", trucks = new[] { TruckKind.van, TruckKind.box, TruckKind.semi }, maxDocks = 5, maxRackFaces = 8, maxTier = 6, facilityPerHour = 140, forkliftPerHour = ECONOMY.forkliftPerHour,
+                size = 3, name = "Distribution centre", trucks = new[] { TruckKind.van, TruckKind.box, TruckKind.semi }, maxDocks = 5, maxRackFaces = 8, maxTier = 6, facilityPerHour = 140, forkliftPerHour = ECONOMY.forkliftPerHourDc,
                 adds = new SizeAdds { docks = 1, rackFaces = 1 }, hub = new HubSizeDef { maxDocks = 5, maxInDocks = 4, addsDocks = 1, addsInDocks = 1 },
                 requiresLevel = 3, requiresReputation = 75, cost = 48000,
                 blurb = "A yard and doors built for artics, another dock and rack line. Large and major contracts come to a distribution centre.",
@@ -146,7 +146,7 @@ namespace WareFlow.Sim.Config
         /// <summary>Dollars per game hour to run the building.</summary>
         public static double FacilityPerHour(ISizedSite s, double legacy) => s.Building != null ? SizeDef(s.Building.size).facilityPerHour : legacy;
 
-        /// <summary>Dollars per game hour to run each forklift at the site: its size's figure, or ECONOMY.forkliftPerHour for a site from before sizes (a distribution centre).</summary>
+        /// <summary>Dollars per game hour to run each forklift at the site: its size's figure, or ECONOMY.forkliftPerHour (as before 2.10) for a site from before sizes.</summary>
         public static double ForkliftPerHour(ISizedSite s) => s.Building != null ? SizeDef(s.Building.size).forkliftPerHour : ECONOMY.forkliftPerHour;
 
         /// <summary>The largest load (pallets) any truck the site takes can carry.</summary>

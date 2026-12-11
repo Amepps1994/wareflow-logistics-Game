@@ -129,8 +129,10 @@ namespace WareFlow.Sim.Config
         /// <summary>
         /// Operating costs in dollars per game hour (staff wages are separate: config/staff). Audit 2.10 (ECON-RUNAWAY): a
         /// forklift cost $14 an hour everywhere until 2.10, too little for a national network's fleet to weigh on its books.
-        /// In a distribution centre it now costs this $30 (Warehouse.SIZES forkliftPerHour; a site saved before sizes counts
-        /// as one); in a small unit and a warehouse it stays $14, as the career's first week is not where cash runs away.
+        /// In a distribution centre it now costs forkliftPerHourDc, $30 (Warehouse.SIZES forkliftPerHour); in a small unit and
+        /// a warehouse it stays this $14, as the career's first week is not where cash runs away, and so does a building from
+        /// before sizes (a career from 1.x, and the classic building the original game's recordings play), which keeps its
+        /// running costs as they were.
         /// Measured (`wareflow-sim career`, 4 seeds, and `chaldbg scan`): $30 everywhere put off growing into a distribution
         /// centre by one to three days and bankrupted an On a shoestring play-out, and $22 in a warehouse saw a decide career
         /// that lost most of its clients on day 6 go bankrupt on day 10; with $14 up to the distribution centre the first
@@ -138,7 +140,8 @@ namespace WareFlow.Sim.Config
         /// is its size's (Warehouse.SIZES facilityPerHour); `facilityPerHour` here is for a site saved before sizes,
         /// unchanged.
         /// </summary>
-        public const double forkliftPerHour = 30;
+        public const double forkliftPerHour = 14;
+        public const double forkliftPerHourDc = 30;
         public const double facilityPerHour = 27;
         public const double energyPerPercent = 0.85;
         /// <summary>Free dwell time for a truck on site (game minutes) before detention fees.</summary>
