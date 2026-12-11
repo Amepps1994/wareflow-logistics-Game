@@ -109,13 +109,35 @@ namespace WareFlow.Sim.Layout
             return dir > 0 ? fx >= LANE_MIN_X && fx <= LANE_MAX_X : fx >= NORTH_MIN_X && fx <= NORTH_MAX_X;
         }
 
-        /// <summary>The way round to the north yard from the dock lane's westbound lane: north up the connector and east along the north dock lane to the reverse start east of the door.</summary>
-        static Vec2[] NorthApproach(TruckSpec spec, double dockX) => new[]
+        /// <summary>
+        /// The way round to the north yard from the dock lane's westbound lane: north up the connector and east along the north
+        /// dock lane to the reverse start east of the door (`room` further on for a truck that waits there for the door).
+        /// </summary>
+        static Vec2[] NorthApproach(TruckSpec spec, double dockX, double room = 0) => new[]
         {
             V(LANES.connector.north, LANES.dock.west),
             V(LANES.connector.north, HUB.northLane.east),
-            V(FrontStop(spec, dockX, Approach.east), HUB.northLane.east),
+            V(FrontStop(spec, dockX, Approach.east) + room, HUB.northLane.east),
         };
+
+        /// <summary>
+        /// How far east of the middle of a north door the truck pulling off it reaches over the north lane's east lane: an
+        /// articulated lorry's tractor swings out 2.14 m as it turns west, and its side is 1.28 m from that (3.0, measured
+        /// with TruckSweep), with 0.3 m to spare.
+        /// </summary>
+        const double NORTH_PULL_OFF_REACH = 2.14 + 1.28 + 0.3;
+
+        /// <summary>
+        /// How much further east than its reverse start a truck waits on the north dock lane for a door another truck is still
+        /// at (3.0): far enough that its rear is clear of the truck pulling off the door. At the usual reverse start a lorry's
+        /// rear stood 2.3 m from the door's middle, in the way of the truck leaving it, which then waited on the one waiting
+        /// for it (or, before 3.0, drove through it). Never past the end of the lane.
+        /// </summary>
+        public static double FollowerRoom(TruckSpec spec, double dockX)
+        {
+            double room = spec.rearOverhang + NORTH_PULL_OFF_REACH + spec.width / 2 - REVERSE_OFFSET;
+            return MathUtil.Clamp(room, 0, Math.Max(0, NORTH_MAX_X - FrontStop(spec, dockX, Approach.east)));
+        }
 
         /// <summary>The way back from the north yard: west along the north dock lane, south down the connector, east along the dock lane to the spine.</summary>
         static Vec2[] NorthReturn() => new[]
@@ -134,13 +156,13 @@ namespace WareFlow.Sim.Layout
         }
 
         /// <summary>From the gate barrier (heading north) to the reverse start for a dock.</summary>
-        public static DockRoute GateToDock(TruckSpec spec, Vec2 from, double dockX, int dir = 1)
+        public static DockRoute GateToDock(TruckSpec spec, Vec2 from, double dockX, int dir = 1, double room = 0)
         {
             if (dir < 0)
             {
                 // an inbound door in the north wall: round the west end of the building to the north yard
                 var pts = new List<Vec2> { from, V(LANES.spine.north, LANES.dock.west) };
-                pts.AddRange(NorthApproach(spec, dockX));
+                pts.AddRange(NorthApproach(spec, dockX, room));
                 return new DockRoute { approach = Approach.east, path = MathUtil.FilletPath(pts, R) };
             }
             if (ApproachValid(spec, dockX, Approach.west))
@@ -165,14 +187,14 @@ namespace WareFlow.Sim.Layout
         }
 
         /// <summary>From a staging stall (heading north) to the reverse start for a dock.</summary>
-        public static DockRoute StallToDock(TruckSpec spec, int stall, Vec2 from, double dockX, int dir = 1)
+        public static DockRoute StallToDock(TruckSpec spec, int stall, Vec2 from, double dockX, int dir = 1, double room = 0)
         {
             double sx = STALL_XS[stall];
             if (dir < 0)
             {
                 // north up to the dock lane, west along it and round to the north yard
                 var pts = new List<Vec2> { from, V(sx, LANES.dock.west) };
-                pts.AddRange(NorthApproach(spec, dockX));
+                pts.AddRange(NorthApproach(spec, dockX, room));
                 return new DockRoute { approach = Approach.east, path = MathUtil.FilletPath(pts, R) };
             }
             double west = FrontStop(spec, dockX, Approach.west);

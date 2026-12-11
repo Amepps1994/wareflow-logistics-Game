@@ -149,6 +149,22 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string blockedBy;
         /// <summary>While ghosting, the one vehicle this truck may pass through.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string ghostOf;
+        /// <summary>
+        /// Its stop is a give-way (YardRightOfWay): it holds short of the path of `blockedBy`, which has the right of way.
+        /// Missing (false) while it drives or stands behind a vehicle in its way. A game before 3.0 drops it.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? yielding;
+        /// <summary>
+        /// Backing up along its own route to let `backFor` past (YardRightOfWay): the distance along its motion's path it
+        /// reverses to. Missing when it is not backing up. A game before 3.0 drops it, and the truck drives on.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? backTo;
+        /// <summary>The truck it backed up for: it gives way to it until that one has gone past (YardRightOfWay).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string backFor;
+        /// <summary>When it last started to back up for another (sim s); a give-way to `backFor` lapses a minute after.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? backSince;
+        /// <summary>Scratch for TruckSystem.CachedBody: the body last built from the axles (not saved).</summary>
+        [JsonIgnore] public object bodyCache;
         /// <summary>Start time of the current timed wait (gate check-out etc.).</summary>
         public double timer;
         /// <summary>Sim time when it passed the entry gate, or -1.</summary>

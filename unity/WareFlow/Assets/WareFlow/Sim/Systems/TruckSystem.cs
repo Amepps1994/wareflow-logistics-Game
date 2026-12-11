@@ -115,14 +115,16 @@ namespace WareFlow.Sim.Systems
                 d.queue = d.queue.Filter(q => q != t.id);
             }
             List<Vec2> path;
+            // a follower waits on the north dock lane clear of the door's way out (3.0)
+            double room = follower ? TruckRoutes.FollowerRoom(spec, dx) : 0;
             if (rest == AtGate)
             {
-                path = TruckRoutes.GateToDock(spec, t.pts[0], dx, dir).path;
+                path = TruckRoutes.GateToDock(spec, t.pts[0], dx, dir, room).path;
                 if (s.gate.entryTruck == t.id) s.gate.entryTruck = null;
             }
             else
             {
-                path = TruckRoutes.StallToDock(spec, t.stall.Value, t.pts[0], dx, dir).path;
+                path = TruckRoutes.StallToDock(spec, t.stall.Value, t.pts[0], dx, dir, room).path;
                 ReleaseStall(ctx, t);
             }
             t.motion = MakeMotion(path, false, OnArrive.dockApproach);
@@ -552,6 +554,9 @@ namespace WareFlow.Sim.Systems
                 // round 7: a client with back orders has what a short order went without follow on a second truck (BackOrders)
                 BackOrders.OnDeparture(ctx, sh, t);
             }
+            // 3.0: the turn east crosses the entry lane's mouth, where a lorry at the entry barrier stands out over the road
+            // and arrivals turn in: with a truck there it would sweep, the truck turns west instead (off the map either way)
+            if (t.exitSide > 0 && YardRightOfWay.EastTurnBlocked(s, t)) t.exitSide = -1;
             t.motion = MakeMotion(TruckRoutes.ExitToRoad(t.pts[0], t.exitSide), false, OnArrive.despawn);
             t.note = t.direction == TruckDirection.outbound ? $"On the way to {t.destination}" : "Returning to the carrier";
             if (t.direction == TruckDirection.outbound) SetTruckStatus(t, TruckStatus.inTransit, s.time);
@@ -691,6 +696,12 @@ namespace WareFlow.Sim.Systems
                 double turn = MathUtil.TurnAhead(m.path, m.cum, m.s, 10);
                 vmax = Math.Min(vmax, MathUtil.Lerp(vmax, 2.6, MathUtil.Clamp(turn / (Math.PI / 2), 0, 1)));
             }
+            // 3.0: backing up to let another truck past (YardRightOfWay)
+            if (t.backTo != null && !m.reverse)
+            {
+                YardRightOfWay.Back(ctx, t, all);
+                return;
+            }
             string ghostOf = s.time < t.ghostUntil ? t.ghostOf : null;
             var tractor = s.yard?.tractor;
             var hit = ObstacleAhead(t, spec, m, all, ghostOf, tractor);
@@ -700,6 +711,17 @@ namespace WareFlow.Sim.Systems
                 double d = TractorInSweep(t, tractor, reach);
                 if (d < (hit?.d ?? double.PositiveInfinity)) hit = new Hit { d = d, id = tractor.id, truck = null };
             }
+            // 3.0: hold short where another truck about to cross or join this one's way has the right of way
+            bool giving = false;
+            if (ghostOf == null)
+            {
+                var give = YardRightOfWay.GateHold(s, t, all) ?? YardRightOfWay.GiveWay(s, t, all, hit?.d ?? double.PositiveInfinity);
+                if (give != null && give.d < (hit?.d ?? double.PositiveInfinity))
+                {
+                    hit = new Hit { d = give.d, id = give.truck.id, truck = give.truck };
+                    giving = true;
+                }
+            }
             double obstacle = hit != null ? hit.d : double.PositiveInfinity;
             double endStop = Math.Sqrt(2 * TRUCK.decel * remaining) + 0.4;
             double obsStop = double.IsPositiveInfinity(obstacle) ? double.PositiveInfinity : Math.Sqrt(2 * TRUCK.decel * Math.Max(0, obstacle - TRUCK.followGap));
@@ -707,19 +729,55 @@ namespace WareFlow.Sim.Systems
             if (t.speed < target) t.speed = Math.Min(target, t.speed + TRUCK.accel * assist * dt);
             else t.speed = Math.Max(target, t.speed - TRUCK.decel * 1.6 * dt);
 
+            // 3.0: never into another truck. The checks above look along the lead's way; a trailer cutting in on a turn or a
+            // cab swinging out as it reverses could still sweep into a truck beside it. It stops before it would touch one
+            // (and is held by it, for the right-of-way rules).
+            // Near the end of its path the trailing axles are also pulled onto the line behind the lead every tick, moving or
+            // not (AdvanceChain's final-approach assist): standing still, that pull is held back while it would touch.
+            double step = Math.Min(t.speed * dt, remaining);
+            bool hold = false;
+            if (step > 1e-9 || remaining < FINAL_APPROACH)
+            {
+                var next = NextBody(t, spec, m, step);
+                var touch = YardRightOfWay.NewTouch(t, next, all, ghostOf);
+                if (touch != null && step > 1e-9)
+                {
+                    t.speed = 0;
+                    hit = new Hit { d = 0, id = touch.id, truck = touch };
+                    obsStop = 0;
+                    giving = false;
+                }
+                hold = touch != null;
+            }
+
+            // 3.0: held a few metres short of where it would start to reverse onto its door (a truck waiting for the next door
+            // stands there): it reverses in from where it is, as a driver would, instead of waiting for the spot
+            if (hit != null && obsStop < 0.2 && m.onArrive == OnArrive.dockApproach && remaining < YardRightOfWay.RIGHT_OF_WAY.reverseShort
+                && t.blockedFor + dt > YardRightOfWay.RIGHT_OF_WAY.reverseShortAfter)
+            {
+                t.blockedFor = 0;
+                t.blockedBy = null;
+                t.yielding = null;
+                Arrive(ctx, t);
+                return;
+            }
             if (hit != null && obsStop < 0.2 && remaining > 0.3)
             {
                 t.blockedFor += dt;
                 t.blockedBy = hit.id;
-                // Deadlock breaker: after a while a blocked truck may pass through the vehicle in its way. In single-file
-                // lines (gate approach, exit) trucks wait their turn, unless the blockers form a cycle, in which case exactly
-                // one truck of the cycle goes first. The yard tractor normally backs off first (yardSystem); this is the last resort.
-                if (t.blockedFor > TRUCK.ghostAfter && (hit.truck == null || !SingleFile(t, hit.truck) || CycleLeader(s, t)))
+                t.yielding = giving ? true : (bool?)null;
+                // The yard tractor normally backs off a truck it holds up (YardSystem); passing through it is the last resort.
+                // A give-way, a line at the barrier or the exit, a truck reversing onto a door: each is waited out. Only a
+                // ring of trucks each held by the next is a lock: one of them backs up (YardRightOfWay.Resolve), and only a
+                // lock nobody can back out of, or a truck parked in the way for a minute, is passed through as before 3.0.
+                bool pass = hit.truck == null ? t.blockedFor > TRUCK.ghostAfter : !giving && YardRightOfWay.Resolve(ctx, t, hit.truck, all, SingleFile(t, hit.truck));
+                if (pass)
                 {
                     t.ghostUntil = s.time + 4;
                     t.ghostOf = hit.id;
                     t.blockedFor = 0;
                     t.blockedBy = null;
+                    t.yielding = null;
                 }
             }
             else if (hit != null && obsStop < 0.2)
@@ -742,11 +800,12 @@ namespace WareFlow.Sim.Systems
             {
                 t.blockedFor = 0;
                 t.blockedBy = null;
+                t.yielding = null;
             }
 
             double ds = Math.Min(t.speed * dt, remaining);
             m.s += ds;
-            AdvanceChain(t.pts, spec, m, m.s, ds);
+            if (!hold) AdvanceChain(t.pts, spec, m, m.s, ds);
             if (m.s >= total - 1e-3) Arrive(ctx, t);
         }
 
@@ -780,7 +839,7 @@ namespace WareFlow.Sim.Systems
             }
             // Final-approach assist: pull the trailing points onto the straight line behind the lead.
             double remaining = total - at;
-            if (remaining < 9)
+            if (remaining < FINAL_APPROACH)
             {
                 var end = MathUtil.SampleAt(m.path, m.cum, total);
                 double w = m.docking ? MathUtil.Smoothstep(9, 0, remaining) * 0.35 : MathUtil.Smoothstep(9, 0, remaining) * 0.12;
@@ -800,6 +859,36 @@ namespace WareFlow.Sim.Systems
                     }
                 }
             }
+        }
+
+        /// <summary>The last metres of a path over which AdvanceChain pulls the trailing axles in line behind the lead.</summary>
+        const double FINAL_APPROACH = 9;
+
+        [ThreadStatic] static List<Vec2> nextChain, nextBody;
+
+        /// <summary>The truck's outline (bumper to bumper) after its next `step` metres, as Drive() will move it (a scratch list).</summary>
+        static List<Vec2> NextBody(Truck t, TruckSpec spec, TruckMotion m, double step)
+        {
+            nextChain ??= new List<Vec2>();
+            nextBody ??= new List<Vec2>();
+            nextChain.Clear();
+            nextChain.AddRange(t.pts);
+            AdvanceChain(nextChain, spec, m, m.s + step, step);
+            BodyInto(nextChain, spec, nextBody);
+            return nextBody;
+        }
+
+        static void BodyInto(List<Vec2> pts, TruckSpec spec, List<Vec2> o)
+        {
+            int n = pts.Count;
+            var f = pts[0];
+            var r = pts[n - 1];
+            var fd = MathUtil.Norm(MathUtil.Sub(f, pts[1]));
+            var rd = MathUtil.Norm(MathUtil.Sub(r, pts[n - 2]));
+            o.Clear();
+            o.Add(new Vec2(f.x + fd.x * spec.frontOverhang, f.z + fd.z * spec.frontOverhang));
+            for (int i = 1; i < n - 1; i++) o.Add(pts[i]);
+            o.Add(new Vec2(r.x + rd.x * spec.rearOverhang, r.z + rd.z * spec.rearOverhang));
         }
 
         /// <summary>Step used to predict a truck's motion: about one tick's travel at yard speed, as Drive() moves it.</summary>
@@ -869,7 +958,42 @@ namespace WareFlow.Sim.Systems
         /// <summary>Body segments (bumper to bumper) of a truck for collision tests.</summary>
         public static List<Vec2> TruckBody(Truck t) => TruckBodyOf(t.pts, Helpers.SpecOf(t));
 
-        static List<Vec2> TruckBodyOf(List<Vec2> pts, TruckSpec spec)
+        /// <summary>A truck's scratch for one look at the yard (Truck.bodyCache): its body, and its way ahead (YardRightOfWay).</summary>
+        internal sealed class BodyCache
+        {
+            public readonly List<Vec2> pts = new List<Vec2>(4);
+            public readonly List<Vec2> body = new List<Vec2>(4);
+            public TruckKind kind;
+            public readonly List<Vec2> way = new List<Vec2>(8);
+            public TruckMotion wayMotion;
+            public double wayS, waySpeed;
+            public bool wayNone;
+        }
+
+        internal static BodyCache CacheOf(Truck t) => t.bodyCache as BodyCache ?? (BodyCache)(t.bodyCache = new BodyCache());
+
+        /// <summary>
+        /// TruckBody without a new list each call: the body built from the truck's axles as they are now, kept until they
+        /// move. For a look within one step of the simulation; do not change or keep the list.
+        /// </summary>
+        internal static List<Vec2> CachedBody(Truck t)
+        {
+            var c = t.bodyCache as BodyCache;
+            if (c == null) t.bodyCache = c = new BodyCache();
+            else if (c.kind == t.kind && c.pts.Count == t.pts.Count && c.pts.Count > 0)
+            {
+                bool same = true;
+                for (int i = 0; i < c.pts.Count && same; i++) same = c.pts[i].x == t.pts[i].x && c.pts[i].z == t.pts[i].z;
+                if (same) return c.body;
+            }
+            c.pts.Clear();
+            c.pts.AddRange(t.pts);
+            c.kind = t.kind;
+            BodyInto(t.pts, Helpers.SpecOf(t), c.body);
+            return c.body;
+        }
+
+        public static List<Vec2> TruckBodyOf(List<Vec2> pts, TruckSpec spec)
         {
             int n = pts.Count;
             var f = pts[0];
@@ -884,20 +1008,6 @@ namespace WareFlow.Sim.Systems
             return o;
         }
 
-        /// <summary>Is `t` part of a blocking cycle, and the one (lowest id) that should break it?</summary>
-        static bool CycleLeader(GameState s, Truck t)
-        {
-            var ids = new List<string> { t.id };
-            string cur = t.blockedBy;
-            for (int k = 0; k < 16 && cur != null; k++)
-            {
-                if (cur == t.id) return ids.All(id => string.CompareOrdinal(id, t.id) >= 0);
-                ids.Add(cur);
-                cur = s.trucks[cur]?.blockedBy;
-            }
-            return false;
-        }
-
         /// <summary>
         /// Both trucks are in the same one-way queue (road → gate, or check-out → road), or the one in the way is backing
         /// onto the door both are for (a follower on a hub's north lane waits for it to clear the lane).
@@ -910,7 +1020,9 @@ namespace WareFlow.Sim.Systems
             return (GateLine(t) && GateLine(by)) || (ExitLine(t) && ExitLine(by)) || sameDoor;
         }
 
-        sealed class Other
+        [ThreadStatic] static List<Other> scratchOthers;
+
+        struct Other
         {
             public List<Vec2> body;
             public double half;
@@ -929,13 +1041,14 @@ namespace WareFlow.Sim.Systems
             // A vehicle this truck already stands well inside (the two passed into each other by the deadlock breaker) is
             // no obstacle: waiting for it frees nothing. With a third in the way of both, the one that had passed into the
             // other found it in its way again as soon as its ghost ran out, and the three stood so for good.
-            bool Inside(List<Vec2> body, double half) => BodiesInside(mine ??= TruckBody(t), myHalf, body, half);
-            var others = new List<Other>();
+            bool Inside(List<Vec2> body, double half) => BodiesInside(mine ??= CachedBody(t), myHalf, body, half);
+            var others = scratchOthers ??= new List<Other>();
+            others.Clear();
             foreach (var o in all)
             {
                 if (o == t || !o.spawned || o.pts.Count == 0 || o.id == ignore) continue;
                 if (Math.Abs(o.pts[0].x - lead.x) > 50 || Math.Abs(o.pts[0].z - lead.z) > 50) continue;
-                var body = TruckBody(o);
+                var body = CachedBody(o);
                 double half = Helpers.SpecOf(o).width / 2;
                 if (Inside(body, half)) continue;
                 others.Add(new Other { body = body, half = half, id = o.id, truck = o });
