@@ -34,7 +34,7 @@ Every claim below carries one of these marks:
 - **Deterministic and save-compatible.** Every rule reads only the saved state; a save taken mid back-up reloads and
   plays on byte-identical (VERIFIED, `ABackUpPlaysOnTheSameAfterAReload`), and the peaks reloads are identical. 2.10.0
   saves load in 3.0; a 3.0 save opened in 2.10.0 drops four optional truck fields and plays on (VERIFIED).
-- **Nothing is pushed.** Six local commits on `claude/project-thread-4s97md`. Andrew's word is needed to push and open
+- **Nothing is pushed.** Eight local commits on `claude/project-thread-4s97md`. Andrew's word is needed to push and open
   a pull request, which should also swap in the 3.0 peaks baseline.
 - **The 3.0 roadmap** is in section 6 and on the roadmap page (`roadmap-3.0.html`): P0 ship the yard, save forward
   compatibility, a Unity player build in CI.
@@ -299,6 +299,9 @@ worse; under reputation 50: 3.0 3, 2.10.0 5. Seed 1 shows how these runs split: 
 
 - Full suite on `2d31f32`: 1,501 passed, 0 failed, 25 skipped (31 min). The yard tests (`Yard30`, 4) again on `c80e8c2`.
 - `ALockNoBackUpUndoesStillEnds` fails on `6ffa8cb` (the commit before the rule) and passes after it.
+- `TheUnseenDockLaneLockClears` plays the unseen seed-9001 run from 2.10.0's save at day 15 00:00 (fixture
+  `saves/v2.10.0-yard-lock-pr9001.json`): in 3.0 the two leaving trucks are off the site within the game hour with no
+  pass and no overlap; played on by the 2.10.0 build, both still stand in each other's way at 02:00.
 - The C# game's own recordings re-recorded (11 of 12 moved; invariants identical).
 - Acceptance 19/19 and `soak 30 --gate` passed.
 - The Unity project imported and compiled headless with Unity 6000.6.12f1 (79 s; `WareFlow.Game.dll`, no errors). The
@@ -346,15 +349,14 @@ evidence behind it, is the roadmap page (`roadmap-3.0.html`).
   watched one. No player build and no graphics or Intel bench of this branch (the sim's cost is level and nothing else
   that draws changed).
 - NOT RUN: play by hand. Every gameplay figure comes from scripted players.
-- NOT RUN: the Peak rush seed 9001 lock as a test (YARD-LOCK3 and the long career's gate are tests).
 - The acceptance suite ran on the code before `c80e8c2`, which changes no sim result.
 - HYPOTHESIS: why the seed-7 hub stalled; what IL2CPP and the GPU Resident Drawer would gain.
 - CODE-READ: SAVE-FWD, PLAYER-CI, IL2CPP, REND-GRD and YARD-UI.
 
 ## 8. Rollback
 
-All of it is six commits on a local branch; main is untouched. To take it out after a merge:
-`git revert c80e8c2 2d31f32 98ab1b3 5fc4cc0 6ffa8cb a707023`. Saves made with 3.0 open in 2.10.0 and play on (the four
+All of it is commits on a local branch; main is untouched. To take the code out after a merge, revert the branch's code
+commits (`c80e8c2 2d31f32 98ab1b3 5fc4cc0 6ffa8cb a707023` and the test that follows the brief). Saves made with 3.0 open in 2.10.0 and play on (the four
 truck fields are dropped and the trucks decide again).
 
 ## 9. In this folder

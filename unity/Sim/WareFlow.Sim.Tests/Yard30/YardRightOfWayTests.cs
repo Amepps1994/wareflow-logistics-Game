@@ -108,6 +108,23 @@ namespace WareFlow.Sim.Tests.Yard30
             Assert.True(w.passes.Count == 0, "no truck passes through another: " + string.Join("; ", w.passes));
         }
 
+        [Fact(DisplayName = "a second 2.10 lock, found on an unseen seed: two trucks leaving the docks in each other's way get out, without passing through anything")]
+        public void TheUnseenDockLaneLockClears()
+        {
+            // Peak rush with the round 7 player, seed 9001, saved by 2.10.0 at day 15 00:00. In 2.10.0, at 00:11, TRK-6203
+            // and TRK-6204, both leaving, stop in each other's way in the dock lane and stand there for good (played on from
+            // this save, still there at 02:00); staging fills, the gate jams behind them and the run goes bankrupt
+            var (sim, w) = Play("saves/v2.10.0-yard-lock-pr9001.json", 360, true);
+            var s = sim.state;
+            foreach (var id in new[] { "TRK-6203", "TRK-6204" })
+            {
+                var t = s.trucks[id];
+                Assert.True(t == null, $"{id} has left the site ({t?.status}, {t?.note}, held by {t?.blockedBy})");
+            }
+            Assert.True(w.passes.Count == 0, "no truck passes through another: " + string.Join("; ", w.passes));
+            Assert.True(w.deepest > -0.01, $"no truck drives into another ({w.deepest:0.00} m: {w.deepestPair})");
+        }
+
         [Fact(DisplayName = "a lock a back-up cannot undo still ends: the truck chosen to back up with a truck right behind it is not chosen again and again")]
         public void ALockNoBackUpUndoesStillEnds()
         {
