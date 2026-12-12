@@ -132,6 +132,7 @@ namespace WareFlow.Sim.Tests.Yard30
             var s = sim.state;
             var backing = s.trucks.Values.FirstOrDefault(t => t.backTo != null);
             Assert.True(backing != null, "the set-up: a truck is backing up");
+            Assert.True(!backing.motion.reverse && Helpers.IsReversing(backing), "a truck backing up shows as reversing (lamps, alarm, mirrors), though its route runs forwards");
             string text = SaveSystem.Serialize(SaveSystem.MakeSaveFile(s, new JObject()));
             var again = new Simulation(SaveSystem.RestoreSave(text).state);
             Assert.Equal(backing.backTo, again.state.trucks[backing.id].backTo);

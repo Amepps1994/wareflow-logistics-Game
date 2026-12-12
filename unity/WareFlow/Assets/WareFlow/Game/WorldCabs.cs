@@ -291,7 +291,7 @@ namespace WareFlow.Game
                 c.wasOut = out_;
                 c.seen = true;
                 if (out_) continue;
-                int mode = t.motion == null ? 0 : t.motion.reverse ? 2 : 1;
+                int mode = t.motion == null ? 0 : Helpers.IsReversing(t) ? 2 : 1;
                 LookAbout(c, mode, now, dt, calm);
             }
             if (gone != null) foreach (var id in gone) cabViews.Remove(id);

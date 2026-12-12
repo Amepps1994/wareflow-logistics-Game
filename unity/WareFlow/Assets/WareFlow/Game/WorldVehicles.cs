@@ -262,7 +262,7 @@ namespace WareFlow.Game
                     PlaceShade(v.shades[0], p0.x + Mathf.Cos(h0) * mid, p0.y + Mathf.Sin(h0) * mid, h0);
                 }
                 // reverse lights blink while it backs up (300 ms on, 300 off)
-                bool rev = t.motion != null && t.motion.reverse && Mathf.FloorToInt(Time.unscaledTime / 0.3f) % 2 == 0;
+                bool rev = Helpers.IsReversing(t) && Mathf.FloorToInt(Time.unscaledTime / 0.3f) % 2 == 0;
                 if (v.reverse.gameObject.activeSelf != rev) v.reverse.gameObject.SetActive(rev);
                 float moved = (p0 - v.lastFront).magnitude;
                 if (moved > 5) moved = 0;
@@ -298,7 +298,7 @@ namespace WareFlow.Game
                 if (v.doorLeft != null) PoseBarnDoors(v, TrailerBodies.DoorsOpen(t, v.bodyStyle, s.time));
                 NoteFridge(v, t, s.time);
                 // headlights after dark while it drives forwards
-                bool beam = BeamsOn && t.motion != null && !t.motion.reverse;
+                bool beam = BeamsOn && t.motion != null && !Helpers.IsReversing(t);
                 if (v.beam.gameObject.activeSelf != beam) v.beam.gameObject.SetActive(beam);
                 v.SetLamps(TruckLampsOn(t));
                 // brake lights, indicators and the body on its springs (WorldVehicleSignals)

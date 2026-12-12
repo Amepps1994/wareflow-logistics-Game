@@ -220,7 +220,7 @@ namespace WareFlow.Game
                 }
                 // (pulling out: a truck coming in waits at the barrier inside the fence and blocks only the lanes it is in)
                 if (inMouth && t.status == TruckStatus.leaving) mouthBusy = true;
-                double sign = t.motion != null && t.motion.reverse ? -1 : 1;
+                double sign = Helpers.IsReversing(t) ? -1 : 1;
                 for (int li = 0; li < 2; li++)
                 {
                     var ln = trafficLanes[li];

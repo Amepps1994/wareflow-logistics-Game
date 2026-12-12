@@ -25,6 +25,13 @@ namespace WareFlow.Sim
     {
         public static TruckSpec SpecOf(Truck t) => Vehicles.TRUCK_SPECS[t.kind];
 
+        /// <summary>
+        /// Is the truck driving backwards: reversing onto a door, or backing up along its own route to let another truck
+        /// by (YardRightOfWay)? What the game shows and plays for a reversing truck (lamps, alarm, the driver's mirrors)
+        /// goes by this.
+        /// </summary>
+        public static bool IsReversing(Truck t) => t.motion != null && (t.motion.reverse || t.backTo != null);
+
         // -------------------------------------------------------------------------------------------------------------
         // Inventory
         // -------------------------------------------------------------------------------------------------------------

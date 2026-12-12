@@ -244,7 +244,7 @@ namespace WareFlow.Game
         {
             if (!signalViews.TryGetValue(t.id, out var g) || g == null) return;
             float realDt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
-            bool reverse = t.motion != null && t.motion.reverse;
+            bool reverse = Helpers.IsReversing(t);
             float vs = (float)Math.Abs(t.speed) * (reverse ? -1 : 1);
             float h = PlanHeading(v.body);
             float th = v.trailer != null ? PlanHeading(v.trailer) : h;
