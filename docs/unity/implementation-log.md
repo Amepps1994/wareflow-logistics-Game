@@ -1139,3 +1139,63 @@ Not run: a person playing; AMD GPUs; High with a temporal upscaler in rain (no p
 Revert the branch. No save field was added, so a save made by 2.10.0 opens in 2.9.0. A career at the national levels
 opened in 2.9.0 may go up a level there (2.9.0 asks less XP and does not know XP curve 3); opened in 2.10.0 again, its XP
 is carried once more from 2.9.0's table. Revert the recordings and the peaks baseline with the changes that moved them.
+
+## 23. The yard's right of way, YARD-LOCK3 (2026-12-11/12, for 3.0)
+
+On branch `claude/project-thread-4s97md` in `.worktrees\yard-3.0`, off main `0bb4e10` (2.10.0), local only. Asked for by
+Andrew on 2026-12-11: fix YARD-LOCK3 at its cause, not by changing the deadlock breaker's timers, compare against 2.10.0
+and both reverted fixes (section 22), and write a ranked roadmap for 3.0. The full report is
+`briefs/yard-3.0/README.md`; the roadmap page is `briefs/yard-3.0/roadmap-3.0.html`.
+
+### 23.1 How the work was done
+
+1. Traced 585 passes (a truck driving through another under the deadlock breaker) in four play-outs on 2.10.0: the yard
+   has no right of way, and the breaker is how it settles most conflicts, mostly at the gate and the staging bays.
+2. Weighed the approaches (wider passes, booking stretches of lane ahead, routing round, right of way) and built right of
+   way: local rules over the existing routes, every one reading only the saved state.
+3. Measured with a scratch tool built against each code tree (2.10.0, `3ee8f01`+`8bd1eb1`, `8b909a4`, 3.0): the 360
+   challenge play-outs (fifteen challenges, four scripted players, six seeds), 198 runs on unseen seeds, four 50-day
+   careers per build, the peaks suite, and a timing control (2.10.0 with the scripted player's decisions 7 ticks later)
+   wherever a result looked bad.
+4. Re-recorded the C# game's own recordings, then the full suite, acceptance, soak and a headless Unity compile.
+
+### 23.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Give way: a truck pulling out (door, staging bay, barrier, start of a reverse) holds short for one under way; one standing in the other's way goes first; otherwise first come, first served. Nobody gives way to a truck waiting on them | `Systems/YardRightOfWay.cs` (new), `Systems/TruckSystem.Drive`; `Yard30/YardRightOfWayTests` | VERIFIED |
+| A lock is a ring of trucks each held by the next (`blockedBy`); the truck with the shortest clear way back reverses along its own route (at most 12 m), once for a given truck, and only if it can | `YardRightOfWay.BackUpNeeded`, `Back`, `StartBack` | VERIFIED |
+| Never drive into another truck: each move checked against every body as rectangles square at the bumpers (2.10.0's round ends reached 1.3 m past a bumper); the straightening pull held back the same way | `YardRightOfWay.NewTouch`, `Clearance`; `TruckSystem.AdvanceChain` | VERIFIED |
+| The gate's corner: the next truck waits on the road while the one at the barrier has nowhere to go; a leaving truck turns west while one stands in the entry mouth | `YardRightOfWay.GateHold`, `EastTurnBlocked`; `Layout/TruckRoutes.cs` | VERIFIED |
+| Bounded last resorts: a lock nobody can back out of passes after 45 s, a parked truck in the way after 60 s, a line that never moves after 90 s | `YardRightOfWay` | VERIFIED |
+| Saves: four optional truck fields (`yielding`, `backTo`, `backFor`, `backSince`), left out when empty | `Model/Vehicles.cs` | VERIFIED |
+| The game view: a truck backing up shows as reversing (lamps, alarm, the driver's mirrors, springs, exhaust, road traffic's reading of it) | `Helpers.IsReversing`; `Game/GameAudioLife`, `WorldCabs`, `WorldEffects`, `WorldTraffic`, `WorldVehicleSignals`, `WorldVehicles` | compiles; not watched |
+| Recordings | 11 of the 12 C# recordings re-recorded (`harness` came out identical) | VERIFIED |
+| Peaks baseline | `tests/fixtures/peaks/baseline-hub.json` replaced, on Andrew's yes (2026-12-12), by the baseline recorded on this branch (also kept as `briefs/yard-3.0/peaks-baseline-3.0.json`); all 36 runs move, and it reproduces exactly at the branch tip | VERIFIED |
+
+### 23.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| 360 play-outs, all four builds | passes 33,103 / 31,653 / 32,151 / 441 (2.10.0, fix A, fix B, 3.0); deep overlap 110.0 / 107.5 / 103.2 / 4.3 game hours; runs under reputation 50: 6 / 12 / 13 / 10; 3.0 against 2.10.0: reputation -0.31 +/- 1.62, shipments -0.1 % (+/- 1.0 %), stars -0.01 +/- 0.04; every per-challenge interval includes zero | VERIFIED |
+| 198 unseen runs | passes 26,102 -> 358; overlap as boxes 125.8 -> 5.8 game hours; runs under reputation 50: 8 -> 3; game overs 1 -> 0; reputation +1.43 +/- 2.34; shipments -0.7 % | VERIFIED |
+| A second lock on an unseen seed | Peak rush, round 7 player, seed 9001: 2.10.0 jams its gate, 2,749 passes, game over at reputation 46.8; 3.0 three stars, reputation 81.6, 4 passes | VERIFIED |
+| 50-day careers, 4 seeds each | no stuck yard in either build; each build lost one career (2.10.0 seed 99, 3.0 seed 7, the latter a hub stall with a clear yard) | VERIFIED |
+| Peaks suite against the 2.10.0 baseline | 7 gates fail (grown, regional10, regional4, grow-reload); 2.10.0 with only its player's timing moved fails the same gates; on 24 seeds 3.0 is level (regional10 -1.5 +/- 7.4, grown -2.3 +/- 2.4, regional4 -0.8 +/- 2.6); reloads identical | VERIFIED |
+| Full suite (`2d31f32`) | 1501 passed, 25 skipped, 0 failed of 1526 (31 min); `Yard30` again on the final code | VERIFIED |
+| `ALockNoBackUpUndoesStillEnds` | fails on `6ffa8cb`, passes after | VERIFIED |
+| `TheUnseenDockLaneLockClears` (the seed-9001 run from 2.10.0's save at day 15 00:00) | in 3.0 both leaving trucks are off the site within the game hour, no pass, no overlap; the 2.10.0 build played on from the same save still has them in each other's way at 02:00 | VERIFIED |
+| Acceptance, `soak 30 --gate` | 19/19; passed | VERIFIED |
+| Cost, Peak rush save with 15 trucks | whole tick 55.8-56.3 us against 53.4-55.4 (noise); garbage 74.8 -> 65.4 KB a tick | VERIFIED |
+| Unity 6000.6.12f1 headless import and compile | `WareFlow.Game.dll` built, no errors; the four settings files it rewrote were reverted | VERIFIED |
+
+Found, not fixed: a hub can stall late in a career with every sort lane full and its forklifts idle (the 3.0 seed-7
+career, saved at day 32 in `briefs/yard-3.0/`); the peaks gates, at six seeds and 3 points, cannot tell a change from a
+timing nudge. Both are in the 3.0 roadmap (HUB-STALL, PEAKS-GATE).
+
+Not run: a truck backing up watched in the game; a player build or a frame-rate bench of this branch; play by hand.
+
+### 23.4 Rollback
+
+Revert the commits (`git revert` of the branch's commits on top of `0bb4e10`). A 3.0 save opened in 2.10.0 drops the four
+truck fields and plays on; the trucks decide again. Revert the recordings with the code.

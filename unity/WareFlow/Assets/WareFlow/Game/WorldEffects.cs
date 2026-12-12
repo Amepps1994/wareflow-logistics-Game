@@ -244,7 +244,7 @@ namespace WareFlow.Game
                 var spec = Sim.Config.Vehicles.TRUCK_SPECS[t.kind];
                 float half = (float)spec.width / 2;
                 bool van = t.kind == TruckKind.van;
-                Vector3 vel = body.right * (e.speed * (t.motion != null && t.motion.reverse ? -1 : 1));
+                Vector3 vel = body.right * (e.speed * (Helpers.IsReversing(t) ? -1 : 1));
                 // exhaust: behind the cab under the chassis, on the nearside, blowing out sideways and down
                 if (TruckLampsOn(t))
                 {

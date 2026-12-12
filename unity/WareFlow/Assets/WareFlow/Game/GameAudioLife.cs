@@ -213,7 +213,7 @@ namespace WareFlow.Game
                 float inside = (float)(Listener.indoor ?? 0);
                 foreach (var t in s.trucks.ValuesInPlace)
                 {
-                    if (!t.spawned || t.motion == null || !t.motion.reverse || Math.Abs(t.speed) < 0.05 || t.pts.Count == 0) continue;
+                    if (!t.spawned || !Helpers.IsReversing(t) || Math.Abs(t.speed) < 0.05 || t.pts.Count == 0) continue;
                     var rear = t.pts[t.pts.Count - 1];
                     double d = JsMath.Hypot(rear.x - Listener.x, rear.z - Listener.z);
                     float g = (float)Math.Max(0, 1 - d / reach) * TRUCK_ALARM;
