@@ -2,7 +2,7 @@
 
 An independent investigation of WareFlow 2.10.0's truck conflicts, a replacement for the way the yard settles them, and
 an audit of what 3.0 should do next. Done on Andrew's PC in `.worktrees\yard-3.0`, branch
-`claude/project-thread-4s97md`, off main `0bb4e10` (2.10.0). Nothing is pushed, merged, tagged or published.
+`claude/project-thread-4s97md`, off main `0bb4e10` (2.10.0). Pushed for review on Andrew's yes (12 December); nothing is merged, tagged or published.
 
 Every claim below carries one of these marks:
 
@@ -28,14 +28,14 @@ Every claim below carries one of these marks:
 - **The price is waiting, not time.** Trucks stand where they used to pass: stands of 10 game minutes or more go from
   961 to 1,444, while time on site stays 39.4 against 39.6 game minutes a truck (VERIFIED).
 - **The peaks gates fail, and they fail for 2.10.0 too when only its player's timing moves.** On 24 seeds 3.0 is level
-  with 2.10.0 on all three scenarios that failed (section 5.4). A 3.0 baseline is recorded in this folder; the fixture is
-  not swapped.
+  with 2.10.0 on all three scenarios that failed (section 5.4). On Andrew's yes (12 December) the 3.0 baseline replaces
+  `tests/fixtures/peaks/baseline-hub.json`; it reproduces exactly at the branch tip.
 - **Found on the way:** a truck backing up showed none of the signs of reversing in the game view; fixed (c80e8c2).
 - **Deterministic and save-compatible.** Every rule reads only the saved state; a save taken mid back-up reloads and
   plays on byte-identical (VERIFIED, `ABackUpPlaysOnTheSameAfterAReload`), and the peaks reloads are identical. 2.10.0
   saves load in 3.0; a 3.0 save opened in 2.10.0 drops four optional truck fields and plays on (VERIFIED).
-- **Nothing is pushed.** Eight local commits on `claude/project-thread-4s97md`. Andrew's word is needed to push and open
-  a pull request, which should also swap in the 3.0 peaks baseline.
+- **Pushed for review, not merged.** Branch `claude/project-thread-4s97md`, pushed with a pull request into main on
+  Andrew's yes (12 December); merging waits on his word.
 - **The 3.0 roadmap** is in section 6 and on the roadmap page (`roadmap-3.0.html`): P0 ship the yard, save forward
   compatibility, a Unity player build in CI.
 
@@ -262,7 +262,8 @@ The gates compare medians of six seeds to within 3 points. To see whether that c
 The timing control fails the same gates. In regional10 the trucks' yard times are the same in both builds (in p50 12
 and out p50 6.8-7 game minutes on every seed) and the gate queue is shorter in 3.0; what moves is which forklift breaks
 down where and which loads run late, as it does under the control. The 3.0 baseline is recorded in
-`peaks-baseline-3.0.json` here (recorded twice, identical); swapping it in is left for Andrew's word with the push.
+`peaks-baseline-3.0.json` here (recorded twice, identical, and a third time at the branch tip, identical again) and, on
+Andrew's yes, replaces `tests/fixtures/peaks/baseline-hub.json`.
 
 ### 5.5 Long careers (VERIFIED)
 
@@ -315,7 +316,7 @@ evidence behind it, is the roadmap page (`roadmap-3.0.html`).
 
 | ID | Priority | Area | What | Evidence | Effort |
 | --- | --- | --- | --- | --- | --- |
-| YARD-ROW | P0 | Yard | Ship the yard's right of way (this branch, 6 commits). Trucks give way, back up out of a lock and never drive into each other; YARD-LOCK3 cannot form. Before merging: swap in the 3.0 peaks baseline recorded beside the fixture (PEAKS-GATE says why the 6-seed gates fail), and add YARD-UI below so a player can see why a truck stands. | VERIFIED 360 play-outs: passes 33,103 → 441, trucks deep inside each other 110 → 4.3 game hours, reputation −0.3 ± 1.6, shipments −0.1 % (±1.0 %); 198 unseen runs: passes 26,102 → 358, runs under reputation 50: 8 → 3; no lock in either; 1,501 tests pass | S, SIM |
+| YARD-ROW | P0 | Yard | Ship the yard's right of way (this branch). Trucks give way, back up out of a lock and never drive into each other; YARD-LOCK3 cannot form. The 3.0 peaks baseline is swapped in with it (PEAKS-GATE says why the 6-seed gates fail); add YARD-UI below so a player can see why a truck stands. | VERIFIED 360 play-outs: passes 33,103 → 441, trucks deep inside each other 110 → 4.3 game hours, reputation −0.3 ± 1.6, shipments −0.1 % (±1.0 %); 198 unseen runs: passes 26,102 → 358, runs under reputation 50: 8 → 3; no lock in either; 1,501 tests pass | S, SIM |
 | SAVE-FWD | P0 | Release | Save forward compatibility, carried from 2.10. An older build still drops a newer build's fields at its next save: nothing in the sim keeps unknown fields (`[JsonExtensionData]` is used nowhere). 3.0's four new truck fields are harmless to lose, as a truck just decides again, but the next new field may not be. Land it before Steam betas let players move between versions. | VERIFIED 2.10 audit (readiness #1, #2); CODE-READ no use of `JsonExtensionData` in `Sim/` | M |
 | PLAYER-CI | P0 | Release | Build and smoke-test the Unity player in CI. The CI tests the headless sim (every pull request; nightly the whole suite and the peaks suite) but nothing builds the game itself, and `windows.yml` still builds the 1.x Electron app. A Windows player build on pull requests that touch `unity/`, with a scripted start, a saved career loaded, 60 s played and a clean quit, catches a broken scene or asset before a release does. | CODE-READ `.github/workflows`: unity-sim.yml, windows.yml; VERIFIED a headless import and compile of the project took 79 s here | M |
 | YARD-UI | P1 | Yard | Say why a truck stands. Its panel reads "Heading to Dock 2" while it gives way or backs up. Show "Giving way to TRK-…" and "Backing up for TRK-…" (both are in the save already), and count giving-way minutes among the day report's traffic causes. Do it with YARD-ROW. | CODE-READ `Describe.TruckActivity` has no such line; only the yard tractor says "Giving way" | S |
@@ -366,5 +367,5 @@ truck fields are dropped and the trucks decide again).
 | `README.md` | this report |
 | `roadmap-3.0.html` | the roadmap page |
 | `01-lock-2.10-10-49.png`, `02-right-of-way-3.0-10-48.png`, `03-right-of-way-3.0-10-49.png` | the pictures above, drawn by the debugging tool from the saved run |
-| `peaks-baseline-3.0.json` | the peaks baseline recorded on 3.0 (to replace `tests/fixtures/peaks/baseline-hub.json` on Andrew's word) |
+| `peaks-baseline-3.0.json` | the peaks baseline recorded on 3.0 (now also `tests/fixtures/peaks/baseline-hub.json`) |
 | `hub-stall-career-seed7-day32.json.gz` | the 3.0 career whose hub stalled, saved at day 32 (played by the scripted career player, not a person) |

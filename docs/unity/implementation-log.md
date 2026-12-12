@@ -1171,7 +1171,7 @@ and both reverted fixes (section 22), and write a ranked roadmap for 3.0. The fu
 | Saves: four optional truck fields (`yielding`, `backTo`, `backFor`, `backSince`), left out when empty | `Model/Vehicles.cs` | VERIFIED |
 | The game view: a truck backing up shows as reversing (lamps, alarm, the driver's mirrors, springs, exhaust, road traffic's reading of it) | `Helpers.IsReversing`; `Game/GameAudioLife`, `WorldCabs`, `WorldEffects`, `WorldTraffic`, `WorldVehicleSignals`, `WorldVehicles` | compiles; not watched |
 | Recordings | 11 of the 12 C# recordings re-recorded (`harness` came out identical) | VERIFIED |
-| Peaks baseline | not swapped: a 3.0 baseline is recorded in `briefs/yard-3.0/peaks-baseline-3.0.json` for Andrew's word | VERIFIED |
+| Peaks baseline | `tests/fixtures/peaks/baseline-hub.json` replaced, on Andrew's yes (2026-12-12), by the baseline recorded on this branch (also kept as `briefs/yard-3.0/peaks-baseline-3.0.json`); all 36 runs move, and it reproduces exactly at the branch tip | VERIFIED |
 
 ### 23.3 Validation
 
